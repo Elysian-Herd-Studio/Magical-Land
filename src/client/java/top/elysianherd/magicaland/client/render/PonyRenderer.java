@@ -31,7 +31,6 @@ import top.elysianherd.magicaland.client.model.GeckoPlayerModel;
 public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
 
     private static final Identifier PONY_BASE = new Identifier("magicaland", "textures/entity/base.png");
-    private static final Identifier PONY_TS = new Identifier("magicaland", "textures/entity/mane.png");
 
     private ModelConfig overrideConfig = null;
     private PonyVisibility bodyVisibility = PonyVisibility.VISIBLE;
@@ -228,20 +227,17 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 String style = config == null ? "01" : config.eyeStyle;
                 applyGaze(poseStack, bone, face, animatable, style);
             }
-            String name = bone.getName().toLowerCase();
-            // 翅膀使用身体图集，只有鬃毛和尾巴使用第二张贴图。
-            boolean isOther = name.contains("mane") || name.contains("tail");
-            ManePalette.Part manePart = isOther ? ManePalette.partForBone(bone.getName()) : null;
-            ManeSurfaceMasks.Mesh surfaces = config != null && manePart != null
-                    && ManeDye.enabled(config, manePart) && shouldRenderSelectedMane(bone.getName())
+            ManePalette.Part manePart = ManePalette.partForBone(bone.getName());
+            boolean drawMane = manePart != null && !bone.getCubes().isEmpty() && shouldRenderSelectedMane(bone.getName());
+            Identifier texture = drawMane ? ManeTintTextures.sheetForBone(bone.getName(), manePart) : PONY_BASE;
+            ManeSurfaceMasks.Mesh surfaces = drawMane && config != null && ManeDye.enabled(config, manePart)
                     ? ManeSurfaceMasks.forBone(bone) : null;
-            ManeTintTextures.Surface surfaceTexture = surfaces == null ? null : ManeTintTextures.getSurface(config, bone.getName());
+            ManeTintTextures.Surface surfaceTexture = surfaces == null ? null : ManeTintTextures.getSurface(config, manePart, texture);
             if (surfaceTexture == null) surfaces = null;
-            Identifier texture = isOther ? PONY_TS : PONY_BASE;
             Identifier palette = surfaceTexture != null ? surfaceTexture.texture()
-                    : isOther ? ManeTintTextures.get(config, bone.getName())
+                    : drawMane ? ManeTintTextures.get(config, manePart, texture)
                     : EyeMaterials.isEyeBone(bone.getName()) ? EyeTintTextures.get(config, false) : null;
-            if (palette == null && !isOther)
+            if (palette == null && manePart == null)
                 palette = BodyTintTextures.get(config, BodyTintTextures.colorForBone(config, bone.getName()), bone.getName());
             if (palette != null) texture = palette;
 

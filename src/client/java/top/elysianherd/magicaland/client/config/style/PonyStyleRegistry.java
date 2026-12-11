@@ -20,46 +20,46 @@ public final class PonyStyleRegistry {
             LEGACY_IDS.put(part, new HashMap<>());
         }
 
-        register(PonyStylePart.FRONT_MANE, "01", "TS");
-        register(PonyStylePart.FRONT_MANE, "02", "RD");
-        register(PonyStylePart.FRONT_MANE, "03", "RR");
-        register(PonyStylePart.FRONT_MANE, "04", "PP");
-        register(PonyStylePart.FRONT_MANE, "05", "AJ");
-        register(PonyStylePart.FRONT_MANE, "06", "FS");
-        register(PonyStylePart.FRONT_MANE, "07");
-        register(PonyStylePart.FRONT_MANE, "08");
+        register(PonyStylePart.FRONT_MANE, "01", "style_01", "TS");
+        register(PonyStylePart.FRONT_MANE, "02", "style_02", "RD");
+        register(PonyStylePart.FRONT_MANE, "03", "style_03", "RR");
+        register(PonyStylePart.FRONT_MANE, "04", "style_04", "PP");
+        register(PonyStylePart.FRONT_MANE, "05", "style_05", "AJ");
+        register(PonyStylePart.FRONT_MANE, "06", "style_06", "FS");
+        register(PonyStylePart.FRONT_MANE, "07", "deep_side_part");
+        register(PonyStylePart.FRONT_MANE, "08", "undercut");
 
-        register(PonyStylePart.BACK_MANE, "01", "TS");
-        register(PonyStylePart.BACK_MANE, "02", "RD");
-        register(PonyStylePart.BACK_MANE, "03", "RR");
-        register(PonyStylePart.BACK_MANE, "04", "PP");
-        register(PonyStylePart.BACK_MANE, "05", "AJ");
-        register(PonyStylePart.BACK_MANE, "06", "FS");
+        register(PonyStylePart.BACK_MANE, "01", "style_01", "TS");
+        register(PonyStylePart.BACK_MANE, "02", "style_02", "RD");
+        register(PonyStylePart.BACK_MANE, "03", "style_03", "RR");
+        register(PonyStylePart.BACK_MANE, "04", "style_04", "PP");
+        register(PonyStylePart.BACK_MANE, "05", "style_05", "AJ");
+        register(PonyStylePart.BACK_MANE, "06", "style_06", "FS");
         // 07 后发暂缓制作，保留编号；08 丸子头不再改号。
-        register(PonyStylePart.BACK_MANE, "08");
+        register(PonyStylePart.BACK_MANE, "08", "bun");
 
-        register(PonyStylePart.TAIL, "01", "TS");
-        register(PonyStylePart.TAIL, "02", "RD");
-        register(PonyStylePart.TAIL, "03", "RR");
-        register(PonyStylePart.TAIL, "04", "PP");
-        register(PonyStylePart.TAIL, "05", "AJ");
-        register(PonyStylePart.TAIL, "06", "FS");
-        register(PonyStylePart.TAIL, "07");
+        register(PonyStylePart.TAIL, "01", "style_01", "TS");
+        register(PonyStylePart.TAIL, "02", "style_02", "RD");
+        register(PonyStylePart.TAIL, "03", "style_03", "RR");
+        register(PonyStylePart.TAIL, "04", "style_04", "PP");
+        register(PonyStylePart.TAIL, "05", "style_05", "AJ");
+        register(PonyStylePart.TAIL, "06", "style_06", "FS");
+        register(PonyStylePart.TAIL, "07", "short_spiky_tail");
 
-        register(PonyStylePart.EYE, "01", "TS");
-        register(PonyStylePart.EYE, "02", "RR");
-        register(PonyStylePart.EYE, "03", "FS");
+        register(PonyStylePart.EYE, "01", null, "TS");
+        register(PonyStylePart.EYE, "02", null, "RR");
+        register(PonyStylePart.EYE, "03", null, "FS");
     }
 
     private PonyStyleRegistry() {
     }
 
-    private static void register(PonyStylePart part, String id, String... legacyCodes) {
+    private static void register(PonyStylePart part, String id, String maneSheet, String... legacyCodes) {
         if (byId(part, id) != null) {
             throw new IllegalArgumentException("Duplicate style id " + part + ":" + id);
         }
 
-        STYLES.get(part).add(new PonyStyleDefinition(part, id));
+        STYLES.get(part).add(new PonyStyleDefinition(part, id, maneSheet));
         for (String legacyCode : legacyCodes) {
             LEGACY_IDS.get(part).put(legacyCode, id);
         }

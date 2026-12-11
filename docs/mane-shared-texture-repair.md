@@ -1,20 +1,30 @@
 # 鬃毛纹理与 UV
 
-全部现有款式共用一张 256×256 图集，模型逻辑 UV 为 128×128。22 个部件的 UV 分别集中排列，每个方块的六面组成一组展开图，便于手绘和定位。
+成套设计共用一张灰度贴图，单独设计的款式各用一张。前发、后发、尾巴独立编号和选择，跨套混搭时各自读取所属贴图。现有贴图为 256×256，沿用 128×128 逻辑 UV。
+
+| 贴图 | 所属款式 |
+| --- | --- |
+| `style_01.png` 至 `style_06.png` | TS、RD、RR、PP、AJ、FS 各一张，每张包含该套的前发、后发和尾巴 |
+| `deep_side_part.png` | 07 前发，深侧分 |
+| `undercut.png` | 08 前发，Undercut |
+| `bun.png` | 08 后发，丸子头 |
+| `short_spiky_tail.png` | 07 尾巴，短刺尾 |
 
 当前 297 个毛发方块、1782 个面均使用表面分区，每个现有部件各有六区。模型形状、骨骼和动画保持原样，后发 07、尾巴 08 留空。
 
 ## 资源对应
 
-- 灰度贴图：`Resources/Textures/MareMane.png` 与运行时 `textures/entity/mane.png`。
+- 灰度源图位于 `Resources/Textures/Mane/`，游戏读取 `textures/entity/mane/` 下的同名 PNG。身体使用 `textures/entity/base.png`。
 - 模型：`Resources/Models/Mare.geo.json`、运行时 `geo/mare_geo.json` 与 `Resources/BlockbenchProjects/Mare.bbmodel`，三者 UV 同步。
 - 表面分区：`Resources/ManeDyes/surfaces.json` 与运行时 `mane_dyes/surfaces.json`。
 - 兼容像素遮罩：运行时 `mane_dyes/stripe01.json`、`style02.json` 至 `style08.json`。
-- 合并预览：`Resources/Textures/BaseTextureBackup.png` 与工程内嵌副本；游戏分别读取身体与鬃毛贴图。
+- 旧资源包仍可提供 `textures/entity/mane.png`。游戏按资源包优先级取图，同一包同时提供两种贴图时优先使用该款分图。
 
-Blockbench 工程内的鬃毛贴图按款式分为八层，另有一层保留区域，合成后与运行时贴图一致。每个方块各面独立分配像素，支持不同方向的独立分色。
+在 `Mare.bbmodel` 的纹理列表中选中要画的款式。六张套装图各有前发、后发、尾巴三个绘图层，四张单款图可直接绘制。工程使用 Bedrock 多文件模式按方块的 scope 对应贴图，动画骨骼保持在同一作用域。保存后将合成 PNG 同步到运行时目录。
 
-图集采用紧邻排列，空白处延展相邻颜色。当前渲染使用最近邻采样并关闭 mipmap；线性过滤或着色器可能改变边缘表现。
+新增一款时，在 `PonyStyleRegistry` 为该部位登记编号及贴图名，并给新方块分配对应贴图的 scope。同一设计的部件可以指向同一文件。新设计从自己的空白画布安排 UV，加入六区表面数据及像素遮罩即可。已有款式的贴图和 UV 可独立维护。
+
+当前贴图使用最近邻采样并关闭 mipmap。线性过滤或着色器可能改变边缘表现。
 
 ## 编辑分区
 

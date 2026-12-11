@@ -89,25 +89,22 @@ public final class ManeDye {
 
     static boolean supportsStyle(String style, ManePalette.Part part) {
         if (style == null || part == null) return false;
-        boolean covered = switch (style) {
-            case "01", "02", "03", "04", "05", "06", "07", "08" -> true;
-            default -> false;
-        };
         PonyStylePart stylePart = switch (part) {
             case FRONT -> PonyStylePart.FRONT_MANE;
             case BACK -> PonyStylePart.BACK_MANE;
             case TAIL -> PonyStylePart.TAIL;
         };
-        return covered && PonyStyleRegistry.isValidStyleId(stylePart, style);
+        return PonyStyleRegistry.isValidStyleId(stylePart, style);
     }
 
     static String maskStyle(String name) {
-        if (name == null) return null;
-        return switch (name) {
-            case "stripe01" -> "01";
-            case "style02", "style03", "style04", "style05", "style06", "style07", "style08" -> name.substring(5);
-            default -> null;
-        };
+        if ("stripe01".equals(name)) return "01";
+        if (name == null || !name.startsWith("style")) return null;
+        String id = name.substring(5);
+        if ("01".equals(id)) return null;
+        for (ManePalette.Part part : ManePalette.Part.values())
+            if (supportsStyle(id, part)) return id;
+        return null;
     }
 
     public static TextureKey textureKey(ModelConfig config, ManePalette.Part part, boolean masked, boolean legacy) {
