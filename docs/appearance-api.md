@@ -1,6 +1,6 @@
 # Magical Land API v1.6
 
-Magical Land 0.3.6 通过 `top.elysianherd.magicaland.api` 和 `top.elysianherd.magicaland.api.client` 提供公共接口，当前配套 Gameplay 0.3.4。扩展通过这些接口对接主模组；配置、渲染、动画状态和同步缓存属于内部实现。
+Magical Land 0.3.6 通过 `top.elysianherd.magicaland.api` 和 `top.elysianherd.magicaland.api.client` 提供公共接口，当前配套谐律 0.3.4。扩展通过这些接口对接主模组；配置、渲染、动画状态和同步缓存属于内部实现。
 
 `ApiVersion` 位于主源码集，只依赖 Java 标准库，可在独立服务端安全查询。`.api.client` 下的接口仅供客户端使用：查询、注册和 `playTransformation` 必须在客户端线程执行，绘制接口必须在渲染线程执行。本 API 不授予玩法能力，也不提供可作为服务端判定依据的权威外观数据。
 
@@ -62,7 +62,7 @@ Registration magic = AppearanceOverrides.registerMagicActivity("my_addon:project
 magic.close();
 ```
 
-Gameplay 在 JOIN 时注册远控实体注视与魔法活动两条回调，断线时关闭各自句柄。工具已实际转入独立携带槽，无需隐藏本体持物。空手投影也属于魔法活动；远控实体销毁、移出当前世界或不再有效后，回调返回 false。
+谐律在 JOIN 时注册远控实体注视与魔法活动两条回调，断线时关闭各自句柄。工具已实际转入独立携带槽，无需隐藏本体持物。空手投影也属于魔法活动；远控实体销毁、移出当前世界或不再有效后，回调返回 false。
 
 ### 独立飞行表现
 
@@ -101,7 +101,7 @@ flight.close();
 
 覆盖作用于世界、背包和当前玩家的捏脸主预览，并用于飞行动画、角光、持物魔法及对应声音的显示判断。标题界面没有当前玩家时、款式示例缩略图及没有扩展注册时，仍沿用原显示规则。现有模型只有一套角和翅膀，直接复用其几何与配色；不改变发型、眼型或其他外观。
 
-主模组只生成临时显示副本，原预设、编辑草稿、已应用配置和远端外观缓存均不改写。种族选择、允许外观混搭等设置由 Gameplay 管理；允许混搭时，Gameplay 的回调可返回 null。此接口不存储种族，不新增同步协议，也不改变飞行权限或服务端判定。回调应读取当前已同步状态，不要在回调中递归调用 `Appearances.find`。
+主模组只生成临时显示副本，原预设、编辑草稿、已应用配置和远端外观缓存均不改写。种族选择、允许外观混搭等设置由谐律管理；允许混搭时，谐律的回调可返回 null。此接口不存储种族，不新增同步协议，也不改变飞行权限或服务端判定。回调应读取当前已同步状态，不要在回调中递归调用 `Appearances.find`。
 
 ## 视觉入口
 
@@ -164,4 +164,4 @@ API 回归源码与入口由作者在本地维护，需要复跑时先取得对�
 
 API 测试还在轻量实体替身上执行实际 `MagicEquip` 与装备包络，覆盖空手远控点亮、回收淡出、正常持物保留、物品转入远控时持续发光、隐身和无角资格、断线清理。`tests/render/LevitationVisualIsolationTest.java` 使用真实 `ItemLevitation` 的两组缓存，验证本体与投影的独立状态、时钟、视角与清理。`LevitationMotionTest` 和 `MagicEquipMotionTest` 继续覆盖惯性与装备动画的纯计算规则。这些测试不提供游戏内画面验收。
 
-如果同级目录存在 Gameplay 仓库，测试还会扫描其 Java 源码，检查是否越过 API 边界引用主模组内部实现。Gameplay 位于其他位置时，可将 `MAGICALAND_GAMEPLAY_REPO` 设置为该仓库路径以启用扫描。这些检查不能替代 Loom 构建、打包后 JAR 的启动检查或游戏内视觉验证。
+如果同级目录存在谐律仓库，测试还会扫描其 Java 源码，检查是否越过 API 边界引用主模组内部实现。谐律位于其他位置时，可将 `MAGICALAND_GAMEPLAY_REPO` 设置为该仓库路径以启用扫描。这些检查不能替代 Loom 构建、打包后 JAR 的启动检查或游戏内视觉验证。

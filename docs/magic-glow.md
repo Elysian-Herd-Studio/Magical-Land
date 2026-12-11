@@ -23,7 +23,7 @@
 
 空手出窍改用 `MagicFlame`：约 0.095 格半径的柔光核、外围淡晕和逐渐收尖的焰尾。静止时轻微上扬，移动时向真实位移的反方向延伸，尾长封顶 1.05 格。运动每 tick 采样、渲染只插值；传送、世界切换及断线清理历史。每个光焰最多 36 个顶点、缓存最多 128 个实体，继续交给 `HornAuraPass` 处理深度和云层。
 
-`AppearanceVisuals.renderFlame` 是 API 1.3 的公共入口，Gameplay 通过它复用光效。旧 `renderOrb` 签名保留为静态光焰。核心和拖尾都使用加色 RGB 与独立透明度合成，避免弱光在 Fabulous 的 8 位缓冲中因 alpha 平方而丢失。
+`AppearanceVisuals.renderFlame` 是 API 1.3 的公共入口，谐律通过它复用光效。旧 `renderOrb` 签名保留为静态光焰。核心和拖尾都使用加色 RGB 与独立透明度合成，避免弱光在 Fabulous 的 8 位缓冲中因 alpha 平方而丢失。
 
 光效图层使用专用透明状态，每批明确设置 `SRC_ALPHA / ONE` 的 RGB 混合和 `ONE / ONE_MINUS_SRC_ALPHA` 的 alpha 混合，与 shader 定义保持一致。仅修改 shader JSON 不够：连续绘制不同纹理时，Minecraft 可能命中同一混合缓存而跳过重新设置；原 `LIGHTNING_TRANSPARENCY` 会在第二批把 alpha 改回平方算法。
 
