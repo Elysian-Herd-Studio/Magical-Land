@@ -6,11 +6,12 @@
 | --- | --- |
 | `style_01.png` 至 `style_06.png` | TS、RD、RR、PP、AJ、FS 各一张，每张包含该套的前发、后发和尾巴 |
 | `deep_side_part.png` | 07 前发，深侧分 |
+| `side_turn.png` | 07 后发，侧分短卷 |
 | `undercut.png` | 08 前发，Undercut |
 | `bun.png` | 08 后发，丸子头 |
 | `short_spiky_tail.png` | 07 尾巴，短刺尾 |
 
-当前 297 个毛发方块、1782 个面均使用表面分区，每个现有部件各有六区。模型形状、骨骼和动画保持原样，后发 07、尾巴 08 留空。
+每个部件款式各有六个独立色区。后发 07 的两条挑染沿耳侧折边延伸，分区位置见[后发 07 侧分短卷](mane-mask-dye.md#后发-07-侧分短卷)。
 
 ## 资源对应
 
@@ -18,9 +19,9 @@
 - 模型：`Resources/Models/Mare.geo.json`、运行时 `geo/mare_geo.json` 与 `Resources/BlockbenchProjects/Mare.bbmodel`，三者 UV 同步。
 - 表面分区：`Resources/ManeDyes/surfaces.json` 与运行时 `mane_dyes/surfaces.json`。
 - 兼容像素遮罩：运行时 `mane_dyes/stripe01.json`、`style02.json` 至 `style08.json`。
-- 旧资源包仍可提供 `textures/entity/mane.png`。游戏按资源包优先级取图，同一包同时提供两种贴图时优先使用该款分图。
+- 沿用旧 UV 的款式可读取资源包的 `textures/entity/mane.png`。游戏按资源包优先级取图，同一包同时提供两种贴图时优先使用该款分图。后发 07 使用独立 UV，资源包通过 `textures/entity/mane/side_turn.png` 替换。
 
-在 `Mare.bbmodel` 的纹理列表中选中要画的款式。六张套装图各有前发、后发、尾巴三个绘图层，四张单款图可直接绘制。工程使用 Bedrock 多文件模式按方块的 scope 对应贴图，动画骨骼保持在同一作用域。保存后将合成 PNG 同步到运行时目录。
+在 `Mare.bbmodel` 的纹理列表中选中要画的款式。六张套装图各有前发、后发、尾巴三个绘图层。后发 07 按六个色区分层，其余四张单款图可直接绘制。工程使用 Bedrock 多文件模式按方块的 scope 对应贴图，动画骨骼保持在同一作用域。保存后将合成 PNG 同步到运行时目录。
 
 新增一款时，在 `PonyStyleRegistry` 为该部位登记编号及贴图名，并给新方块分配对应贴图的 scope。同一设计的部件可以指向同一文件。新设计从自己的空白画布安排 UV，加入六区表面数据及像素遮罩即可。已有款式的贴图和 UV 可独立维护。
 

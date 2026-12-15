@@ -33,8 +33,8 @@ public final class StyleGridLayoutTest {
             }
         }
         var backs = PonyStyleRegistry.stylesFor(PonyStylePart.BACK_MANE);
-        check(backs.stream().noneMatch(style -> style.id.equals("07")), "missing back 07 never appears");
-        check(backs.get(backs.size() - 1).id.equals("08"), "back 08 retains stable label");
+        check(backs.get(6).id.equals("07"), "side curl occupies back 07");
+        check(backs.get(7).id.equals("08"), "bun retains back 08");
         check(PonyStyleRegistry.stylesFor(PonyStylePart.TAIL).stream().noneMatch(style -> style.id.equals("08")), "missing tail 08 never appears");
         check(StyleGridLayout.of(128, 0).move(0, 262) == -1, "empty gallery keyboard safe");
         System.out.println("PASS StyleGridLayoutTest: " + checks + " responsive, hit, visible-only, keyboard and stable-ID checks.");

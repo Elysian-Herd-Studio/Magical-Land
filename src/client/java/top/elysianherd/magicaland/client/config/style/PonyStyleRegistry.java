@@ -35,7 +35,7 @@ public final class PonyStyleRegistry {
         register(PonyStylePart.BACK_MANE, "04", "style_04", "PP");
         register(PonyStylePart.BACK_MANE, "05", "style_05", "AJ");
         register(PonyStylePart.BACK_MANE, "06", "style_06", "FS");
-        // 07 后发暂缓制作，保留编号；08 丸子头不再改号。
+        register(PonyStylePart.BACK_MANE, "07", "side_turn");
         register(PonyStylePart.BACK_MANE, "08", "bun");
 
         register(PonyStylePart.TAIL, "01", "style_01", "TS");
