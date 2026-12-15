@@ -14,6 +14,9 @@ public final class CustomizationList extends SettingsList {
         setLeftPos(bounds.x());
     }
 
+    @Override public int getRowLeft() { return left + 6; }
+    @Override protected int getScrollbarPositionX() { return left + width - 10; }
+
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         for (Entry entry : children()) {
@@ -21,12 +24,23 @@ public final class CustomizationList extends SettingsList {
             if (entry.widget instanceof StyleGridWidget grid) grid.setViewport(bounds.y(), bounds.bottom());
             if (entry.widget instanceof PixelCanvasWidget canvas) canvas.setViewport(bounds.y(), bounds.bottom());
         }
-        context.enableScissor(bounds.x(), bounds.y(), bounds.right(), bounds.bottom());
+        context.enableScissor(bounds.x(), top, bounds.right(), bottom);
         try {
             super.render(context, mouseX, mouseY, delta);
         } finally {
             context.disableScissor();
         }
+    }
+
+    @Override
+    public boolean mouseClicked(double x, double y, int button) {
+        if (!bounds.contains(x, y)) return false;
+        boolean clicked = super.mouseClicked(x, y, button);
+        if (clicked && ColorPicker.openPicker != null && getFocused() != null) {
+            var widget = getFocused().widget;
+            ensureWidgetAreaVisible(widget, 0, widget.getHeight());
+        }
+        return clicked;
     }
 
     @Override

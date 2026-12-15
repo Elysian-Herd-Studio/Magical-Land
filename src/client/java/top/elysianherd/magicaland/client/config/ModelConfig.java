@@ -1,6 +1,8 @@
 package top.elysianherd.magicaland.client.config;
 
+import java.util.Arrays;
 import java.util.Locale;
+import top.elysianherd.magicaland.bodypaint.BodyPaintData;
 import top.elysianherd.magicaland.cutiemark.CutieMarkData;
 
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
@@ -25,6 +27,7 @@ public class ModelConfig implements Cloneable {
 
     public String hornColor = "#FFFFFFFF";
     public String wingColor = "#FFFFFFFF";
+    public String[] wingSegments = new String[7];
     public String bodyColor = "#FFFFFFFF";
     public String bodyShadingMode = "soft";
     public String bodyShadowColor = "#E3E3E3";
@@ -40,6 +43,16 @@ public class ModelConfig implements Cloneable {
     public String rightFrontLimbColor = "#FFFFFFFF";
     public String leftHindLimbColor = "#FFFFFFFF";
     public String rightHindLimbColor = "#FFFFFFFF";
+    public String coatPattern = "plain";
+    public String[] coatPatternColors = new String[2];
+    public String[] limbPatterns = {"plain", "plain", "plain", "plain"};
+    public String[] limbPatternLengths = new String[4];
+    // 左前、右前、左后、右后各 8 槽，首槽为小腿，其余为图案分区。
+    public String[] limbPatternColors = new String[4 * CoatPatterns.LEG_SLOTS];
+    public boolean hindLegsLinked = true;
+    public boolean frontSidesLinked = true;
+    public boolean hindSidesLinked = true;
+    public int limbLinkVersion;
     public String noseColor = "#FFFFFFFF";
     public String frontManeColor = "#FFFFFFFF";
     public String backManeColor = "#FFFFFFFF";
@@ -62,6 +75,7 @@ public class ModelConfig implements Cloneable {
     public boolean tailHighlightColorLocked = true;
 
     public boolean maneDyeEnabled = false;
+    public boolean maneDyeHidden = false;
     public String maneDyePreset = "stripe01";
     public String maneDyeColor = "#E45AA5";
     public String maneDyeAccentColor = "#71318F";
@@ -71,6 +85,7 @@ public class ModelConfig implements Cloneable {
 
     public String magicGlowColor = "#AA00FF";
 
+    public String bodyPaint = "";
     public String cutieMarkLeft = "";
     public String cutieMarkRight = "";
     public boolean cutieMarkLinked = true;
@@ -98,6 +113,11 @@ public class ModelConfig implements Cloneable {
             copy.frontManeDyeColors = frontManeDyeColors == null ? null : frontManeDyeColors.clone();
             copy.backManeDyeColors = backManeDyeColors == null ? null : backManeDyeColors.clone();
             copy.tailDyeColors = tailDyeColors == null ? null : tailDyeColors.clone();
+            copy.wingSegments = wingSegments == null ? null : wingSegments.clone();
+            copy.coatPatternColors = coatPatternColors == null ? null : coatPatternColors.clone();
+            copy.limbPatterns = limbPatterns == null ? null : limbPatterns.clone();
+            copy.limbPatternLengths = limbPatternLengths == null ? null : limbPatternLengths.clone();
+            copy.limbPatternColors = limbPatternColors == null ? null : limbPatternColors.clone();
             return copy;
         } catch (CloneNotSupportedException impossible) {
             throw new AssertionError(impossible);
@@ -141,6 +161,19 @@ public class ModelConfig implements Cloneable {
         config.rightFrontLimbColor = sanitizeColor(config.rightFrontLimbColor, "#FFFFFFFF");
         config.leftHindLimbColor = sanitizeColor(config.leftHindLimbColor, "#FFFFFFFF");
         config.rightHindLimbColor = sanitizeColor(config.rightHindLimbColor, "#FFFFFFFF");
+        config.wingSegments = sanitizeColors(config.wingSegments, 7);
+        config.coatPattern = CoatPatterns.validPattern(config.coatPattern, false);
+        config.coatPatternColors = sanitizeColors(config.coatPatternColors, 2);
+        config.limbPatternColors = sanitizeColors(config.limbPatternColors, 4 * CoatPatterns.LEG_SLOTS);
+        if (config.limbPatterns == null) config.limbPatterns = new String[4];
+        if (config.limbPatterns.length != 4) config.limbPatterns = Arrays.copyOf(config.limbPatterns, 4);
+        if (config.limbPatternLengths == null) config.limbPatternLengths = new String[4];
+        if (config.limbPatternLengths.length != 4) config.limbPatternLengths = Arrays.copyOf(config.limbPatternLengths, 4);
+        for (int leg = 0; leg < 4; leg++) {
+            config.limbPatterns[leg] = CoatPatterns.validPattern(config.limbPatterns[leg], true);
+            config.limbPatternLengths[leg] = CoatPatterns.isLong(config, leg) ? "long" : "short";
+        }
+        CoatPatterns.restoreLegLinks(config);
         config.noseColor = sanitizeColor(config.noseColor, "#FFFFFFFF");
         config.frontManeColor = sanitizeColor(config.frontManeColor, "#FFFFFFFF");
         config.backManeColor = sanitizeColor(config.backManeColor, "#FFFFFFFF");
@@ -160,6 +193,7 @@ public class ModelConfig implements Cloneable {
         config.backManeHighlightColor = sanitizeColor(config.backManeHighlightColor, "#FFFFFF");
         config.tailShadowColor = sanitizeColor(config.tailShadowColor, "#E3E3E3");
         config.tailHighlightColor = sanitizeColor(config.tailHighlightColor, "#FFFFFF");
+        if (config.maneDyeEnabled) config.maneDyeHidden = false;
         if (!"stripe01".equals(config.maneDyePreset)) config.maneDyePreset = "stripe01";
         config.maneDyeColor = sanitizeColor(config.maneDyeColor, "#E45AA5");
         config.maneDyeAccentColor = sanitizeColor(config.maneDyeAccentColor, "#71318F");
@@ -167,6 +201,7 @@ public class ModelConfig implements Cloneable {
         config.backManeDyeColors = sanitizeDyeColors(config.backManeDyeColors, config.maneDyeColor, config.maneDyeAccentColor);
         config.tailDyeColors = sanitizeDyeColors(config.tailDyeColors, config.maneDyeColor, config.maneDyeColor);
         config.magicGlowColor = sanitizeColor(config.magicGlowColor, "#AA00FF");
+        config.bodyPaint = BodyPaintData.sanitize(config.bodyPaint);
         config.cutieMarkLeft = CutieMarkData.sanitize(config.cutieMarkLeft);
         config.cutieMarkRight = config.cutieMarkLinked ? "" : CutieMarkData.sanitize(config.cutieMarkRight);
         return config;
@@ -236,7 +271,12 @@ public class ModelConfig implements Cloneable {
     private static String[] sanitizeDyeColors(String[] value, String oldDye, String oldAccent) {
         // null 色槽跟随部件主色；缺少数组的旧配置保留原挑染色。
         if (value == null) return new String[] {null, null, null, oldDye, oldAccent, null};
-        if (value.length != 6) value = java.util.Arrays.copyOf(value, 6);
+        return sanitizeColors(value, 6);
+    }
+
+    private static String[] sanitizeColors(String[] value, int count) {
+        if (value == null) return new String[count];
+        if (value.length != count) value = Arrays.copyOf(value, count);
         for (int i = 0; i < value.length; i++)
             if (value[i] != null) value[i] = sanitizeColor(value[i], null);
         return value;

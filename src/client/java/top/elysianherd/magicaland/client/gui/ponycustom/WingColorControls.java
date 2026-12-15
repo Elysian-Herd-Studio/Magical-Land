@@ -1,0 +1,71 @@
+package top.elysianherd.magicaland.client.gui.ponycustom;
+
+import net.minecraft.client.gui.tooltip.Tooltip;
+import net.minecraft.text.Text;
+import top.elysianherd.magicaland.client.config.ModelConfig;
+import top.elysianherd.magicaland.client.config.RegionColors;
+import top.elysianherd.magicaland.client.config.ModelManager;
+import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
+import top.elysianherd.magicaland.client.gui.widget.SettingsList;
+import top.elysianherd.magicaland.client.gui.widget.Toggle;
+import top.elysianherd.magicaland.client.render.BodyColorRamp;
+
+public final class WingColorControls {
+    private static boolean expanded, spread;
+
+    private WingColorControls() {}
+
+    public static boolean previewOpen() { return spread; }
+
+    public static void resetPreview() {
+        expanded = false;
+        spread = false;
+    }
+
+    public static void add(PonyCustomPageContext context, SettingsList list, ModelConfig config,
+            int x, int width, int height) {
+        var wing = PonyCustomPageHelper.createBodyColorPicker(x, 0, width, height,
+                Text.translatable("text.magicaland.config.wing_color.name"), base(config), config.wingColorLocked,
+                color -> config.wingColor = color, locked -> config.wingColorLocked = locked);
+        wing.setDisclosure(expanded, show -> {
+            expanded = show;
+            spread = show;
+            context.refreshKeepingScroll();
+        });
+        list.addWidget(wing, SettingsList.Alignment.RIGHT);
+        if (!expanded) return;
+
+        var preview = new Toggle(x, 0, width, height,
+                Text.translatable("text.magicaland.customize.wings.spread"), spread,
+                toggle -> spread = toggle.getState());
+        preview.setTooltip(Tooltip.of(Text.translatable("text.magicaland.customize.wings.folded")));
+        list.addWidget(preview, SettingsList.Alignment.RIGHT);
+        for (int index = 0; index < config.wingSegments.length; index++) {
+            addSegment(list, config, x + 10, width - 10, height, index);
+        }
+    }
+
+    private static String base(ModelConfig config) {
+        return config.wingColorLocked ? config.bodyColor : config.wingColor;
+    }
+
+    private static void addSegment(SettingsList list, ModelConfig config, int x, int width, int height, int index) {
+        Text name = index < 3 ? Text.translatable("text.magicaland.customize.wings.inner", index + 1)
+                : Text.translatable("text.magicaland.customize.wings.outer", index - 2);
+        String value = config.wingSegments[index];
+        var picker = new ColorPicker(x, 0, width, height, name, value == null ? base(config) : value, color -> {
+            config.wingSegments[index] = color;
+            ModelManager.requestSaveActiveModel();
+        });
+        String reference = RegionColors.reference(index);
+        picker.setReferenceColor(BodyColorRamp.rgb(reference));
+        picker.setAutomaticColor(() -> base(config));
+        picker.setLocked(value == null);
+        picker.setOnLockChanged(locked -> {
+            config.wingSegments[index] = locked ? null : reference;
+            if (!locked) picker.setColorSilent(reference);
+            ModelManager.saveActiveModel();
+        });
+        list.addWidget(picker, SettingsList.Alignment.RIGHT);
+    }
+}

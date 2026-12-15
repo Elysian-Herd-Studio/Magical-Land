@@ -7,7 +7,6 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.Text;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
-import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
 import top.elysianherd.magicaland.client.gui.widget.SectionLabel;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 import static top.elysianherd.magicaland.client.gui.ponycustom.ActionRowWidget.action;
@@ -58,7 +57,7 @@ public final class CutieMarkPage implements PonyCustomPage {
             int textHeight = MinecraftClient.getInstance().textRenderer.wrapLines(prompt, width - 12).size() * 11 + 8;
             list.addWidget(new SectionLabel(x, 0, width, textHeight, prompt) {
                 @Override public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
-                    PonyCustomPageHelper.drawWrapped(draw, getMessage(), getX() + 6, getY() + 4, getWidth() - 12, 0xFFFFC4A5);
+                    PonyCustomPageHelper.drawWrapped(draw, getMessage(), getX() + 6, getY() + 4, getWidth() - 12, 0xFF613019);
                 }
             }, SettingsList.Alignment.RIGHT);
             list.addWidget(new ActionRowWidget(x, width,
@@ -66,28 +65,16 @@ public final class CutieMarkPage implements PonyCustomPage {
                     action(tr("cancel"), () -> { confirmingLink = false; context.refreshKeepingScroll(); })), SettingsList.Alignment.RIGHT);
             return;
         }
-        list.addWidget(new ActionRowWidget(x, width,
-                action(tr("left"), () -> true, editor::left, () -> { editor.side(true); context.focusCutieMark(true); }),
-                action(tr("right"), () -> true, () -> !editor.left(), () -> { editor.side(false); context.focusCutieMark(false); }),
-                action(tr("linked"), () -> true, editor::linked, () -> {
-                    editor.finishStroke();
-                    if (editor.linked()) editor.setLinked(false);
-                    else { confirmingLink = true; context.refreshKeepingScroll(); }
-                })), SettingsList.Alignment.RIGHT);
-        list.addWidget(new ActionRowWidget(x, width,
-                action(tr("brush"), () -> true, () -> editor.tool() == PixelCanvasHistory.Tool.BRUSH, () -> editor.tool(PixelCanvasHistory.Tool.BRUSH)),
-                action(tr("eraser"), () -> true, () -> editor.tool() == PixelCanvasHistory.Tool.ERASER, () -> editor.tool(PixelCanvasHistory.Tool.ERASER)),
-                action(tr("picker"), () -> true, () -> editor.tool() == PixelCanvasHistory.Tool.PICKER, () -> editor.tool(PixelCanvasHistory.Tool.PICKER))), SettingsList.Alignment.RIGHT);
-        int mirrorWidth = Math.max(40, Math.min(width / 3, width - 96));
-        ColorPicker picker = new ColorPicker(x + mirrorWidth + 4, 0, width - mirrorWidth - 4, 20, tr("color"), String.format("#%08X", editor.color()), color -> {
-            try { editor.color((int) Long.parseLong(color.replace("#", ""), 16)); } catch (NumberFormatException ignored) {}
-        });
-        picker.setExternalOverlay(true);
-        list.addWidget(new MirrorColorRow(x, width, mirrorWidth, picker, editor::mirror), SettingsList.Alignment.RIGHT);
-        PixelCanvasWidget canvas = new PixelCanvasWidget(x, width, editor,
-                () -> ModelManager.isEditing() && ModelManager.getActiveModel() == config,
-                color -> picker.setColorSilent(String.format("#%08X", color)));
+        list.addWidget(new CutieMarkTabs(x, width, config, editor, context::focusCutieMark, () -> {
+            editor.finishStroke();
+            if (editor.linked()) editor.setLinked(false);
+            else { confirmingLink = true; context.refreshKeepingScroll(); }
+        }), SettingsList.Alignment.RIGHT);
+        // 列表上下留白、页签和画布行间距。
+        int canvasHeight = context.getHeight() - 12 - 24 - 4;
+        PixelCanvasWidget canvas = new PixelCanvasWidget(x, width, canvasHeight, editor,
+                () -> ModelManager.isEditing() && ModelManager.getActiveModel() == config);
         list.addWidget(canvas, SettingsList.Alignment.RIGHT);
     }
-    private static Text tr(String key) { return Text.translatable("text.magicaland.customize.mark." + key); }
+    static Text tr(String key) { return Text.translatable("text.magicaland.customize.mark." + key); }
 }

@@ -1,81 +1,92 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
+import net.minecraft.client.gui.widget.PressableWidget;
 import net.minecraft.text.Text;
-import java.util.EnumSet;
 import top.elysianherd.magicaland.client.config.ModelConfig;
+import top.elysianherd.magicaland.client.config.RegionColors;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
-import top.elysianherd.magicaland.client.gui.widget.HorizontalTabBar;
-import top.elysianherd.magicaland.client.gui.widget.SectionLabel;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
-import top.elysianherd.magicaland.client.gui.widget.Toggle;
-import top.elysianherd.magicaland.client.render.ManeDye;
 import top.elysianherd.magicaland.client.render.BodyPalette;
-import top.elysianherd.magicaland.client.render.ManePalette;
+import top.elysianherd.magicaland.client.render.ManeDye;
 import top.elysianherd.magicaland.client.render.ManeMirror;
+import top.elysianherd.magicaland.client.render.ManePalette;
 import top.elysianherd.magicaland.client.render.ManePalette.Part;
 
 public class ManePage implements PonyCustomPage {
     private Part selectedPart = Part.FRONT;
-    private final EnumSet<Part> expandedParts = EnumSet.noneOf(Part.class);
-    private final EnumSet<Part> expandedDyes = EnumSet.noneOf(Part.class);
-    private final HorizontalTabBar partBar = new HorizontalTabBar(new Text[] {
-            ManePartTabs.label(Part.FRONT), ManePartTabs.label(Part.BACK), ManePartTabs.label(Part.TAIL)
-    }, 3, 0, 24);
+    private boolean streaksExpanded;
+    private int hoveredRegion = -1;
+    private PonyCustomPageContext context;
 
     @Override
     public void onEnter() {
         selectedPart = Part.FRONT;
-        expandedParts.clear();
-        expandedDyes.clear();
-        partBar.resetIndicator();
+        streaksExpanded = false;
+        hoveredRegion = -1;
+    }
+
+    @Override
+    public void onLeave() {
+        context = null;
+        hoveredRegion = -1;
+    }
+
+    public ModelConfig previewConfig(ModelConfig config) {
+        int region = hoveredRegion;
+        hoveredRegion = -1;
+        if (!streaksExpanded || region < 0 || config == null || ColorPicker.openPicker != null) return config;
+        return ManeDye.previewRegion(config, selectedPart, region, RegionColors.reference(region));
     }
 
     @Override
     public void build(PonyCustomPageContext context, SettingsList list) {
+        this.context = context;
+        hoveredRegion = -1;
         ModelConfig config = ModelManager.getActiveModel();
         if (config == null) return;
         ModelConfig.sanitize(config);
-
-        int buttonWidth = context.getControlWidth();
-        int buttonHeight = 20;
-        int buttonX = getButtonX(context, buttonWidth);
-
+        int width = context.getControlWidth();
+        int x = context.getX();
         Part part = selectedPart;
         PonyStylePart stylePart = stylePart(part);
-        list.addWidget(new ManePartTabs(buttonX, buttonWidth, partBar, part, next -> {
+        list.addWidget(new Header(x, width, config, stylePart), SettingsList.Alignment.RIGHT);
+        list.addWidget(new ManePartTabs(x, width, part, config, next -> {
             context.focusPart(stylePart(next));
             if (selectedPart == next) return;
             selectedPart = next;
             context.resetScroll();
             context.refreshKeepingScroll();
         }), SettingsList.Alignment.RIGHT);
-        Toggle mirror = new Toggle(buttonX, 0, buttonWidth, buttonHeight,
-                Text.translatable("text.magicaland.customize.styles.mirror"), ManeMirror.enabled(config, stylePart), button -> {
-                    context.focusPart(stylePart);
-                    ManeMirror.set(config, stylePart, button.getState());
-                    ModelManager.saveActiveModel();
-                });
-        list.addWidget(mirror, SettingsList.Alignment.RIGHT);
-        list.addWidget(new StyleGridWidget(buttonX, buttonWidth, config, stylePart,
-                () -> styleId(config, part), style -> {
-                    context.focusPart(stylePart);
-                    if (styleId(config, part).equals(style)) return;
-                    switch (part) {
-                        case FRONT -> config.frontManeStyle = style;
-                        case BACK -> config.backManeStyle = style;
-                        case TAIL -> config.tailStyle = style;
-                    }
-                    ModelManager.saveActiveModel();
+        boolean supportsStreaks = ManeDye.supports(config, part);
+        list.addWidget(new ManeColorRow(x, width, context, config, part, list, streaksExpanded,
+                supportsStreaks ? () -> {
+                    streaksExpanded = !streaksExpanded;
+                    hoveredRegion = -1;
                     context.refreshKeepingScroll();
-                }, list), SettingsList.Alignment.RIGHT);
-
-        list.addWidget(new SectionLabel(buttonX, 0, buttonWidth, buttonHeight,
-                Text.translatable("text.magicaland.config.section.mane_colors.name")), SettingsList.Alignment.RIGHT);
+                } : null), SettingsList.Alignment.RIGHT);
+        if (supportsStreaks && streaksExpanded) {
+            int indent = width >= 160 ? 12 : 4;
+            addRegions(list, config, part, x + indent, width - indent);
+        }
+        list.addWidget(new StyleGridWidget(x, width, config, stylePart, () -> styleId(config, part), style -> {
+            context.focusPart(stylePart);
+            if (styleId(config, part).equals(style)) return;
+            switch (part) {
+                case FRONT -> config.frontManeStyle = style;
+                case BACK -> config.backManeStyle = style;
+                case TAIL -> config.tailStyle = style;
+            }
+            ModelManager.saveActiveModel();
+            context.refreshKeepingScroll();
+        }, list), SettingsList.Alignment.RIGHT);
         boolean soft = !"legacy".equals(config.maneShadingMode);
-        CustomButton shading = new CustomButton(buttonX, 0, buttonWidth, buttonHeight,
+        list.addWidget(new CustomButton(x, 0, width, 20,
                 Text.translatable("text.magicaland.config.mane_shading.name"),
                 Text.translatable("text.magicaland.config.body_shading." + (soft ? "soft" : "legacy")).getString(), false,
                 button -> {
@@ -83,98 +94,82 @@ public class ManePage implements PonyCustomPage {
                     config.maneShadingMode = soft ? "legacy" : "soft";
                     ModelManager.saveActiveModel();
                     context.refreshKeepingScroll();
-                });
-        list.addWidget(shading, SettingsList.Alignment.RIGHT);
-        addDye(context, list, config, part, buttonX, buttonWidth, buttonHeight);
-        String label = switch (part) { case FRONT -> "front_mane_color"; case BACK -> "back_mane_color"; case TAIL -> "tail_color"; };
-        addPart(context, list, config, part, label, buttonX, buttonWidth, buttonHeight, soft);
-    }
-
-    private void addDye(PonyCustomPageContext context, SettingsList list, ModelConfig config, Part part,
-            int x, int width, int height) {
-        boolean supported = ManeDye.supports(config, part);
-        Toggle toggle = new Toggle(x, 0, width, height,
-                Text.translatable("text.magicaland.config.mane_dye.name"), config.maneDyeEnabled, button -> {
-                    context.focusPart(stylePart(part));
-                    config.maneDyeEnabled = button.getState();
-                    ModelManager.saveActiveModel();
-                    context.refreshKeepingScroll();
-                });
-        toggle.active = supported;
-        list.addWidget(toggle, SettingsList.Alignment.RIGHT);
-    }
-
-    private void addDyePart(PonyCustomPageContext context, SettingsList list, ModelConfig config,
-            Part part, int x, int width, int height) {
-        if (!ManeDye.enabled(config, part)) return;
-        boolean expanded = expandedDyes.contains(part);
-        String partKey = switch (part) { case FRONT -> "front"; case BACK -> "back"; case TAIL -> "tail"; };
-        list.addWidget(new CustomButton(x, 0, width, height,
-                Text.literal(expanded ? "\u25bc " : "\u25b6 ").append(Text.translatable("text.magicaland.config.mane_dye.regions." + partKey)),
-                false, button -> {
-                    context.focusPart(stylePart(part));
-                    if (expanded) expandedDyes.remove(part); else expandedDyes.add(part);
-                    context.refreshKeepingScroll();
-                }, false, true), SettingsList.Alignment.RIGHT);
-        if (!expanded) return;
-        for (int i = 0; i < ManeDye.REGION_COUNT; i++) {
-            final int region = i;
-            ColorPicker picker = new PartColorPicker(context, stylePart(part), x + 12, 0, width - 12, height,
-                    Text.translatable("text.magicaland.config.mane_dye.region", region + 1),
-                    BodyPalette.hex(ManeDye.colors(config, part, region).base()), color -> {
-                        ManeDye.setColor(config, part, region, color);
-                        ModelManager.requestSaveActiveModel();
-                    });
-            picker.setAutomaticColor(() -> BodyPalette.hex(ManePalette.base(config, part)));
-            picker.setLocked(ManeDye.linked(config, part, region));
-            picker.setOnLockChanged(locked -> {
-                ManeDye.setLinked(config, part, region, locked);
-                ModelManager.saveActiveModel();
-                context.refreshKeepingScroll();
-            });
-            list.addWidget(picker, SettingsList.Alignment.RIGHT);
+                }), SettingsList.Alignment.RIGHT);
+        if (soft && !ManePalette.linked(config, part)) {
+            addStop(context, list, config, part, false, x, width, 20);
+            addStop(context, list, config, part, true, x, width, 20);
         }
-        list.addWidget(new CustomButton(x + 12, 0, width - 12, height,
+    }
+
+    private void addRegions(SettingsList list, ModelConfig config, Part part, int x, int width) {
+        boolean saved = ManeDye.hasSavedColors(config);
+        if (saved && !config.maneDyeEnabled) {
+            list.addWidget(new CustomButton(x, 0, width, 20,
+                    Text.translatable("text.magicaland.customize.styles.restore_streaks"), false,
+                    button -> setDyeEnabled(config, true)), SettingsList.Alignment.RIGHT);
+            return;
+        }
+        for (int i = 0; i < ManeDye.REGION_COUNT; i += 2) {
+            list.addWidget(new ManeColorRow(x, width, context, config, part, i, list, region -> hoveredRegion = region),
+                    SettingsList.Alignment.RIGHT);
+        }
+        if (!saved) return;
+        list.addWidget(new CustomButton(x, 0, width, 20,
                 Text.translatable("text.magicaland.config.mane_dye.regions.reset"), false, button -> {
-                    context.focusPart(stylePart(part));
                     ManeDye.resetRegions(config, part);
                     ModelManager.saveActiveModel();
                     context.refreshKeepingScroll();
-                }, false, true), SettingsList.Alignment.RIGHT);
+                }), SettingsList.Alignment.RIGHT);
+        list.addWidget(new CustomButton(x, 0, width, 20,
+                Text.translatable("text.magicaland.customize.styles.hide_streaks"), false,
+                button -> setDyeEnabled(config, false)), SettingsList.Alignment.RIGHT);
     }
 
-    private void addPart(PonyCustomPageContext context, SettingsList list, ModelConfig config,
-            Part part, String label, int x, int width, int height, boolean soft) {
-        ColorPicker base = new PartColorPicker(context, stylePart(part), x, 0, width, height,
-                Text.translatable("text.magicaland.config." + label + ".name"),
-                BodyPalette.hex(ManePalette.base(config, part)), color -> {
-                    ManePalette.setBase(config, part, color);
-                    ModelManager.requestSaveActiveModel();
-                });
-        if (part != Part.FRONT) {
-            base.setAutomaticColor(() -> BodyPalette.hex(ManePalette.base(config, Part.FRONT)));
-            base.setLocked(ManePalette.linked(config, part));
-            base.setOnLockChanged(locked -> {
-                ManePalette.setLinked(config, part, locked);
-                ModelManager.saveActiveModel();
-                context.refreshKeepingScroll();
-            });
+    private void setDyeEnabled(ModelConfig config, boolean enabled) {
+        config.maneDyeEnabled = enabled;
+        config.maneDyeHidden = !enabled;
+        ModelManager.saveActiveModel();
+        context.refreshKeepingScroll();
+    }
+
+    private final class Header extends PressableWidget {
+        private final ModelConfig config;
+        private final PonyStylePart part;
+        private final Text title = Text.translatable("text.magicaland.customize.category.mane");
+
+        Header(int x, int width, ModelConfig config, PonyStylePart part) {
+            super(x, 0, width, 20, Text.translatable("text.magicaland.customize.styles.mirror_short"));
+            this.config = config;
+            this.part = part;
         }
-        boolean hasDetails = soft && !ManePalette.linked(config, part);
-        if (hasDetails) {
-            boolean expanded = expandedParts.contains(part);
-            base.setDisclosure(expanded, value -> {
-                if (value) expandedParts.add(part);
-                else expandedParts.remove(part);
-                context.refreshKeepingScroll();
-            });
+
+        @Override public void onPress() {
+            context.focusPart(part);
+            ManeMirror.set(config, part, !ManeMirror.enabled(config, part));
+            ModelManager.saveActiveModel();
         }
-        list.addWidget(base, SettingsList.Alignment.RIGHT);
-        if (hasDetails && expandedParts.contains(part)) {
-            addStop(context, list, config, part, false, x + 12, width - 12, height);
-            addStop(context, list, config, part, true, x + 12, width - 12, height);
+
+        @Override
+        public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+            var font = MinecraftClient.getInstance().textRenderer;
+            int right = getX() + width;
+            int y = getY() + 6;
+            int labelX = right - font.getWidth(getMessage()) - 3;
+            draw.drawText(font, title, getX() + 2, y, 0xFF343138, false);
+            draw.drawText(font, getMessage(), labelX, y, isSelected() ? 0xFF263D80 : 0xFF343138, false);
+            draw.fill(labelX - 15, y - 1, labelX - 4, y + 10, 0xFFFFFFFF);
+            draw.fill(labelX - 15, y - 1, labelX - 5, y + 9, 0xFF35343B);
+            draw.fill(labelX - 13, y + 1, labelX - 5, y + 9, 0xFF6E6D76);
+            if (ManeMirror.enabled(config, part)) draw.drawTextWithShadow(font, "✓", labelX - 13, y, 0xFFC5FF8C);
         }
-        addDyePart(context, list, config, part, x + 12, width - 12, height);
+
+        @Override
+        protected boolean clicked(double x, double y) {
+            int w = MinecraftClient.getInstance().textRenderer.getWidth(getMessage()) + 20;
+            return super.clicked(x, y) && x >= getX() + width - w;
+        }
+
+        @Override protected void appendClickableNarrations(NarrationMessageBuilder builder) { appendDefaultNarrations(builder); }
     }
 
     private void addStop(PonyCustomPageContext context, SettingsList list, ModelConfig config,
@@ -198,18 +193,11 @@ public class ManePage implements PonyCustomPage {
 
     public PonyStylePart selectedStylePart() { return stylePart(selectedPart); }
 
-    private static PonyStylePart stylePart(Part part) {
+    static PonyStylePart stylePart(Part part) {
         return switch (part) { case FRONT -> PonyStylePart.FRONT_MANE; case BACK -> PonyStylePart.BACK_MANE; case TAIL -> PonyStylePart.TAIL; };
     }
 
-    private static String styleId(ModelConfig config, Part part) {
+    static String styleId(ModelConfig config, Part part) {
         return switch (part) { case FRONT -> config.frontManeStyle; case BACK -> config.backManeStyle; case TAIL -> config.tailStyle; };
-    }
-
-    private int getButtonX(PonyCustomPageContext context, int buttonWidth) {
-        if (context.getWidth() < 250) {
-            return context.getX() + (context.getWidth() - buttonWidth) / 2;
-        }
-        return context.getX() + context.getWidth() - buttonWidth - 20;
     }
 }

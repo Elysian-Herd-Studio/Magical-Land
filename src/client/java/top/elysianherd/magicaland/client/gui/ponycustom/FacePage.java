@@ -31,6 +31,8 @@ public class FacePage implements PonyCustomPage {
         int buttonHeight = 20;
         int buttonX = getButtonX(context, buttonWidth);
 
+        list.addWidget(new SectionLabel(buttonX, 0, buttonWidth, buttonHeight,
+                Text.translatable("text.magicaland.customize.category.face")), SettingsList.Alignment.RIGHT);
         list.addWidget(new StyleGridWidget(buttonX, buttonWidth, config, PonyStylePart.EYE,
                 () -> config.eyeStyle, style -> {
                     context.focusPart(PonyStylePart.EYE);
@@ -82,7 +84,7 @@ public class FacePage implements PonyCustomPage {
                     IrisPalette.reset(config);
                     ModelManager.saveActiveModel();
                     context.refreshKeepingScroll();
-                }, false, true), SettingsList.Alignment.RIGHT);
+                }), SettingsList.Alignment.RIGHT);
     }
 
     private void addAdvancedEyes(PonyCustomPageContext context, SettingsList list, ModelConfig config, int x, int width, int height) {
@@ -92,7 +94,7 @@ public class FacePage implements PonyCustomPage {
                     context.focusPart(PonyStylePart.EYE);
                     advancedEyesExpanded = !advancedEyesExpanded;
                     context.refreshKeepingScroll();
-                }, false, true), SettingsList.Alignment.RIGHT);
+                }), SettingsList.Alignment.RIGHT);
         if (!advancedEyesExpanded) return;
         addEyeColor(context, list, x, width, height, "eyelash", config.eyelashColor, color -> config.eyelashColor = color);
         addEyeColor(context, list, x, width, height, "sclera", config.scleraColor, color -> config.scleraColor = color);
@@ -105,7 +107,7 @@ public class FacePage implements PonyCustomPage {
                     config.pupilColor = "#000000";
                     ModelManager.saveActiveModel();
                     context.refreshKeepingScroll();
-                }, false, true), SettingsList.Alignment.RIGHT);
+                }), SettingsList.Alignment.RIGHT);
     }
 
     private void addEyeColor(PonyCustomPageContext context, SettingsList list, int x, int width, int height, String part, String value,

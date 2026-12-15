@@ -1,0 +1,152 @@
+package top.elysianherd.magicaland.client.gui.ponycustom;
+
+import java.util.function.Consumer;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
+import net.minecraft.client.gui.tooltip.Tooltip;
+import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.text.Text;
+import org.lwjgl.glfw.GLFW;
+import top.elysianherd.magicaland.client.config.ModelConfig;
+import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
+import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
+import top.elysianherd.magicaland.cutiemark.CutieMarkData;
+import static top.elysianherd.magicaland.client.gui.ponycustom.CutieMarkPage.tr;
+
+final class CutieMarkTabs extends ClickableWidget {
+    private static final int LOCK = 2, MIRROR = 3;
+    private static final int SIZE = CutieMarkData.SIZE;
+    private final ModelConfig config;
+    private final PixelCanvasHistory editor;
+    private final Consumer<Boolean> focusSide;
+    private final Runnable toggleLink;
+    private final String[] data = new String[2];
+    private final int[][] previews = new int[2][];
+    private int cursor;
+    private int lastTip = -1;
+
+    CutieMarkTabs(int x, int width, ModelConfig config, PixelCanvasHistory editor,
+            Consumer<Boolean> focusSide, Runnable toggleLink) {
+        super(x, 0, width, 20, tr(editor.left() ? "left" : "right"));
+        this.config = config;
+        this.editor = editor;
+        this.focusSide = focusSide;
+        this.toggleLink = toggleLink;
+        cursor = editor.left() ? 0 : 1;
+    }
+
+    private int left(int i) {
+        return getX() + switch (i) {
+            case LOCK -> width - 42;
+            case MIRROR -> width - 20;
+            default -> (width - 46) * i / 2;
+        };
+    }
+
+    private int right(int i) {
+        return i < LOCK ? getX() + (width - 46) * (i + 1) / 2 : left(i) + 20;
+    }
+
+    private int at(double x, double y) {
+        if (!active || !visible || ColorPicker.openPicker != null || !clicked(x, y)) return -1;
+        for (int i = 0; i <= MIRROR; i++) if (x >= left(i) && x < right(i)) return i;
+        return -1;
+    }
+
+    private Text label(int i) {
+        return switch (i) {
+            case LOCK -> tr(editor.linked() ? "unlink" : "link");
+            case MIRROR -> editor.linked() ? tr("mirror_linked")
+                    : Text.translatable("text.magicaland.customize.mark.mirror_side", tr(editor.left() ? "left" : "right"));
+            default -> tr(i == 0 ? "left" : "right");
+        };
+    }
+
+    private void activate(int i) {
+        cursor = i;
+        if (i == LOCK) toggleLink.run();
+        else if (i == MIRROR) editor.mirror();
+        else {
+            editor.side(i == 0);
+            focusSide.accept(i == 0);
+        }
+        setMessage(label(i));
+        playDownSound(MinecraftClient.getInstance().getSoundManager());
+    }
+
+    @Override public boolean mouseClicked(double x, double y, int button) {
+        int i = at(x, y);
+        if (button != 0 || i < 0) return false;
+        activate(i);
+        return true;
+    }
+
+    @Override public boolean keyPressed(int key, int scanCode, int modifiers) {
+        if (!active || !visible || !isFocused() || ColorPicker.openPicker != null) return false;
+        if (key == GLFW.GLFW_KEY_RIGHT || key == GLFW.GLFW_KEY_LEFT) {
+            cursor = Math.floorMod(cursor + (key == GLFW.GLFW_KEY_RIGHT ? 1 : -1), 4);
+            setMessage(label(cursor));
+            return true;
+        }
+        if (key != GLFW.GLFW_KEY_ENTER && key != GLFW.GLFW_KEY_KP_ENTER && key != GLFW.GLFW_KEY_SPACE) return false;
+        activate(cursor);
+        return true;
+    }
+
+    @Override public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+        int over = at(mouseX, mouseY), y = getY();
+        for (int i = 0; i < LOCK; i++) {
+            EditorStyle.tab(draw, left(i), y, right(i), over == i, editor.left() == (i == 0));
+            drawSide(draw, i, y);
+        }
+        EditorStyle.button(draw, left(LOCK), y, 20, 20, active, over == LOCK, !editor.linked());
+        EditorStyle.lock(draw, left(LOCK) + 10, y + 10, editor.linked());
+        EditorStyle.button(draw, left(MIRROR), y, 20, 20, active, over == MIRROR, false);
+        drawMirror(draw, left(MIRROR) + 10, y + 10);
+        int tip = over < LOCK ? -1 : over * 4 + (editor.linked() ? 2 : 0) + (editor.left() ? 1 : 0);
+        if (tip != lastTip) {
+            setTooltip(tip == -1 ? null : Tooltip.of(label(over)));
+            lastTip = tip;
+        }
+        if (isFocused() && over < 0) draw.drawBorder(left(cursor), y, right(cursor) - left(cursor), height, 0xFFFFFFFF);
+    }
+
+    private void drawSide(DrawContext draw, int i, int y) {
+        var font = MinecraftClient.getInstance().textRenderer;
+        Text name = label(i);
+        int available = right(i) - left(i);
+        int textWidth = font.getWidth(name);
+        boolean showPreview = available >= SIZE + 6 + textWidth;
+        int x = left(i) + (available - textWidth - (showPreview ? SIZE + 4 : 0)) / 2;
+        if (showPreview) {
+            String current = config.cutieMarkData(i == 0);
+            if (!current.equals(data[i])) {
+                data[i] = current;
+                previews[i] = CutieMarkData.decode(current);
+            }
+            draw.fill(x - 1, y + 2, x + SIZE + 1, y + 4 + SIZE, 0xFF534F52);
+            draw.fill(x, y + 3, x + SIZE, y + 3 + SIZE, 0xFF929297);
+            for (int k = 0; k < previews[i].length; k++) {
+                int color = previews[i][k];
+                if (color == 0) continue;
+                int px = x + k % SIZE, py = y + 3 + k / SIZE;
+                draw.fill(px, py, px + 1, py + 1, color);
+            }
+            x += SIZE + 4;
+        }
+        draw.drawText(font, name, x, y + 5, 0xFF343138, false);
+    }
+
+    private static void drawMirror(DrawContext draw, int x, int y) {
+        for (int j = -6; j <= 6; j += 3) draw.fill(x, y + j, x + 1, y + j + 1, 0xFFFFFFFF);
+        for (int j = 0; j < 5; j++) {
+            draw.fill(x - 6 + j, y - j, x - 5 + j, y + j + 1, 0xFFFFFDF2);
+            draw.fill(x + 6 - j, y - j, x + 7 - j, y + j + 1, 0xFF9DDAFF);
+        }
+    }
+
+    @Override protected void appendClickableNarrations(NarrationMessageBuilder builder) {
+        appendDefaultNarrations(builder);
+    }
+}

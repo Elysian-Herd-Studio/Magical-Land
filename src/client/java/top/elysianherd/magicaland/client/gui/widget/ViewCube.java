@@ -27,6 +27,8 @@ public class ViewCube extends ClickableWidget {
         void setPreviewRotation(float yaw, float pitch);
 
         boolean isPreviewActive();
+
+        default boolean orbitCamera() { return false; }
     }
 
     private static final float[][] NORMALS = {
@@ -114,7 +116,9 @@ public class ViewCube extends ClickableWidget {
         float yaw = this.target.getPreviewYaw();
         float pitch = this.target.getPreviewPitch();
 
-        Matrix4f rotation = new Matrix4f()
+        Matrix4f rotation = target.orbitCamera()
+                ? top.elysianherd.magicaland.client.gui.ponycustom.PreviewCamera.rotation(yaw, pitch)
+                : new Matrix4f()
                 .rotateZ((float) Math.PI)
                 .rotateY((float) Math.toRadians(yaw))
                 .rotateX((float) Math.toRadians(pitch));
@@ -331,7 +335,10 @@ public class ViewCube extends ClickableWidget {
     private void snapTo(int face) {
         float yaw = SNAP_YAW[face];
         float pitch = SNAP_PITCH[face];
-        if (Float.isNaN(yaw)) {
+        if (Float.isNaN(yaw) && target.orbitCamera()) {
+            yaw = target.getPreviewYaw();
+            pitch = -pitch;
+        } else if (Float.isNaN(yaw)) {
             // 俯仰绕的是模型自身的 X 轴，只有 yaw 正对前后时上下面才会朝向镜头，
             // 且朝后时俯仰方向相反。取较近的一侧，避免大幅度转动。
             boolean reversed = Math.abs(MathHelper.wrapDegrees(this.target.getPreviewYaw())) > 90.0f;

@@ -26,6 +26,35 @@ public final class PonyPreviewRenderer extends PonyRenderer implements AutoClose
 
     public PonyPreviewRenderer() { super(new PreviewModel()); }
 
+    public void renderEditor(DrawContext context, ModelConfig config, Rect area, PreviewCamera.Pose pose,
+            long now, float delta, int mouseX, int mouseY, PreviewControls controls) {
+        renderEditor(context, config, area, pose, now, delta, mouseX, mouseY, controls, null);
+    }
+
+    void renderEditor(DrawContext context, ModelConfig config, Rect area, PreviewCamera.Pose pose,
+            long now, float delta, int mouseX, int mouseY, PreviewControls controls, Runnable overlay) {
+        PreviewLandscape.draw(context, area, pose, controls.perspective(), controls.scene(), controls.time());
+        try (var projection = PreviewProjection.begin(context, area, pose, controls.perspective(), false)) {
+            PreviewLightingRig.apply();
+            controls.applyLight();
+            spreadPreviewWings = overlay == null && config.showWings && WingColorControls.previewOpen();
+            magicPreviewTicks = overlay == null && config.showHorn ? MagicPreview.ticks(now) : -1;
+            context.getMatrices().translate(-.5f, -.51f, -.5f);
+            drawPony(context, config, now, delta, mouseX, mouseY);
+            if (overlay != null) {
+                context.getVertexConsumers().draw();
+                overlay.run();
+            } else if (magicPreviewTicks >= 0) {
+                context.getVertexConsumers().draw();
+                MagicPreview.draw(context, config, area, pose, controls.perspective(), magicPreviewTicks);
+            }
+        } finally {
+            spreadPreviewWings = false;
+            magicPreviewTicks = -1;
+            clearOverride();
+        }
+    }
+
     public void renderPreview(DrawContext context, ModelConfig config, Rect area, PreviewCamera.Pose pose,
             long now, float delta, int mouseX, int mouseY) {
         context.draw();
@@ -36,25 +65,13 @@ public final class PonyPreviewRenderer extends PonyRenderer implements AutoClose
         try {
             RenderSystem.setShaderColor(1, 1, 1, 1);
             PreviewLightingRig.apply();
-            ponyAnimatable.beginFrame(now);
-            ponyAnimatable.setPlayer(MinecraftClient.getInstance().player);
-            setOverrideConfig(config);
             matrices.translate(area.x() + area.width() * .5f, area.y() + area.height() * .5f, 150);
             matrices.scale(pose.scale(), pose.scale(), pose.scale());
             matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(180));
             matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(pose.yaw()));
             matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(pose.pitch()));
             matrices.translate(-pose.x() - .5f, -pose.y() - .51f, -pose.z() - .5f);
-            RenderLayer layer = getRenderType(ponyAnimatable, getTextureLocation(ponyAnimatable),
-                    context.getVertexConsumers(), delta);
-            if (layer != null) {
-                var consumer = context.getVertexConsumers().getBuffer(layer);
-                var window = MinecraftClient.getInstance().getWindow();
-                try (var gaze = PonyGuiGaze.begin(this, ponyAnimatable.getPlayer(), mouseX, mouseY,
-                        window.getScaledWidth(), window.getScaledHeight())) {
-                    render(matrices, ponyAnimatable, context.getVertexConsumers(), layer, consumer, 0xF000F0);
-                }
-            }
+            drawPony(context, config, now, delta, mouseX, mouseY);
         } finally {
             try {
                 context.draw();
@@ -65,6 +82,21 @@ public final class PonyPreviewRenderer extends PonyRenderer implements AutoClose
                 DiffuseLighting.enableGuiDepthLighting();
                 RenderSystem.setShaderColor(previousColor[0], previousColor[1], previousColor[2], previousColor[3]);
             }
+        }
+    }
+
+    private void drawPony(DrawContext context, ModelConfig config, long now, float delta, int mouseX, int mouseY) {
+        ponyAnimatable.beginFrame(now);
+        ponyAnimatable.setPlayer(MinecraftClient.getInstance().player);
+        setOverrideConfig(config);
+        RenderLayer layer = getRenderType(ponyAnimatable, getTextureLocation(ponyAnimatable),
+                context.getVertexConsumers(), delta);
+        if (layer == null) return;
+        var consumer = context.getVertexConsumers().getBuffer(layer);
+        var window = MinecraftClient.getInstance().getWindow();
+        try (var gaze = PonyGuiGaze.begin(this, ponyAnimatable.getPlayer(), mouseX, mouseY,
+                window.getScaledWidth(), window.getScaledHeight())) {
+            render(context.getMatrices(), ponyAnimatable, context.getVertexConsumers(), layer, consumer, 0xF000F0);
         }
     }
 

@@ -107,18 +107,31 @@ public class ModelManager {
 
     public static boolean importModel(String name, String json) {
         if (editing != null || name == null || json == null || json.length() > 1_000_000) return false;
-        String safeName = name.trim();
-        if (!isValidModelName(safeName)) return false;
-        File file = resolveModelFile(safeName);
-        if (file == null || file.exists()) return false;
         try {
             ModelConfig imported = GSON.fromJson(json, ModelConfig.class);
             if (imported == null) return false;
             ModelConfig.sanitize(imported);
-            imported.name = safeName;
-            writeAtomically(file, writer -> GSON.toJson(imported, writer));
+            return addPreset(name, imported);
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    public static String suggestPresetName(String base, String suffix) {
+        if (!isValidModelName(base)) base = "preset";
+        return unusedName(null, base, suffix);
+    }
+
+    public static boolean addPreset(String name, ModelConfig source) {
+        if (editing != null || name == null || source == null) return false;
+        String safeName = name.trim();
+        File file = resolveModelFile(safeName);
+        if (file == null || file.exists() || availableModels.stream().anyMatch(safeName::equalsIgnoreCase)) return false;
+        try {
+            ModelConfig preset = source.copyForDisplay();
+            preset.name = safeName;
+            applyTransaction(List.of(new FileChange(file.toPath(), null, GSON.toJson(preset).getBytes(StandardCharsets.UTF_8))));
             refreshModelList();
-            setActiveModel(imported);
             return true;
         } catch (IOException | RuntimeException ignored) {
             return false;
@@ -190,8 +203,13 @@ public class ModelManager {
 
     public static boolean isDirty() {
         if (editing == null) return false;
-        if (!Objects.equals(editing.baselineActive, activeModel == null ? null : activeModel.name)
-                || !editing.baseline.keySet().equals(editing.drafts.keySet())) return true;
+        return !Objects.equals(editing.baselineActive, activeModel == null ? null : activeModel.name)
+                || hasPresetChanges();
+    }
+
+    public static boolean hasPresetChanges() {
+        if (editing == null) return false;
+        if (!editing.baseline.keySet().equals(editing.drafts.keySet())) return true;
         for (var entry : editing.drafts.entrySet()) {
             if (!editing.originalFiles.containsKey(entry.getKey())
                     || !Objects.equals(editing.baseline.get(entry.getKey()), GSON.toJson(entry.getValue()))) return true;
@@ -234,18 +252,7 @@ public class ModelManager {
                 byte[] before = session.originalFiles.get(name);
                 if (before != null) changes.add(new FileChange(resolveModelFile(name).toPath(), before, null));
             }
-            Path configPath = BASE_DIR.toPath().resolve("config.json");
-            if (!configPath.toFile().getCanonicalFile().getParentFile().equals(BASE_DIR.getCanonicalFile()))
-                throw new IOException("Unsafe configuration path");
-            byte[] configBefore = readOptional(configPath);
-            com.google.gson.JsonObject updated = configBefore == null ? GSON.toJsonTree(currentConfig).getAsJsonObject()
-                    : com.google.gson.JsonParser.parseString(new String(configBefore, StandardCharsets.UTF_8)).getAsJsonObject();
-            if (configBefore == null || !updated.has("activeModelName")
-                    || !GSON.toJsonTree(activeModel.name).equals(updated.get("activeModelName"))) {
-                updated.addProperty("activeModelName", activeModel.name);
-                changes.add(new FileChange(configPath, configBefore,
-                        GSON.toJson(updated).getBytes(StandardCharsets.UTF_8)));
-            }
+            updateActiveName(changes, activeModel.name);
             ModelConfig committedModel = copy(activeModel);
             applyTransaction(changes);
             activeModel = committedModel;
@@ -439,6 +446,53 @@ public class ModelManager {
         return true;
     }
 
+    private static void updateActiveName(List<FileChange> changes, String name) throws IOException {
+        Path configPath = BASE_DIR.toPath().resolve("config.json");
+        if (!configPath.toFile().getCanonicalFile().getParentFile().equals(BASE_DIR.getCanonicalFile()))
+            throw new IOException("Unsafe configuration path");
+        byte[] before = readOptional(configPath);
+        var updated = before == null ? GSON.toJsonTree(Config.getInstance()).getAsJsonObject()
+                : com.google.gson.JsonParser.parseString(new String(before, StandardCharsets.UTF_8)).getAsJsonObject();
+        if (before != null && GSON.toJsonTree(name).equals(updated.get("activeModelName"))) return;
+        updated.addProperty("activeModelName", name);
+        changes.add(new FileChange(configPath, before, GSON.toJson(updated).getBytes(StandardCharsets.UTF_8)));
+    }
+
+    public static boolean renamePreset(String original, String requestedName) {
+        if (editing != null || !availableModels.contains(original) || requestedName == null) return false;
+        String name = requestedName.trim();
+        if (original.equals(name)) return true;
+        if (availableModels.stream().anyMatch(name::equalsIgnoreCase)) return false;
+        boolean applied = activeModel != null && original.equals(activeModel.name);
+        File source = resolveModelFile(original), target = resolveModelFile(name);
+        if (source == null || target == null || target.exists()) return false;
+        try {
+            byte[] before = Files.readAllBytes(source.toPath());
+            var json = com.google.gson.JsonParser.parseString(new String(before, StandardCharsets.UTF_8)).getAsJsonObject();
+            if (applied && savePending) {
+                if (Files.exists(source.toPath().resolveSibling(source.getName() + ".tmp"))) return false;
+                var pending = GSON.toJsonTree(ModelConfig.sanitize(activeModel.copyForDisplay())).getAsJsonObject();
+                pending.entrySet().forEach(entry -> json.add(entry.getKey(), entry.getValue()));
+            }
+            json.addProperty("name", name);
+            List<FileChange> changes = new ArrayList<>();
+            changes.add(new FileChange(target.toPath(), null, GSON.toJson(json).getBytes(StandardCharsets.UTF_8)));
+            if (applied) updateActiveName(changes, name);
+            changes.add(new FileChange(source.toPath(), before, null));
+            applyTransaction(changes);
+            if (applied) {
+                savePending = false;
+                activeModel.name = name;
+                Config.getInstance().activeModelName = name;
+                syncToServer();
+            }
+            refreshModelList();
+            return true;
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
     public static boolean renameActiveModel(String requestedName) {
         if (activeModel == null || requestedName == null) return false;
         String name = requestedName.trim();
@@ -452,23 +506,7 @@ public class ModelManager {
             refreshModelList();
             return true;
         }
-        File source = resolveModelFile(activeModel.name);
-        File target = resolveModelFile(name);
-        if (source == null || target == null || target.exists()) return false;
-        if (!saveActiveModelChecked()) return false;
-        try {
-            // 不覆盖同名预设；加载时始终以文件名为准。
-            Files.move(source.toPath(), target.toPath());
-        } catch (IOException | RuntimeException e) {
-            e.printStackTrace();
-            return false;
-        }
-        activeModel.name = name;
-        Config.getInstance().activeModelName = name;
-        Config.save();
-        refreshModelList();
-        saveActiveModel();
-        return true;
+        return renamePreset(activeModel.name, name);
     }
 
     public static void requestSaveActiveModel() {
@@ -600,7 +638,8 @@ public class ModelManager {
             if (length < base.length() && Character.isHighSurrogate(base.charAt(length - 1))) length--;
             String name = base.substring(0, length) + ending;
             File file = resolveModelFile(name);
-            if (isValidModelName(name) && (session == null ? file != null && !file.exists() : !occupied(session, name))) return name;
+            if (isValidModelName(name) && (session == null ? file != null && !file.exists()
+                    && availableModels.stream().noneMatch(name::equalsIgnoreCase) : !occupied(session, name))) return name;
         }
         throw new IllegalStateException("No available preset name");
     }

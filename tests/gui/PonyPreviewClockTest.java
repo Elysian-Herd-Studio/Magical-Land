@@ -96,8 +96,11 @@ public final class PonyPreviewClockTest {
         String custom = Files.readString(root.resolve("src/client/java/top/elysianherd/magicaland/client/gui/PonyCustom.java"));
         String preview = Files.readString(root.resolve("src/client/java/top/elysianherd/magicaland/client/model/PonyPreviewAnimatable.java"));
         String renderer = Files.readString(root.resolve("src/client/java/top/elysianherd/magicaland/client/gui/ponycustom/PonyPreviewRenderer.java"));
-        String init = custom.substring(custom.indexOf("private void initRenderer()"), custom.indexOf("private void renderGrassBlockPreview"));
+        int start = custom.indexOf("private void initRenderer()");
+        String init = custom.substring(start, custom.indexOf('}', start));
         check(init.contains("if (ponyRenderer == null)"), "page/color reinit reuses preview instance");
+        check(renderer.contains("MagicPreview.ticks(now)") && renderer.contains("MagicPreview.draw(context, config, area, pose,"),
+                "magic preview shares the editor clock and projection");
         check(custom.contains("ponyRenderer.close()") && custom.contains("ponyRenderer = null;")
                 && renderer.contains("ponyAnimatable.reset()"), "exit discards animation manager and model time together");
         check(renderer.contains("prepareAnimationFrame(instanceId, state)") && renderer.contains("super.handleAnimations(animatable, instanceId, state)"),

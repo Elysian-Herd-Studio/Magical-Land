@@ -11,14 +11,23 @@ import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
 import top.elysianherd.magicaland.client.render.BodyColorRamp;
 import top.elysianherd.magicaland.client.render.BodyPalette;
 import top.elysianherd.magicaland.client.gui.widget.SectionLabel;
+import top.elysianherd.magicaland.client.gui.widget.Toggle;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 
 public class BodyPage implements PonyCustomPage {
+    private final BodyPatternsControls patterns = new BodyPatternsControls();
     private boolean shadingExpanded;
+
+    @Override
+    public void onLeave() {
+        MagicPreview.stop();
+        WingColorControls.resetPreview();
+    }
 
     @Override
     public void onEnter() {
         shadingExpanded = false;
+        patterns.reset();
     }
 
     @Override
@@ -30,22 +39,38 @@ public class BodyPage implements PonyCustomPage {
         int buttonHeight = 20;
         int buttonX = getButtonX(context, buttonWidth);
 
-        addTransferActions(context, list, buttonX, buttonWidth, buttonHeight);
-        addLightingSetting(list, buttonX, buttonWidth, buttonHeight);
-
-        addShadingMode(context, list, config, buttonX, buttonWidth, buttonHeight);
-        ColorPicker body = addColorPicker(list, buttonX, buttonWidth, buttonHeight,
-                "text.magicaland.config.body_color.name", config.bodyColor, config.bodyColorLocked,
-                color -> config.bodyColor = color, locked -> config.bodyColorLocked = locked);
-        if (!"legacy".equals(config.bodyShadingMode)) {
-            body.setDisclosure(shadingExpanded, expanded -> {
-                shadingExpanded = expanded;
-                context.refreshKeepingScroll();
-            });
-            if (shadingExpanded) {
+        list.addWidget(new SectionLabel(buttonX, 0, buttonWidth, buttonHeight,
+                Text.translatable("text.magicaland.customize.category.body")), SettingsList.Alignment.RIGHT);
+        ColorPicker body = new ColorPicker(buttonX, 0, buttonWidth, buttonHeight,
+                Text.translatable("text.magicaland.config.body_color.name"), config.bodyColor,
+                PonyCustomPageHelper::setBodyColor);
+        body.setDisclosure(shadingExpanded, expanded -> {
+            shadingExpanded = expanded;
+            context.refreshKeepingScroll();
+        });
+        list.addWidget(body, SettingsList.Alignment.RIGHT);
+        if (shadingExpanded) {
+            addShadingMode(context, list, config, buttonX + 12, buttonWidth - 12, buttonHeight);
+            if (!"legacy".equals(config.bodyShadingMode)) {
                 addShadingControls(context, list, config, buttonX + 12, buttonWidth - 12, buttonHeight);
             }
+            addPartColors(list, config, buttonX + 12, buttonWidth - 12, buttonHeight);
         }
+        patterns.addBody(context, list, config, buttonX, buttonWidth);
+        list.addWidget(new CustomButton(buttonX, 0, buttonWidth, buttonHeight,
+                Text.translatable("text.magicaland.customize.body.paint"), false, button -> {
+                    onLeave();
+                    context.getScreen().openPainting();
+                }), SettingsList.Alignment.RIGHT);
+        patterns.addLegs(context, list, config, buttonX, buttonWidth);
+        addAnatomy(context, list, config, buttonX, buttonWidth, buttonHeight);
+        list.addWidget(new SectionLabel(buttonX, 0, buttonWidth, buttonHeight,
+                Text.translatable("text.magicaland.customize.body.tools")), SettingsList.Alignment.RIGHT);
+        addLightingSetting(list, buttonX, buttonWidth, buttonHeight);
+        addTransferActions(context, list, buttonX, buttonWidth);
+    }
+
+    private void addPartColors(SettingsList list, ModelConfig config, int buttonX, int buttonWidth, int buttonHeight) {
         addColorPicker(list, buttonX, buttonWidth, buttonHeight,
                 "text.magicaland.config.neck_color.name", config.neckColor, config.neckColorLocked,
                 color -> config.neckColor = color, locked -> config.neckColorLocked = locked);
@@ -61,34 +86,54 @@ public class BodyPage implements PonyCustomPage {
         addColorPicker(list, buttonX, buttonWidth, buttonHeight,
                 "text.magicaland.config.right_ear_color.name", config.rightEarColor, config.rightEarColorLocked,
                 color -> config.rightEarColor = color, locked -> config.rightEarColorLocked = locked);
-
-        list.addWidget(new SectionLabel(buttonX, 0, buttonWidth, buttonHeight,
-                Text.translatable("text.magicaland.config.section.limbs.name")), SettingsList.Alignment.RIGHT);
-        addColorPicker(list, buttonX, buttonWidth, buttonHeight,
-                "text.magicaland.config.left_front_limb_color.name", config.leftFrontLimbColor,
-                config.leftFrontLimbColorLocked,
-                color -> config.leftFrontLimbColor = color, locked -> config.leftFrontLimbColorLocked = locked);
-        addColorPicker(list, buttonX, buttonWidth, buttonHeight,
-                "text.magicaland.config.right_front_limb_color.name", config.rightFrontLimbColor,
-                config.rightFrontLimbColorLocked,
-                color -> config.rightFrontLimbColor = color, locked -> config.rightFrontLimbColorLocked = locked);
-        addColorPicker(list, buttonX, buttonWidth, buttonHeight,
-                "text.magicaland.config.left_hind_limb_color.name", config.leftHindLimbColor,
-                config.leftHindLimbColorLocked,
-                color -> config.leftHindLimbColor = color, locked -> config.leftHindLimbColorLocked = locked);
-        addColorPicker(list, buttonX, buttonWidth, buttonHeight,
-                "text.magicaland.config.right_hind_limb_color.name", config.rightHindLimbColor,
-                config.rightHindLimbColorLocked,
-                color -> config.rightHindLimbColor = color, locked -> config.rightHindLimbColorLocked = locked);
     }
 
-    private void addTransferActions(PonyCustomPageContext context, SettingsList list, int x, int width, int height) {
+    private void addAnatomy(PonyCustomPageContext context, SettingsList list, ModelConfig config,
+            int x, int width, int height) {
+        list.addWidget(new SectionLabel(x, 0, width, height,
+                Text.translatable("text.magicaland.customize.body.features")), SettingsList.Alignment.RIGHT);
+        list.addWidget(new Toggle(x, 0, width, height, Text.translatable("text.magicaland.config.show_horn.name"),
+                config.showHorn, toggle -> {
+                    config.showHorn = toggle.getState();
+                    if (!config.showHorn) MagicPreview.stop();
+                    ModelManager.saveActiveModel();
+                    context.refreshKeepingScroll();
+                }), SettingsList.Alignment.RIGHT);
+        if (config.showHorn) {
+            ColorPicker horn = addColorPicker(list, x, width, height, "text.magicaland.config.horn_color.name",
+                    config.hornColor, config.hornColorLocked, color -> {
+                        config.hornColor = color;
+                        MagicPreview.touch();
+                    }, locked -> config.hornColorLocked = locked);
+            horn.setOnOpen(MagicPreview::touch);
+            ColorPicker magic = new ColorPicker(x, 0, width, height,
+                    Text.translatable("text.magicaland.config.glow_color.name"), config.magicGlowColor, color -> {
+                        config.magicGlowColor = color;
+                        MagicPreview.touch();
+                        ModelManager.requestSaveActiveModel();
+                    });
+            magic.setOnOpen(MagicPreview::touch);
+            list.addWidget(magic, SettingsList.Alignment.RIGHT);
+        }
+        list.addWidget(new Toggle(x, 0, width, height, Text.translatable("text.magicaland.config.show_wings.name"),
+                config.showWings, toggle -> {
+                    config.showWings = toggle.getState();
+                    if (!config.showWings) WingColorControls.resetPreview();
+                    ModelManager.saveActiveModel();
+                    context.refreshKeepingScroll();
+                }), SettingsList.Alignment.RIGHT);
+        if (config.showWings) WingColorControls.add(context, list, config, x, width, height);
+    }
+
+    private void addTransferActions(PonyCustomPageContext context, SettingsList list, int x, int width) {
         ActionRowWidget transfer = new ActionRowWidget(x, width,
                 ActionRowWidget.action(Text.translatable("text.magicaland.customize.body.export"), () -> {
                     MinecraftClient.getInstance().keyboard.setClipboard(ModelManager.exportActiveModel());
                 }),
                 ActionRowWidget.action(Text.translatable("text.magicaland.customize.body.import"), () -> {
                     if (ModelManager.importActiveModel(MinecraftClient.getInstance().keyboard.getClipboard())) {
+                        onLeave();
+                        onEnter();
                         context.refreshKeepingScroll();
                     }
                 }));

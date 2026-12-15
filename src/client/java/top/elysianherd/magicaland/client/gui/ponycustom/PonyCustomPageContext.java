@@ -12,9 +12,7 @@ public final class PonyCustomPageContext {
         MAIN,
         MANE,
         FACE,
-        HORN,
         BODY,
-        GLOW,
         CUTIE_MARK
     }
 

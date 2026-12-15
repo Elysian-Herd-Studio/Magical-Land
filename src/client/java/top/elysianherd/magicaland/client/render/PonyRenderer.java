@@ -27,12 +27,21 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.client.model.GeckoPlayerModel;
+import top.elysianherd.magicaland.client.model.PonyPreviewAnimatable;
 
 public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
 
     private static final Identifier PONY_BASE = new Identifier("magicaland", "textures/entity/base.png");
 
     private ModelConfig overrideConfig = null;
+    private BodyPaintSurface.Observer paintObserver;
+    private GeoBone paintRoot;
+    private BodyPaintSurface.Layout paintLayout;
+    private Identifier paintTexture;
+    private String paintBone;
+    private boolean hidePaintMane, hidePaintWings;
+    protected boolean spreadPreviewWings;
+    protected double magicPreviewTicks = -1;
     private PonyVisibility bodyVisibility = PonyVisibility.VISIBLE;
     private boolean usingPalette;
     private boolean mirroredMane;
@@ -184,6 +193,24 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         this.overrideConfig = config;
     }
 
+    public void setPaintObserver(BodyPaintSurface.Observer observer) { paintObserver = observer; }
+
+    public void setPaintVisibility(boolean hideMane, boolean hideWings) {
+        hidePaintMane = hideMane;
+        hidePaintWings = hideWings;
+    }
+
+    private void preparePaint(GeoBone root, ModelConfig config) {
+        paintTexture = null;
+        if (paintObserver == null && (config == null || !BodyPaintTextures.requiresAtlas(config))) return;
+        if (paintRoot != root) {
+            paintLayout = new BodyPaintSurface.Layout(root);
+            paintRoot = root;
+        }
+        boolean editing = paintObserver != null || ModelManager.isEditing() && config == ModelManager.getActiveModel();
+        paintTexture = BodyPaintTextures.get(config, paintLayout, editing);
+    }
+
     public void clearOverride() {
         this.overrideConfig = null;
     }
@@ -204,8 +231,11 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
             float red, float green, float blue, float alpha) {
 
         if (ManeDye.retiredOverlay(bone.getName())) return;
+        if (hidePaintMane && ManePalette.partForBone(bone.getName()) != null) return;
+        if (hidePaintWings && bone.getName().contains("Wing")) return;
         if (gazeFrame != null && PonyArmorRenderer.hidesBone(animatable.getPlayer(), bone.getName())) return;
         ModelConfig config = getEffectiveConfig();
+        if (bone.getParent() == null) preparePaint(bone, config);
         if (!PonyFacePose.shouldRender(bone.getName(), config == null ? "01" : config.eyeStyle))
             return;
 
@@ -213,7 +243,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         boolean emote = animatable.isPlayingEmote();
         try (var mirror = ManeMirror.begin(poseStack, config, bone.getName());
                 PonyFlightPose flight = PonyFlightPose.apply(bone, flightFrame, worldFlightRender() && !emote, isReRender);
-                PonyWingFlightPose wing = PonyWingFlightPose.apply(bone,
+                PonyWingFlightPose wing = spreadPreviewWings ? PonyWingFlightPose.spread(bone) : PonyWingFlightPose.apply(bone,
                         worldFlightRender() && !emote && !isReRender ? wingFlightPose : null,
                         animatable.getPlayer() == null ? 0 : animatable.getPlayer().age + (double) partialTick);
                 PonyEmotePose emotePose = PonyEmotePose.apply(bone, emote ? EmoteClient.action(animatable.getPlayer()) : "");
@@ -237,6 +267,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
             Identifier palette = surfaceTexture != null ? surfaceTexture.texture()
                     : drawMane ? ManeTintTextures.get(config, manePart, texture)
                     : EyeMaterials.isEyeBone(bone.getName()) ? EyeTintTextures.get(config, false) : null;
+            if (paintTexture != null && paintLayout.parts.containsKey(bone.getName())) palette = paintTexture;
             if (palette == null && manePart == null)
                 palette = BodyTintTextures.get(config, BodyTintTextures.colorForBone(config, bone.getName()), bone.getName());
             if (palette != null) texture = palette;
@@ -302,6 +333,14 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
     @Override
     public void createVerticesOfQuad(GeoQuad quad, Matrix4f matrix, Vector3f normal, VertexConsumer buffer,
             int light, int overlay, float red, float green, float blue, float alpha) {
+        if (paintBone != null) {
+            BodyPaintSurface surface = paintLayout.faces.get(quad);
+            if (paintObserver != null) paintObserver.face(paintBone, quad, matrix, surface);
+            if (paintTexture != null && surface != null) {
+                surface.emit(quad, matrix, normal, buffer, light, overlay, red, green, blue, alpha);
+                return;
+            }
+        }
         if (maneSurfaces != null && maneSurfaceTexture != null
                 && maneSurfaces.emit(quad, matrix, normal, buffer, light, overlay, red, green, blue, alpha,
                         mirroredMane, maneSurfaceTexture.slots(), maneSurfaceTexture.columns(), maneSurfaceTexture.rows())) return;
@@ -493,20 +532,30 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         super.applyRenderLayersForBone(stack, animatable, bone, renderType, buffers, buffer, partialTick, light, overlay);
         if (!"Horn".equalsIgnoreCase(bone.getName()) || bone.isHidden() || auraCapture == null) return;
         ModelConfig config = getEffectiveConfig();
-        var player = animatable.getPlayer();
-        if ((config != null && !config.showHorn) || player == null || player.isInvisible() || player.isSpectator()
-                || !player.isAlive()) return;
-        boolean worldHorn = gazeFrame != null && HornAuraPass.isWorld();
-        float progress = worldHorn ? Math.max(MagicEquip.hornProgress(player, partialTick), worldFlightRender() ? flightFrame.amount() : 0)
-                : player.getMainHandStack().isEmpty() && player.getOffHandStack().isEmpty() ? 0 : 1;
+        if (config != null && !config.showHorn) return;
+        float progress;
+        double ticks;
+        int seed;
+        if (animatable instanceof PonyPreviewAnimatable) {
+            if (magicPreviewTicks < 0) return;
+            ticks = magicPreviewTicks;
+            progress = Math.min(1f, (float) ticks / 4f);
+            seed = 73;
+        } else {
+            var player = animatable.getPlayer();
+            if (player == null || player.isInvisible() || player.isSpectator() || !player.isAlive()) return;
+            boolean worldHorn = gazeFrame != null && HornAuraPass.isWorld();
+            progress = worldHorn ? Math.max(MagicEquip.hornProgress(player, partialTick), worldFlightRender() ? flightFrame.amount() : 0)
+                    : player.getMainHandStack().isEmpty() && player.getOffHandStack().isEmpty() ? 0 : 1;
+            ticks = (double) player.age + partialTick;
+            seed = player.getUuid().hashCode();
+        }
         if (progress <= 0) return;
         int ignition = Math.round(net.minecraft.util.math.MathHelper.clamp(progress, 0, 1) * 32767);
 
         int color = GlowingItem.getGlowColor(config);
         float cr = (color >>> 16 & 255) / 255f, cg = (color >>> 8 & 255) / 255f, cb = (color & 255) / 255f;
-        int clock = Math.round((Math.floorMod(player.age, 240) + partialTick) * 50);
-        double ticks = (double) player.age + partialTick;
-        int seed = player.getUuid().hashCode();
+        int clock = (int) Math.round((ticks % 240) * 50);
         MatrixStack pose = new MatrixStack();
         pose.peek().getPositionMatrix().set(stack.peek().getPositionMatrix());
         pose.peek().getNormalMatrix().set(stack.peek().getNormalMatrix());
@@ -565,6 +614,17 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
 
     @Override
     public void renderCubesOfBone(MatrixStack poseStack, GeoBone bone,
+            VertexConsumer buffer, int packedLight, int packedOverlay,
+            float red, float green, float blue, float alpha) {
+        if (paintLayout != null && (paintObserver != null || paintTexture != null)) paintBone = bone.getName();
+        try {
+            renderPart(poseStack, bone, buffer, packedLight, packedOverlay, red, green, blue, alpha);
+        } finally {
+            paintBone = null;
+        }
+    }
+
+    private void renderPart(MatrixStack poseStack, GeoBone bone,
             VertexConsumer buffer, int packedLight, int packedOverlay,
             float red, float green, float blue, float alpha) {
         ModelConfig config = getEffectiveConfig();

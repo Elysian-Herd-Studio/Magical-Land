@@ -3,6 +3,7 @@ package top.elysianherd.magicaland.client.render;
 import java.util.ArrayList;
 import java.util.List;
 import top.elysianherd.magicaland.client.config.ModelConfig;
+import top.elysianherd.magicaland.client.config.RegionColors;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.config.style.PonyStyleRegistry;
 
@@ -57,6 +58,45 @@ public final class ManeDye {
     public static void resetRegions(ModelConfig config, ManePalette.Part part) {
         ModelConfig.sanitize(config);
         java.util.Arrays.fill(regionColors(config, part), null);
+    }
+
+    // 旧配置自动填入的粉紫色与玩家主动隐藏的配色分开处理。
+    public static boolean hasSavedColors(ModelConfig config) {
+        boolean any = false;
+        boolean defaults = true;
+        for (var part : ManePalette.Part.values()) {
+            var colors = regionColors(config, part);
+            if (colors == null) continue;
+            for (int i = 0; i < colors.length; i++) {
+                if (colors[i] != null) any = true;
+                String expected = i == 4 && part == ManePalette.Part.BACK ? "#71318F"
+                        : i == 3 || i == 4 ? "#E45AA5" : null;
+                if (!java.util.Objects.equals(colors[i], expected)) defaults = false;
+            }
+        }
+        return any && (config.maneDyeEnabled || config.maneDyeHidden || !defaults);
+    }
+
+    public static void unlockRegion(ModelConfig config, ManePalette.Part part, int region) {
+        if (!config.maneDyeEnabled && !hasSavedColors(config)) clearColors(config);
+        config.maneDyeEnabled = true;
+        ModelConfig.sanitize(config);
+        if (linked(config, part, region)) regionColors(config, part)[region] = RegionColors.reference(region);
+    }
+
+    public static ModelConfig previewRegion(ModelConfig config, ManePalette.Part part, int region, String color) {
+        validRegion(region);
+        ModelConfig preview = config.copyForDisplay();
+        if (!preview.maneDyeEnabled) clearColors(preview);
+        preview.maneDyeEnabled = true;
+        regionColors(preview, part)[region] = color;
+        return preview;
+    }
+
+    private static void clearColors(ModelConfig config) {
+        config.frontManeDyeColors = new String[REGION_COUNT];
+        config.backManeDyeColors = new String[REGION_COUNT];
+        config.tailDyeColors = new String[REGION_COUNT];
     }
 
     public static List<ManePalette.Colors> palette(ModelConfig config, ManePalette.Part part, boolean enabled, boolean legacy) {

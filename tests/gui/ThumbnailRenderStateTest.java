@@ -106,7 +106,7 @@ public final class ThumbnailRenderStateTest {
                 ids.add(tile.fbo);
                 lastFramebuffer = tile;
                 lastTile = tileCtor.newInstance(tile);
-                cache.invoke(null, keyCtor.newInstance(PonyStylePart.FRONT_MANE, Integer.toString(i), 16, 12), lastTile);
+                cache.invoke(null, keyCtor.newInstance(PonyStylePart.FRONT_MANE, Integer.toString(i), 16, 12, false), lastTile);
                 check(snapshot().equals(expected), "cache insert/eviction preserves GL state " + i);
                 check(((Map<?, ?>) cacheField.get(null)).size() == Math.min(i + 1, 40), "bounded actual cache");
                 if (i >= 40) check(!glIsFramebuffer(ids.get(i - 40)), "evicted GPU resource deleted");
@@ -182,9 +182,9 @@ public final class ThumbnailRenderStateTest {
             check(snapshot().equals(expected), "cache clear restores draw/read targets and all bindings");
             check(((Map<?, ?>) cacheField.get(null)).isEmpty(), "cache fully cleared");
             for (int i = 45; i < ids.size(); i++) check(!glIsFramebuffer(ids.get(i)), "clear deletes remaining resource");
-            Method create = PonyStyleThumbnails.class.getDeclaredMethod("create", ModelConfig.class, PonyStylePart.class, int.class, int.class);
+            Method create = PonyStyleThumbnails.class.getDeclaredMethod("create", ModelConfig.class, PonyStylePart.class, int.class, int.class, int.class);
             create.setAccessible(true);
-            try { create.invoke(null, new ModelConfig(), PonyStylePart.FRONT_MANE, 16, 16); }
+            try { create.invoke(null, new ModelConfig(), PonyStylePart.FRONT_MANE, -1, 16, 16); }
             catch (java.lang.reflect.InvocationTargetException failure) { check(failure.getCause() != null, "controlled missing-game create failure"); }
             check(snapshot().equals(expected), "failed create also restores full state");
             check(glGetError() == GL_NO_ERROR, "no OpenGL errors");

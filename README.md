@@ -43,7 +43,7 @@ The current development version is **0.3.6**, for **Minecraft Java 1.20.1 / Fabr
 
 Get the installation files from [Releases](https://github.com/Elysian-Herd-Studio/Magical-Land/releases) and place the mod and its dependencies in your game's `mods` folder. When upgrading from the old all-in-one mod, remove it before installing the new version.
 
-Click **“Pony Custom”** at the bottom right of the main menu to edit your character, then **“Save & apply”** to keep your changes. **F9** opens settings by default; Mod Menu also provides an entry. See the [customization guide (Chinese)](docs/customization-ui.md) for more details.
+Open **Preset Library** at the bottom right of the main menu. Select a local preset, click **Edit**, then **Save & apply** to keep your changes. Open settings with **F9** or Mod Menu. See the [customization guide (Chinese)](docs/customization-ui.md) for more details.
 
 ## Multiplayer and Harmony
 

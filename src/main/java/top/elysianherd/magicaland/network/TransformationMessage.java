@@ -22,7 +22,11 @@ public final class TransformationMessage {
             "tailDyeColors", "magicGlowColor", "showHorn", "showWings", "hornColorLocked", "wingColorLocked",
             "bodyColorLocked", "noseColorLocked", "neckColorLocked", "headColorLocked", "leftEarColorLocked",
             "rightEarColorLocked", "leftFrontLimbColorLocked", "rightFrontLimbColorLocked",
-            "leftHindLimbColorLocked", "rightHindLimbColorLocked");
+            "leftHindLimbColorLocked", "rightHindLimbColorLocked",
+            "frontManeMirrored", "backManeMirrored", "tailMirrored", "bodyPaint",
+            "cutieMarkLeft", "cutieMarkRight", "cutieMarkLinked", "wingSegments", "coatPattern",
+            "coatPatternColors", "limbPatterns", "limbPatternLengths", "limbPatternColors", "hindLegsLinked", "frontSidesLinked",
+            "hindSidesLinked", "limbLinkVersion");
 
     private TransformationMessage() {}
 

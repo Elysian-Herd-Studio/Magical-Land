@@ -1,0 +1,239 @@
+package top.elysianherd.magicaland.client.gui.ponycustom;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Objects;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.text.Text;
+import org.lwjgl.glfw.GLFW;
+import top.elysianherd.magicaland.bodypaint.BodyPaintData;
+import top.elysianherd.magicaland.client.api.AppearanceAnatomy;
+import top.elysianherd.magicaland.client.config.ModelConfig;
+import top.elysianherd.magicaland.client.gui.ponycustom.BodyPaintTools.Tool;
+import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
+import top.elysianherd.magicaland.client.render.BodyColorRamp;
+import top.elysianherd.magicaland.client.render.BodyTintTextures;
+
+public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoCloseable {
+    private enum Gesture { NONE, INK, ROTATE, PAN }
+    private final PonyPreviewRenderer renderer = new PonyPreviewRenderer();
+    private final PaintPicking picking = new PaintPicking();
+    private final PreviewControls controls;
+    private final BodyPaintTools tools;
+    private final PreviewCamera camera = new PreviewCamera();
+    private final ModelConfig model;
+    private final long frozenTime = System.nanoTime();
+    private final Deque<String> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
+    private Rect area;
+    private Gesture gesture = Gesture.NONE;
+    private int pointer = -1;
+    private float zoom, panX, panY, yaw, pitch;
+    private double lastX, lastY;
+    private String strokeStart, bone;
+    private int[] pixels;
+    private boolean pending;
+    private long warnUntil;
+
+    public BodyPaintEditor(ModelConfig model, PreviewControls controls, int width, int height) {
+        this.model = model;
+        this.controls = controls;
+        tools = new BodyPaintTools(width, height, this);
+        pixels = BodyPaintData.decode(model.bodyPaint);
+        renderer.setPaintObserver(picking);
+        resetView();
+        resize(width, height);
+    }
+
+    public boolean edits(ModelConfig current) { return model == current; }
+
+    public void resize(int width, int height) {
+        finish();
+        area = new Rect(38, 30, width - 38, height - 30);
+        tools.resize(width, height);
+        picking.clear();
+    }
+
+    @Override public void resetView() {
+        zoom = 1;
+        panX = panY = 0;
+        yaw = 116;
+        pitch = -9;
+        picking.clear();
+    }
+
+    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        flush();
+        var client = MinecraftClient.getInstance();
+        var config = AppearanceAnatomy.apply(client.player == null ? null : client.player.getUuid(), model);
+        var box = PreviewGeometryBounds.framingBounds(config, null);
+        camera.angle(yaw, pitch);
+        var fit = camera.update(new PreviewCamera.Box(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(),
+                box.maxZ()), area.width(), area.height(), 0, true, controls.perspective());
+        var pose = new PreviewCamera.Pose(fit.x(), fit.y(), fit.z(), fit.yaw(), fit.pitch(),
+                fit.scale() * zoom, panX, panY);
+        picking.begin(area, pose, controls.perspective());
+        renderer.setPaintVisibility(tools.hideMane(), tools.hideWings());
+        boolean hover = gesture == Gesture.NONE && !tools.blocks(mouseX, mouseY) && !controls.isOpen()
+                && area.contains(mouseX, mouseY);
+        var window = client.getWindow();
+        double pointerX = client.mouse.getX() * window.getScaledWidth() / window.getWidth();
+        double pointerY = client.mouse.getY() * window.getScaledHeight() / window.getHeight();
+        renderer.renderEditor(context, config, area, pose, frozenTime, 0, mouseX, mouseY, controls, () -> {
+            PaintPicking.Hit hit = hover ? picking.pick(pointerX, pointerY) : null;
+            picking.overlay(hit, tools);
+        });
+        if (System.nanoTime() < warnUntil) {
+            context.drawCenteredTextWithShadow(client.textRenderer, message("limit"), area.x() + area.width() / 2,
+                    area.bottom() - 18, 0xffffaa99);
+        } else if (hover) {
+            var hit = picking.pick(pointerX, pointerY);
+            if (hit != null && tools.protectMark() && hit.surface().isMark(hit.x(), hit.y()))
+                context.drawCenteredTextWithShadow(client.textRenderer, message("protected"),
+                        area.x() + area.width() / 2, area.bottom() - 18, 0xffffe19c);
+        }
+        tools.render(context, mouseX, mouseY, delta);
+    }
+
+    public boolean click(double x, double y, int button) {
+        if (gesture != Gesture.NONE || tools.mouseClicked(x, y, button)) return true;
+        if (!area.contains(x, y) || button > 2) return false;
+        if (button == 1) gesture = Gesture.ROTATE;
+        else if (button == 2 || Screen.hasShiftDown()) gesture = Gesture.PAN;
+        else if (tools.tool() == Tool.SAMPLE || Screen.hasAltDown()) {
+            var hit = picking.pick(x, y);
+            if (hit != null) {
+                int pigment = pixels[hit.index()];
+                int mark = hit.surface().markIndex(hit.x(), hit.y());
+                if (pigment == 0 && mark >= 0) pigment = model.cutieMarkPixels(hit.bone().startsWith("L"))[mark];
+                tools.setColor(pigment == 0 ? BodyColorRamp.rgb(BodyTintTextures.colorForBone(model, hit.bone())) : pigment);
+            }
+            return true;
+        } else {
+            gesture = Gesture.INK;
+            strokeStart = model.bodyPaint;
+            bone = null;
+            stamp(x, y);
+        }
+        pointer = button;
+        lastX = x;
+        lastY = y;
+        return true;
+    }
+
+    public boolean drag(double x, double y, int button) {
+        if (tools.mouseDragged(x, y, button)) return true;
+        if (button != pointer) return false;
+        double dx = x - lastX, dy = y - lastY;
+        switch (gesture) {
+            case ROTATE -> {
+                yaw = PreviewCamera.wrap(yaw - (float) dx * .7f);
+                pitch = Math.max(-80, Math.min(80, pitch - (float) dy * .7f));
+            }
+            case PAN -> { panX += (float) dx; panY += (float) dy; }
+            case INK -> {
+                int n = Math.min(1024, (int) Math.ceil(Math.hypot(dx, dy) * 2));
+                for (int i = 1; i <= n; i++) stamp(lastX + dx * i / n, lastY + dy * i / n);
+            }
+            default -> { return false; }
+        }
+        lastX = x;
+        lastY = y;
+        return true;
+    }
+
+    public boolean release(double x, double y, int button) {
+        tools.mouseReleased();
+        if (button != pointer) return false;
+        if (gesture == Gesture.INK) drag(x, y, button);
+        finish();
+        return true;
+    }
+
+    public void finish() {
+        if (gesture == Gesture.INK) {
+            flush();
+            if (!Objects.equals(strokeStart, model.bodyPaint)) {
+                if (undo.size() >= 96) undo.removeFirst();
+                undo.addLast(strokeStart);
+                redo.clear();
+            }
+        }
+        gesture = Gesture.NONE;
+        pointer = -1;
+    }
+
+    public boolean scroll(double x, double y, double amount) {
+        if (gesture != Gesture.NONE || !area.contains(x, y) || controls.isOpen() || tools.blocks(x, y)) return false;
+        float previous = zoom;
+        zoom = Math.max(.5f, Math.min(9f, zoom * (float) Math.pow(1.17, amount)));
+        float dx = (float) x - area.x() - area.width() / 2f;
+        float dy = (float) y - area.y() - area.height() / 2f;
+        panX = dx + (panX - dx) * zoom / previous;
+        panY = dy + (panY - dy) * zoom / previous;
+        return true;
+    }
+
+    private void stamp(double x, double y) {
+        if (!area.contains(x, y)) return;
+        var hit = picking.pick(x, y);
+        if (hit == null) return;
+        var surface = hit.surface();
+        if (tools.protectMark() && surface.isMark(hit.x(), hit.y())) return;
+        if (bone == null) bone = hit.bone();
+        if (tools.lockPart() && !bone.equals(hit.bone())) return;
+        int size = tools.size(), color = tools.tool() == Tool.ERASE ? 0 : tools.color();
+        for (int col = hit.left(size); col < hit.right(size); col++) {
+            for (int row = hit.top(size); row < hit.bottom(size); row++) {
+                if (tools.protectMark() && surface.isMark(col, row)) continue;
+                int index = surface.index(col, row);
+                if (index < 0 || pixels[index] == color) continue;
+                pixels[index] = color;
+                pending = true;
+            }
+        }
+    }
+
+    private void flush() {
+        if (!pending) return;
+        pending = false;
+        String result = BodyPaintData.encode(pixels);
+        if (result == null) {
+            load(strokeStart);
+            warnUntil = System.nanoTime() + 3_500_000_000L;
+            gesture = Gesture.NONE;
+            pointer = -1;
+        } else model.bodyPaint = result;
+    }
+
+    private void load(String data) {
+        pixels = BodyPaintData.decode(data);
+        model.bodyPaint = data;
+    }
+
+    @Override public boolean canUndo() { return !undo.isEmpty(); }
+    @Override public boolean canRedo() { return !redo.isEmpty(); }
+    @Override public void undo() { if (canUndo()) { redo.addLast(model.bodyPaint); load(undo.removeLast()); } }
+    @Override public void redo() { if (canRedo()) { undo.addLast(model.bodyPaint); load(redo.removeLast()); } }
+    public void tick() { tools.tick(); }
+    public boolean charTyped(char c, int modifiers) { return tools.charTyped(c, modifiers); }
+    public boolean keyPressed(int key, int modifiers) {
+        if (gesture != Gesture.NONE) {
+            if (key == GLFW.GLFW_KEY_ESCAPE) {
+                if (gesture == Gesture.INK) { pending = false; load(strokeStart); }
+                finish();
+            }
+            return true;
+        }
+        return tools.keyPressed(key, modifiers);
+    }
+
+    private static Text message(String id) { return Text.translatable("text.magicaland.customize.body.paint." + id); }
+
+    @Override public void close() {
+        finish();
+        renderer.setPaintObserver(null);
+        renderer.close();
+    }
+}

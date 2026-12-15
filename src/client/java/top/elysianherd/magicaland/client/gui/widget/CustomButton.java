@@ -81,6 +81,10 @@ public class CustomButton extends PressableWidget {
         this.appendDefaultNarrations(builder);
     }
 
+    private boolean primary;
+
+    public void setPrimary(boolean primary) { this.primary = primary; }
+
     private void fillRoundedRect(DrawContext context, int x, int y, int width, int height, int color) {
         int x1 = x;
         int y1 = y;
@@ -117,7 +121,9 @@ public class CustomButton extends PressableWidget {
         int alpha = (int) (currentAlpha * buttonAlpha * 255);
         int textAlpha = (int) (buttonAlpha * 255);
 
-        if (!this.noBackground && alpha > 0) {
+        if (!noBackground && EditorStyle.inEditor()) {
+            EditorStyle.button(context, getX(), getY(), width, height, active, isSelected(), primary);
+        } else if (!this.noBackground && alpha > 0) {
             fillRoundedRect(context, this.getX(), this.getY(), this.width, this.height, (alpha << 24) | 0xFFFFFF);
         }
 

@@ -2,6 +2,7 @@ package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import top.elysianherd.magicaland.cutiemark.CutieMarkData;
 
 /** 一次完整笔画是一条历史；实例仅属于一个预设草稿。 */
@@ -14,16 +15,33 @@ public final class PixelCanvasHistory {
     }
     public enum Tool { BRUSH, ERASER, PICKER }
     public static final int HISTORY_LIMIT = 64;
+    private static final int[] DEFAULT_COLORS = {
+            0xFFB35BCC, 0xFFFFCF62, 0xFFFF9655, 0xFF974560,
+            0xFFFFF4C9, 0xFF3CBACB, 0xFF336095, 0xFFE782AE
+    };
+    static final int SWATCH_COUNT = DEFAULT_COLORS.length;
     private record State(int[] left, int[] right, boolean linked) {}
     private final Target target;
     private final ArrayDeque<State> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
+    private final int[] recentColors = new int[SWATCH_COUNT];
+    private final long[] lastUsed = new long[SWATCH_COUNT];
+    private long strokeCount;
     private State stroke;
     private boolean left = true;
     private int previousX = -1, previousY = -1;
-    private int color = 0xFFB35BCC;
+    private int color = DEFAULT_COLORS[0];
     private Tool tool = Tool.BRUSH;
 
-    public PixelCanvasHistory(Target target) { this.target = target; }
+    public PixelCanvasHistory(Target target) {
+        this.target = target;
+        var colors = new LinkedHashSet<Integer>();
+        for (int pixel : target.pixels(true)) if ((pixel >>> 24) != 0) colors.add(pixel);
+        if (!target.linked()) for (int pixel : target.pixels(false)) if ((pixel >>> 24) != 0) colors.add(pixel);
+        for (int fallback : DEFAULT_COLORS) colors.add(fallback);
+        var iterator = colors.iterator();
+        for (int i = 0; i < SWATCH_COUNT; i++) recentColors[i] = iterator.next();
+    }
+    int recentColor(int slot) { return recentColors[slot]; }
     public boolean left() { return left; }
     public boolean linked() { return target.linked(); }
     public int color() { return color; }
@@ -41,7 +59,10 @@ public final class PixelCanvasHistory {
         if (!inside(x, y)) return;
         if (tool == Tool.PICKER) {
             int sample = pixels()[y * CutieMarkData.SIZE + x];
-            if ((sample >>> 24) != 0) color = 0xFF000000 | sample & 0xFFFFFF;
+            if ((sample >>> 24) != 0) {
+                color = 0xFF000000 | sample & 0xFFFFFF;
+                tool = Tool.BRUSH;
+            }
             return;
         }
         stroke = snapshot();
@@ -71,9 +92,21 @@ public final class PixelCanvasHistory {
     }
 
     public void finishStroke() {
-        if (stroke != null && !same(stroke, snapshot())) remember(stroke);
+        if (stroke != null && !same(stroke, snapshot())) {
+            remember(stroke);
+            if (tool == Tool.BRUSH) rememberColor();
+        }
         stroke = null;
         previousX = previousY = -1;
+    }
+    private void rememberColor() {
+        int slot = 0;
+        for (int i = 0; i < SWATCH_COUNT; i++) {
+            if (recentColors[i] == color) { slot = i; break; }
+            if (lastUsed[i] <= lastUsed[slot]) slot = i;
+        }
+        recentColors[slot] = color;
+        lastUsed[slot] = ++strokeCount;
     }
     public void mirror() {
         finishStroke();

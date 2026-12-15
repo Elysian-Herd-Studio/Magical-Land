@@ -45,6 +45,7 @@ public final class BodyTintTextures {
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             tick++;
+            BodyPaintTextures.tick(tick);
             if (!ModelManager.isEditing()) clearDrafts();
             Iterator<Entry> entries = CACHE.values().iterator();
             while (entries.hasNext()) {
@@ -155,6 +156,11 @@ public final class BodyTintTextures {
         }
     }
 
+    static NativeImage source() throws java.io.IOException {
+        loadSource();
+        return source;
+    }
+
     private static void fill(NativeImage image, Palette key) {
         int[] ramp = key.legacy ? null : BodyColorRamp.lookup(key.base, key.shadow, key.highlight);
         int[] mark = key.side == null ? null : CutieMarkData.decode(key.mark);
@@ -185,6 +191,7 @@ public final class BodyTintTextures {
     }
 
     private static void clear() {
+        BodyPaintTextures.clear();
         clearDrafts();
         for (Entry entry : CACHE.values()) MinecraftClient.getInstance().getTextureManager().destroyTexture(entry.id);
         CACHE.clear(); bytes = 0; failed = false;

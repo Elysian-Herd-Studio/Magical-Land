@@ -26,11 +26,7 @@ public class MainPage implements PonyCustomPage {
         addPageButton(list, context, buttonX, buttonWidth, buttonHeight,
                 "text.magicaland.config.face_menu.name", PonyCustomPageContext.Page.FACE);
         addPageButton(list, context, buttonX, buttonWidth, buttonHeight,
-                "text.magicaland.config.horn_menu.name", PonyCustomPageContext.Page.HORN);
-        addPageButton(list, context, buttonX, buttonWidth, buttonHeight,
                 "text.magicaland.config.body_menu.name", PonyCustomPageContext.Page.BODY);
-        addPageButton(list, context, buttonX, buttonWidth, buttonHeight,
-                "text.magicaland.config.glow_menu.name", PonyCustomPageContext.Page.GLOW);
     }
 
     private void addPageButton(SettingsList list, PonyCustomPageContext context, int x, int width, int height,

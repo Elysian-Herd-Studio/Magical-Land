@@ -55,33 +55,33 @@ public final class PonyCustomPageHelper {
     public static ColorPicker createBodyColorPicker(int x, int y, int width, int height, Text label,
             String initialColor, boolean initiallyLocked,
             Consumer<String> onColorChanged, Consumer<Boolean> onLockChanged) {
-        final ColorPicker[] pickerHolder = new ColorPicker[1];
-
-        ColorPicker picker = new ColorPicker(x, y, width, height, label, initialColor, newColor -> {
-            onColorChanged.accept(newColor);
-            if (pickerHolder[0] != null && pickerHolder[0].isLocked()) {
-                syncLockedBodyColors(newColor);
-            }
+        ModelConfig config = ModelManager.getActiveModel();
+        ColorPicker picker = new ColorPicker(x, y, width, height, label, initialColor, color -> {
+            onColorChanged.accept(color);
             ModelManager.requestSaveActiveModel();
         });
-
-        pickerHolder[0] = picker;
-        ColorPicker.addToBodyLinkGroup(picker, initiallyLocked);
+        picker.setAutomaticColor(() -> config.bodyColor);
         picker.setLocked(initiallyLocked);
         picker.setOnLockChanged(locked -> {
             onLockChanged.accept(locked);
+            onColorChanged.accept(config.bodyColor);
             ModelManager.saveActiveModel();
         });
         return picker;
+    }
+
+    public static void setBodyColor(String color) {
+        syncLockedBodyColors(color);
+        ModelManager.requestSaveActiveModel();
     }
 
     private static void syncLockedBodyColors(String color) {
         ModelConfig config = ModelManager.getActiveModel();
         if (config == null) return;
 
+        config.bodyColor = color;
         if (config.hornColorLocked) config.hornColor = color;
         if (config.wingColorLocked) config.wingColor = color;
-        if (config.bodyColorLocked) config.bodyColor = color;
         if (config.neckColorLocked) config.neckColor = color;
         if (config.headColorLocked) config.headColor = color;
         if (config.noseColorLocked) config.noseColor = color;

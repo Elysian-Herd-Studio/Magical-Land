@@ -19,6 +19,7 @@ import top.elysianherd.magicaland.network.TransformationMessage;
 import top.elysianherd.magicaland.client.emote.EmoteClient;
 import top.elysianherd.magicaland.client.render.TransformationParticles;
 import top.elysianherd.magicaland.cutiemark.CutieMarkData;
+import top.elysianherd.magicaland.bodypaint.BodyPaintData;
 import top.elysianherd.magicaland.sound.HoofStepProtocol;
 
 import java.util.Map;
@@ -294,7 +295,8 @@ public class ClientNetworkHandler {
         }
         try {
             JsonElement parsed = JsonParser.parseString(modelData);
-            if (!parsed.isJsonObject() || !CutieMarkData.isValidModel(parsed.getAsJsonObject())) {
+            if (!parsed.isJsonObject() || !CutieMarkData.isValidModel(parsed.getAsJsonObject())
+                    || !BodyPaintData.isValidModel(parsed.getAsJsonObject())) {
                 return null;
             }
             return ModelConfig.sanitize(GSON.fromJson(parsed, ModelConfig.class));

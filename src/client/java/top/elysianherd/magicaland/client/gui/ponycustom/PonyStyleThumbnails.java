@@ -35,10 +35,13 @@ import org.slf4j.LoggerFactory;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.core.animation.AnimatableManager;
 import top.elysianherd.magicaland.client.config.ModelConfig;
+import top.elysianherd.magicaland.client.config.RegionColors;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.client.render.PonyRenderer;
+import top.elysianherd.magicaland.client.render.ManeDye;
 import top.elysianherd.magicaland.client.render.ManeMirror;
+import top.elysianherd.magicaland.client.render.ManePalette.Part;
 
 /** 真实模型的静止试穿图；只在内存保留，最多每帧更新两张。 */
 public final class PonyStyleThumbnails {
@@ -63,17 +66,33 @@ public final class PonyStyleThumbnails {
 
     public static void render(DrawContext context, ModelConfig active, PonyStylePart part, String styleId,
             int x, int y, int width, int height) {
+        render(context, active, part, styleId, null, -1, x, y, width, height);
+    }
+
+    static void renderRegion(DrawContext context, ModelConfig active, Part part, int region,
+            int x, int y, int width, int height) {
+        render(context, active, ManePage.stylePart(part), ManePage.styleId(active, part), part, region, x, y, width, height);
+    }
+
+    private static void render(DrawContext context, ModelConfig active, PonyStylePart part, String styleId,
+            Part dyePart, int region, int x, int y, int width, int height) {
         if (active == null || part == null || width < 4 || height < 4) return;
         init();
         if (lastContext != context) { lastContext = context; remaining = 2; }
         ThumbnailSize size = ThumbnailSize.of(width, height);
-        Key key = new Key(part, styleId, size.width(), size.height(), ManeMirror.enabled(active, part));
+        String variant = region < 0 ? styleId : styleId + "/" + region;
+        Key key = new Key(part, variant, size.width(), size.height(), ManeMirror.enabled(active, part));
         Tile tile = CACHE.get(key);
         if (tile == null && remaining > 0 && !FAILED.containsKey(key)) {
             remaining--;
             try {
                 context.draw();
-                tile = create(previewConfig(active, part, styleId), part, size.width(), size.height());
+                ModelConfig preview = previewConfig(active, part, styleId);
+                if (region >= 0) {
+                    preview.frontManeColor = preview.backManeColor = preview.tailColor = "#282A36";
+                    preview = ManeDye.previewRegion(preview, dyePart, region, RegionColors.reference(region));
+                }
+                tile = create(preview, part, region, size.width(), size.height());
                 cache(key, tile);
             } catch (RuntimeException failure) {
                 if (FAILED.size() >= MAX_ENTRIES) FAILED.remove(FAILED.keySet().iterator().next());
@@ -95,7 +114,7 @@ public final class PonyStyleThumbnails {
             remaining--;
             try {
                 context.draw();
-                tile = create(snapshot, null, size.width(), size.height());
+                tile = create(snapshot, null, -1, size.width(), size.height());
                 if (MODELS.size() >= MAX_MODELS) delete(MODELS.remove(MODELS.keySet().iterator().next()));
                 MODELS.put(key, tile);
             } catch (RuntimeException failure) {
@@ -168,7 +187,7 @@ public final class PonyStyleThumbnails {
         return ModelConfig.sanitize(config);
     }
 
-    private static Tile create(ModelConfig config, PonyStylePart part, int width, int height) {
+    private static Tile create(ModelConfig config, PonyStylePart part, int region, int width, int height) {
         var view = RenderSystem.getModelViewStack();
         SimpleFramebuffer framebuffer = null;
         boolean success = false;
@@ -188,15 +207,33 @@ public final class PonyStyleThumbnails {
                 RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0, width, height, 0, -1000, 1000), VertexSorter.BY_Z);
                 RenderSystem.setShaderColor(1, 1, 1, 1);
                 if (renderer == null) renderer = new FrozenRenderer();
-                var bounds = PreviewGeometryBounds.framingBounds(config, part);
-                MatrixStack stack = frame(bounds, part, width, height);
+                var bounds = part == null ? portraitBounds(config) : PreviewGeometryBounds.bounds(config, part, region >= 0);
+                float yaw = part == PonyStylePart.BACK_MANE || part == PonyStylePart.TAIL ? 35 : 155;
+                if (part == null) PreviewLightingRig.apply();
+                if (region >= 0) {
+                    // 从分色所在的一侧取景，让背面的窄色带也能看清。
+                    yaw = switch (part) {
+                        case FRONT_MANE -> region < 3 ? 145 : -75;
+                        case BACK_MANE -> region < 3 ? 110 : 35;
+                        case TAIL -> switch (region) {
+                            case 0, 1 -> 115;
+                            case 2 -> -15;
+                            case 3, 4 -> -135;
+                            default -> 85;
+                        };
+                        case EYE -> yaw;
+                    };
+                    if (ManeMirror.enabled(config, part)) yaw = -yaw;
+                }
+                MatrixStack stack = frame(bounds, yaw, width, height);
                 var buffers = VertexConsumerProvider.immediate(IMAGE_BUFFER);
-                renderer.draw(stack, config, part, buffers);
+                renderer.draw(stack, config, part, buffers, region >= 0);
                 buffers.draw();
                 success = true;
                 return new Tile(framebuffer);
             } finally {
                 try {
+                    if (part == null) net.minecraft.client.render.DiffuseLighting.enableGuiDepthLighting();
                     if (IMAGE_BUFFER.isBuilding()) {
                         var unfinished = IMAGE_BUFFER.endNullable();
                         if (unfinished != null) unfinished.release();
@@ -211,8 +248,15 @@ public final class PonyStyleThumbnails {
         }
     }
 
-    private static MatrixStack frame(PreviewGeometryBounds.Bounds bounds, PonyStylePart part, int width, int height) {
-        float yaw = part == PonyStylePart.BACK_MANE || part == PonyStylePart.TAIL ? 35 : 155;
+    private static PreviewGeometryBounds.Bounds portraitBounds(ModelConfig config) {
+        // 用脸部确定头像大小，长发垂过颈部时仍能看清五官。
+        var head = PreviewGeometryBounds.bounds(config, PonyStylePart.EYE);
+        float crown = Math.max(head.maxY(), PreviewGeometryBounds.bounds(config, PonyStylePart.FRONT_MANE).maxY());
+        return new PreviewGeometryBounds.Bounds(head.minX(), head.minY() + .125f, head.minZ(),
+                head.maxX(), crown + .0625f, head.maxZ());
+    }
+
+    private static MatrixStack frame(PreviewGeometryBounds.Bounds bounds, float yaw, int width, int height) {
         Matrix4f rotation = new Matrix4f().rotateZ((float) Math.PI)
                 .rotateY((float) Math.toRadians(yaw)).rotateX((float) Math.toRadians(-8));
         Vector3f center = bounds.center();
@@ -280,10 +324,12 @@ public final class PonyStyleThumbnails {
     private static final class FrozenRenderer extends PonyRenderer {
         private ModelConfig selected;
         private PonyStylePart part;
+        private boolean maneOnly;
 
-        void draw(MatrixStack stack, ModelConfig config, PonyStylePart target, VertexConsumerProvider buffers) {
+        void draw(MatrixStack stack, ModelConfig config, PonyStylePart target, VertexConsumerProvider buffers, boolean maneOnly) {
             selected = config;
             part = target;
+            this.maneOnly = maneOnly;
             setOverrideConfig(config);
             try {
                 RenderLayer layer = getRenderType(DUMMY, new Identifier("magicaland", "textures/entity/base.png"), buffers, 0);
@@ -296,8 +342,15 @@ public final class PonyStyleThumbnails {
         @Override
         public void renderCubesOfBone(MatrixStack stack, GeoBone bone, VertexConsumer buffer, int light, int overlay,
                 float red, float green, float blue, float alpha) {
-            if (PreviewGeometryBounds.visible(bone, selected, part))
+            if (part == null && !inPortrait(bone)) return;
+            if (PreviewGeometryBounds.visible(bone, selected, part, maneOnly))
                 super.renderCubesOfBone(stack, bone, buffer, light, overlay, red, green, blue, alpha);
+        }
+
+        private static boolean inPortrait(GeoBone bone) {
+            for (GeoBone current = bone; current != null; current = current.getParent())
+                if ("Neck".equals(current.getName())) return true;
+            return false;
         }
 
         @Override

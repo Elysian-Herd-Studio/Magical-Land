@@ -1,14 +1,14 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
 public record StyleGridLayout(int width, int count, int columns, int cardWidth, int rows) {
-    public static final int CARD_HEIGHT = 68;
-    public static final int GAP = 4;
+    public static final int CARD_HEIGHT = 44;
+    public static final int GAP = 3;
     public static final int ROW_HEIGHT = CARD_HEIGHT + GAP;
 
     public static StyleGridLayout of(int width, int count) {
         width = Math.max(1, width);
         count = Math.max(0, count);
-        int columns = Math.max(1, Math.min(4, (width + GAP) / 66));
+        int columns = Math.max(1, Math.min(4, (width + GAP) / 40));
         int cardWidth = Math.max(1, (width - (columns - 1) * GAP) / columns);
         return new StyleGridLayout(width, count, columns, cardWidth, (count + columns - 1) / columns);
     }

@@ -10,14 +10,15 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
+import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 import top.elysianherd.magicaland.client.network.MglSkinClient;
 
 import java.io.IOException;
 import java.util.Locale;
 import java.util.Objects;
 
-public final class MglSkinAccountScreen extends Screen {
-    private final MglCloudPresetScreen parent;
+public final class MglSkinAccountScreen extends Screen implements EditorStyle.StyledScreen {
+    private final Screen parent;
     private final String accountToken, serviceUrl;
     private String username;
     private Identifier avatarTexture;
@@ -26,7 +27,7 @@ public final class MglSkinAccountScreen extends Screen {
     private int requestVersion;
     private boolean loaded, loading;
 
-    public MglSkinAccountScreen(MglCloudPresetScreen parent) {
+    public MglSkinAccountScreen(Screen parent) {
         super(text("account_title"));
         this.parent = parent;
         Config config = Config.getInstance();

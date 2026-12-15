@@ -62,18 +62,6 @@ public final class StyleGridWidget extends ClickableWidget {
                 .append(" " + styles.get(index).id);
     }
 
-    private void fillRoundedRect(DrawContext context, int x, int y, int width, int height, int color) {
-        int x1 = x;
-        int y1 = y;
-        int x2 = x + width;
-        int y2 = y + height;
-        context.fill(x1 + 2, y1, x2 - 2, y1 + 1, color);
-        context.fill(x1 + 1, y1 + 1, x2 - 1, y1 + 2, color);
-        context.fill(x1, y1 + 2, x2, y2 - 2, color);
-        context.fill(x1 + 1, y2 - 2, x2 - 1, y2 - 1, color);
-        context.fill(x1 + 2, y2 - 1, x2 - 2, y2, color);
-    }
-
     @Override
     public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
         int hovered = mouseY >= viewportTop && mouseY < viewportBottom
@@ -82,18 +70,18 @@ public final class StyleGridWidget extends ClickableWidget {
         var font = MinecraftClient.getInstance().textRenderer;
         for (int i = 0; i < styles.size(); i++) {
             if (!layout.visible(i, getY(), viewportTop, viewportBottom)) continue;
-            int x = getX() + layout.x(i);
-            int y = getY() + layout.y(i);
-            int cardWidth = layout.cardWidth();
-            int bgAlpha = (int) ((i == selected || i == hovered ? 0.35f : 0.15f) * alpha * 255);
-            int textAlpha = (int) (alpha * 255);
-            if (bgAlpha > 0)
-                fillRoundedRect(draw, x, y, cardWidth, StyleGridLayout.CARD_HEIGHT, (bgAlpha << 24) | 0xFFFFFF);
-            PonyStyleThumbnails.render(draw, config, part, styles.get(i).id, x + 3, y + 3,
-                    cardWidth - 6, StyleGridLayout.CARD_HEIGHT - 19);
-            if (i == selected) draw.drawTextWithShadow(font, "✓", x + 4, y + 4, (textAlpha << 24) | 0xFFFFFF);
-            draw.drawCenteredTextWithShadow(font, styles.get(i).id, x + cardWidth / 2,
-                    y + StyleGridLayout.CARD_HEIGHT - 12, (textAlpha << 24) | 0xFFFFFF);
+            int x = getX() + layout.x(i), y = getY() + layout.y(i);
+            int w = layout.cardWidth(), h = StyleGridLayout.CARD_HEIGHT;
+            boolean over = i == hovered || isFocused() && i == cursor;
+            draw.fill(x, y, x + w, y + h, 0xFFFFFFFF);
+            draw.fill(x, y, x + w - 1, y + h - 1, 0xFF37343D);
+            draw.fill(x + 2, y + 2, x + w - 1, y + h - 1,
+                    i == selected ? 0xFF70634D : over ? 0xFF787D90 : 0xFF939298);
+            if (i == selected || over)
+                draw.drawBorder(x, y, w, h, i == selected ? 0xFFFFE89C : 0xFFFFFFFF);
+            PonyStyleThumbnails.render(draw, config, part, styles.get(i).id, x + 2, y + 2, w - 4, h - 4);
+            if (i == selected) draw.drawTextWithShadow(font, "✓", x + w - 11, y + h - 11, 0xFFA5FF67);
+            if (over) draw.drawTextWithShadow(font, styles.get(i).id, x + 3, y + 3, 0xFFFFFFFF);
         }
     }
 

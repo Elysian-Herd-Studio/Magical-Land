@@ -17,8 +17,4 @@ public interface PonyCustomPage {
     default boolean isPreviewActive() {
         return true;
     }
-
-    default boolean usesGlowPreview() {
-        return false;
-    }
 }

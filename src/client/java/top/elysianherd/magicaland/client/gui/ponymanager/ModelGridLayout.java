@@ -1,28 +1,30 @@
 package top.elysianherd.magicaland.client.gui.ponymanager;
 
-public record ModelGridLayout(int width, int count, int columns, int cardWidth, int rows) {
-    public static final int CARD_HEIGHT = 88;
-    public static final int GAP = 6;
-    public static final int ROW_HEIGHT = CARD_HEIGHT + GAP;
+public record ModelGridLayout(int width, int count, int columns, int cardWidth, int cardHeight, int rows) {
+    private static final int GAP = 3;
+    private static final int MIN_WIDTH = 54;
+    private static final int MIN_HEIGHT = 48;
 
-    public static ModelGridLayout of(int width, int count) {
+    public static ModelGridLayout of(int width, int height, int count) {
         width = Math.max(1, width);
         count = Math.max(0, count);
-        int columns = Math.max(1, Math.min(6, (width + GAP) / 96));
+        int columns = Math.max(1, Math.min(3, (width + GAP) / (MIN_WIDTH + GAP)));
         int cardWidth = Math.max(1, (width - (columns - 1) * GAP) / columns);
-        return new ModelGridLayout(width, count, columns, cardWidth, (count + columns - 1) / columns);
+        int cardHeight = Math.max(MIN_HEIGHT, Math.min(cardWidth + 8, (height - GAP) / 2));
+        return new ModelGridLayout(width, count, columns, cardWidth, cardHeight, (count + columns - 1) / columns);
     }
 
-    public int height() { return Math.max(0, rows * ROW_HEIGHT - GAP); }
+    public int rowHeight() { return cardHeight + GAP; }
+    public int height() { return Math.max(0, rows * rowHeight() - GAP); }
     public int x(int index) { return index % columns * (cardWidth + GAP); }
-    public int y(int index) { return index / columns * ROW_HEIGHT; }
+    public int y(int index) { return index / columns * rowHeight(); }
 
     public int indexAt(double x, double y) {
         if (x < 0 || y < 0 || x >= width || y >= height()) return -1;
         int column = (int) x / (cardWidth + GAP);
-        int row = (int) y / ROW_HEIGHT;
+        int row = (int) y / rowHeight();
         if (column >= columns || x - column * (cardWidth + GAP) >= cardWidth
-                || y - row * ROW_HEIGHT >= CARD_HEIGHT) return -1;
+                || y - row * rowHeight() >= cardHeight) return -1;
         int index = row * columns + column;
         return index < count ? index : -1;
     }

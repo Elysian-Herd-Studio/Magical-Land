@@ -28,6 +28,10 @@ public class Config {
     public String mainMenuPonyButton = "all";
     public String magicGlowStyle = "current";
     public String previewLighting = "balanced";
+    public boolean previewOrthographic = false;
+    public String previewScene = "grid";
+    public String previewTime = "day";
+    public boolean previewNeutralLight = false;
     
     public String activeModelName = "";
     public String mglSkinUrl = DEFAULT_MGL_SKIN_URL;

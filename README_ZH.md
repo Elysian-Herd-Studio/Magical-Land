@@ -43,7 +43,7 @@
 
 从 [Releases](https://github.com/Elysian-Herd-Studio/Magical-Land/releases) 获取安装文件，将模组和依赖的 JAR 放进游戏的 `mods` 文件夹。由旧一体包升级时，先移除旧包，再安装新版。
 
-点击游戏主菜单右下角的 **“捏马”** 编辑角色，点击 **“保存并应用”** 后生效。默认按 **F9** 打开设置，也可通过 Mod Menu 进入。更多操作见[捏脸指南](docs/customization-ui.md)。
+从游戏主菜单右下角打开 **“预设库”**，选中本地预设，点击 **“编辑外观”**，改好后点击 **“保存并应用”**。按 **F9** 或通过 Mod Menu 打开设置。更多操作见[捏马指南](docs/customization-ui.md)。
 
 ## 多人与谐律
 

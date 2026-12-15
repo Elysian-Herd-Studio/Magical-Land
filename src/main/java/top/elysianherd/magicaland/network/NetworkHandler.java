@@ -13,6 +13,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
 import top.elysianherd.magicaland.gaze.ServerGaze;
+import top.elysianherd.magicaland.bodypaint.BodyPaintData;
 import top.elysianherd.magicaland.cutiemark.CutieMarkData;
 import top.elysianherd.magicaland.emote.ServerEmotes;
 import top.elysianherd.magicaland.sound.HoofStepProtocol;
@@ -232,7 +233,8 @@ public class NetworkHandler {
     private static boolean isModelData(String modelData) {
         try {
             JsonElement parsed = JsonParser.parseString(modelData);
-            return parsed.isJsonObject() && CutieMarkData.isValidModel(parsed.getAsJsonObject());
+            return parsed.isJsonObject() && CutieMarkData.isValidModel(parsed.getAsJsonObject())
+                    && BodyPaintData.isValidModel(parsed.getAsJsonObject());
         } catch (RuntimeException ignored) {
             return false;
         }

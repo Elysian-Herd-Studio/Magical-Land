@@ -59,6 +59,20 @@ public class Toggle extends PressableWidget {
     @Override
     public void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
         if (this.alpha < 0.05f) return;
+        if (EditorStyle.inEditor()) {
+            EditorStyle.button(context, getX(), getY(), width, height, active, isSelected(), false);
+            var font = MinecraftClient.getInstance().textRenderer;
+            int top = getY() + height / 2;
+            context.drawTextWithShadow(font, font.trimToWidth(getMessage().getString(), width - 38),
+                    getX() + 6, top - 4, active ? 0xFFFFFFFF : 0xFFAAAAAA);
+            int x = getX() + width - 27;
+            context.fill(x, top - 6, x + 22, top + 6, 0xFF1A1A1A);
+            context.fill(x + 1, top - 5, x + 21, top + 5, state ? 0xFF579436 : 0xFF474747);
+            int knob = x + (state ? 12 : 2);
+            context.fill(knob, top - 4, knob + 8, top + 4, 0xFFACACAC);
+            context.fill(knob, top - 4, knob + 7, top + 3, 0xFFF7F7F7);
+            return;
+        }
         boolean hovered = this.isHovered();
         float targetAlpha = 0.15f;
 

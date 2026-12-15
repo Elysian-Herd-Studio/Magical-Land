@@ -9,7 +9,12 @@ public final class PreviewCamera {
         public float centerY() { return (minY + maxY) * .5f; }
         public float centerZ() { return (minZ + maxZ) * .5f; }
     }
-    public record Pose(float x, float y, float z, float yaw, float pitch, float scale) {}
+    public static final float DISTANCE = 4.3f;
+    public record Pose(float x, float y, float z, float yaw, float pitch, float scale, float offsetX, float offsetY) {
+        public Pose(float x, float y, float z, float yaw, float pitch, float scale) {
+            this(x, y, z, yaw, pitch, scale, 0, 0);
+        }
+    }
     private Pose pose;
     private float desiredYaw = 155, desiredPitch = -10;
 
@@ -27,6 +32,10 @@ public final class PreviewCamera {
     public void reset() { pose = null; }
 
     public Pose update(Box box, int width, int height, double seconds, boolean snap) {
+        return update(box, width, height, seconds, snap, null);
+    }
+
+    public Pose update(Box box, int width, int height, double seconds, boolean snap, Boolean perspective) {
         float factor = (float) -Math.expm1(-Math.max(0, Math.min(.1, seconds)) * 12);
         if (pose == null || snap) factor = 1;
         float x = box.centerX(), y = box.centerY(), z = box.centerZ();
@@ -36,21 +45,32 @@ public final class PreviewCamera {
             yaw = pose.yaw + wrap(desiredYaw - pose.yaw) * factor;
             pitch = mix(pose.pitch, desiredPitch, factor);
         }
-        float fit = fitScale(box, x, y, z, yaw, pitch, width, height);
+        float fit = fitScale(box, x, y, z, yaw, pitch, width, height, perspective);
         float scale = pose == null || snap ? fit : mix(pose.scale, fit, factor);
         pose = new Pose(x, y, z, wrap(yaw), pitch, scale);
         return pose;
     }
 
     public static float fitScale(Box box, float x, float y, float z, float yaw, float pitch, int width, int height) {
-        Matrix4f rotation = new Matrix4f().rotateZ((float) Math.PI)
-                .rotateY((float) Math.toRadians(yaw)).rotateX((float) Math.toRadians(pitch));
+        return fitScale(box, x, y, z, yaw, pitch, width, height, null);
+    }
+
+    public static Matrix4f rotation(float yaw, float pitch) {
+        return new Matrix4f().rotateZ((float) Math.PI).rotateX((float) Math.toRadians(-pitch))
+                .rotateY((float) Math.toRadians(yaw));
+    }
+
+    private static float fitScale(Box box, float x, float y, float z, float yaw, float pitch,
+            int width, int height, Boolean perspective) {
+        Matrix4f rotation = perspective == null ? new Matrix4f().rotateZ((float) Math.PI)
+                .rotateY((float) Math.toRadians(yaw)).rotateX((float) Math.toRadians(pitch)) : rotation(yaw, pitch);
         float extentX = .01f, extentY = .01f;
         Vector3f corner = new Vector3f();
         for (int i = 0; i < 8; i++) {
             corner.set((i & 1) == 0 ? box.minX : box.maxX, (i & 2) == 0 ? box.minY : box.maxY,
                     (i & 4) == 0 ? box.minZ : box.maxZ).sub(x, y, z);
             rotation.transformPosition(corner);
+            if (Boolean.TRUE.equals(perspective)) corner.div(Math.max(.1f, 1 - corner.z / DISTANCE));
             extentX = Math.max(extentX, Math.abs(corner.x));
             extentY = Math.max(extentY, Math.abs(corner.y));
         }

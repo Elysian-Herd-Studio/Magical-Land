@@ -17,6 +17,17 @@ final class PonyWingFlightPose implements AutoCloseable {
         rotated = bone.hasRotationChanged(); positioned = bone.hasPositionChanged(); scaled = bone.hasScaleChanged();
     }
 
+    static PonyWingFlightPose spread(GeoBone bone) {
+        String name = bone.getName();
+        boolean closed = "LClosedWing".equals(name) || "RClosedWing".equals(name);
+        if (!closed && !"LOpendWing".equals(name) && !"ROpendWing".equals(name)) return null;
+        var saved = new PonyWingFlightPose(bone);
+        float scale = closed ? 0 : 1;
+        bone.updateScale(scale, scale, scale);
+        if (!closed) bone.updateRotation(-.28f, 0, name.startsWith("L") ? -.48f : .48f);
+        return saved;
+    }
+
     static PonyWingFlightPose apply(GeoBone bone, FlightPose pose, double ticks) {
         if (pose == null) return null;
         String name = bone.getName();

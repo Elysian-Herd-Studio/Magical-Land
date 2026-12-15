@@ -186,7 +186,7 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
                 this.scrollbarAlpha = Math.max(0.0f, this.scrollbarAlpha - deltaMs / 500.0f);
             }
 
-            if (this.scrollbarAlpha > 0.0f) {
+            if (this.scrollbarAlpha > 0.0f || EditorStyle.inEditor()) {
                 int j = (int) ((float) (this.bottom - this.top) * (float) (this.bottom - this.top)
                         / (float) this.getMaxPosition());
                 j = net.minecraft.util.math.MathHelper.clamp(j, 32, this.bottom - this.top - 8);
@@ -194,7 +194,12 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
                 if (k < this.top) {
                     k = this.top;
                 }
-                this.renderRoundedScrollbar(context, i, k, 6, j, this.scrollbarAlpha);
+                if (EditorStyle.inEditor()) {
+                    context.fill(i, top, i + 6, bottom, 0xFF474747);
+                    context.fill(i, k, i + 6, k + j, 0xFF222222);
+                    context.fill(i + 1, k + 1, i + 5, k + j - 1, 0xFFEBEBEB);
+                    context.fill(i + 2, k + 2, i + 5, k + j - 1, 0xFF989898);
+                } else this.renderRoundedScrollbar(context, i, k, 6, j, this.scrollbarAlpha);
             }
         }
     }
@@ -321,7 +326,7 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
             int fadeDistance = 15;
             float alpha = 1.0f;
 
-            if (widget.getHeight() > parent.itemHeight) {
+            if (EditorStyle.inEditor() || widget.getHeight() > parent.itemHeight) {
                 alpha = 1;
             } else if (widgetTop < this.parent.top) {
                 alpha = Math.max(0.0f, 1.0f - (float) (this.parent.top - widgetTop) / fadeDistance);

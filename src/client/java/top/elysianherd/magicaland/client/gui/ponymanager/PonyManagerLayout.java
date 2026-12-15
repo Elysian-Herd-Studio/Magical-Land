@@ -2,21 +2,15 @@ package top.elysianherd.magicaland.client.gui.ponymanager;
 
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
 
-public record PonyManagerLayout(Rect preview, Rect model, Rect grid, Rect create, Rect duplicate,
-        Rect rename, Rect delete, Rect customize) {
+public record PonyManagerLayout(Rect preview, Rect model, Rect panel, Rect tabs, Rect grid, Rect actions) {
     public static PonyManagerLayout of(int width, int height) {
-        int leftWidth = (width - 24) / 2;
-        Rect preview = new Rect(8, 34, leftWidth, height - 42);
-        Rect model = new Rect(12, 58, leftWidth - 8, Math.max(20, height - 86));
-        int rightX = preview.right() + 8;
-        int rightWidth = width - rightX - 8;
-        int half = (rightWidth - 4) / 2;
-        return new PonyManagerLayout(preview, model,
-                new Rect(rightX, 56, rightWidth, Math.max(20, height - 140)),
-                new Rect(rightX, height - 80, half, 20),
-                new Rect(rightX + half + 4, height - 80, rightWidth - half - 4, 20),
-                new Rect(rightX, height - 56, half, 20),
-                new Rect(rightX + half + 4, height - 56, rightWidth - half - 4, 20),
-                new Rect(rightX, height - 30, rightWidth, 22));
+        int rightWidth = Math.max(164, Math.min(360, (width - 24) * 48 / 100));
+        Rect panel = new Rect(width - rightWidth - 8, 31, rightWidth, height - 39);
+        Rect preview = new Rect(8, 31, panel.x() - 14, panel.height());
+        Rect model = new Rect(10, 33, preview.width() - 4, preview.height() - 4);
+        Rect tabs = new Rect(panel.x() + 7, panel.y() + 5, rightWidth - 14, 20);
+        Rect actions = new Rect(tabs.x(), panel.bottom() - 28, tabs.width(), 21);
+        Rect grid = new Rect(panel.x() + 4, tabs.bottom() + 1, rightWidth - 8, actions.y() - tabs.bottom() - 19);
+        return new PonyManagerLayout(preview, model, panel, tabs, grid, actions);
     }
 }

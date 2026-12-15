@@ -3,6 +3,7 @@ package top.elysianherd.magicaland.client.gui.ponycustom;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.minecraft.client.MinecraftClient;
@@ -47,8 +48,12 @@ public final class PreviewGeometryBounds {
     }
 
     public static Bounds bounds(ModelConfig config, PonyStylePart part) {
+        return bounds(config, part, false);
+    }
+
+    static Bounds bounds(ModelConfig config, PonyStylePart part, boolean maneOnly) {
         ModelConfig selected = config == null ? new ModelConfig() : config;
-        String key = part + ":" + selected.frontManeStyle + ":" + selected.backManeStyle + ":" + selected.tailStyle
+        String key = part + ":" + maneOnly + ":" + selected.frontManeStyle + ":" + selected.backManeStyle + ":" + selected.tailStyle
                 + ":" + selected.eyeStyle + ":" + selected.showHorn + ":" + selected.showWings
                 + ":" + selected.frontManeMirrored + ":" + selected.backManeMirrored + ":" + selected.tailMirrored;
         BakedGeoModel source = model();
@@ -56,7 +61,8 @@ public final class PreviewGeometryBounds {
         if (cached != null) return cached;
         Accumulator found = new Accumulator();
         MatrixStack stack = new MatrixStack();
-        for (GeoBone bone : source.topLevelBones()) collect(bone, stack, selected, part, false, found);
+        Predicate<GeoBone> included = bone -> visible(bone, selected, part, maneOnly);
+        for (GeoBone bone : source.topLevelBones()) collect(bone, stack, selected, included, found);
         Bounds result = found.result();
         if (CACHED.size() >= 64) CACHED.remove(CACHED.keySet().iterator().next());
         CACHED.put(key, result);
@@ -73,7 +79,8 @@ public final class PreviewGeometryBounds {
         if (cached != null) return cached;
         Accumulator found = new Accumulator();
         MatrixStack stack = new MatrixStack();
-        for (GeoBone bone : source.topLevelBones()) collect(bone, stack, config, null, true, found);
+        Predicate<GeoBone> included = bone -> bone.getName().equals("Body") || under(bone, "HindLegs");
+        for (GeoBone bone : source.topLevelBones()) collect(bone, stack, config, included, found);
         Bounds result = found.result();
         CACHED.put("CUTIE_MARK", result);
         return result;
@@ -107,6 +114,10 @@ public final class PreviewGeometryBounds {
     }
 
     static boolean visible(GeoBone bone, ModelConfig config, PonyStylePart part) {
+        return visible(bone, config, part, false);
+    }
+
+    static boolean visible(GeoBone bone, ModelConfig config, PonyStylePart part, boolean maneOnly) {
         for (GeoBone ancestor = bone; ancestor != null; ancestor = ancestor.getParent()) {
             if (HIDDEN.contains(ancestor.getName()) || ManeDye.retiredOverlay(ancestor.getName())) return false;
         }
@@ -116,6 +127,7 @@ public final class PreviewGeometryBounds {
                 && underPrefix(bone, "Style" + config.backManeStyle + "BackMane");
         if (under(bone, "Tail")) return (part == null || part == PonyStylePart.TAIL)
                 && underPrefix(bone, "Style" + config.tailStyle + "Tail");
+        if (maneOnly) return false;
         if (under(bone, "Emotions")) {
             if (part == PonyStylePart.TAIL) return false;
             var styles = PonyExpressions.eyeStyles();
@@ -139,12 +151,12 @@ public final class PreviewGeometryBounds {
         return false;
     }
 
-    private static void collect(GeoBone bone, MatrixStack stack, ModelConfig config, PonyStylePart part, boolean marks, Accumulator found) {
+    private static void collect(GeoBone bone, MatrixStack stack, ModelConfig config, Predicate<GeoBone> included, Accumulator found) {
         stack.push();
         try {
             if (ManeMirror.rootEnabled(config, bone.getName())) ManeMirror.reflect(stack);
             RenderUtils.prepMatrixForBone(stack, bone);
-            if (marks ? bone.getName().equals("Body") || under(bone, "HindLegs") : visible(bone, config, part)) for (var cube : bone.getCubes()) {
+            if (included.test(bone)) for (var cube : bone.getCubes()) {
                 stack.push();
                 try {
                     RenderUtils.translateToPivotPoint(stack, cube);
@@ -156,7 +168,7 @@ public final class PreviewGeometryBounds {
                     }
                 } finally { stack.pop(); }
             }
-            for (GeoBone child : bone.getChildBones()) collect(child, stack, config, part, marks, found);
+            for (GeoBone child : bone.getChildBones()) collect(child, stack, config, included, found);
         } finally { stack.pop(); }
     }
 
