@@ -39,6 +39,7 @@ public final class PonyPreviewRenderer extends PonyRenderer implements AutoClose
             controls.applyLight();
             spreadPreviewWings = overlay == null && config.showWings && WingColorControls.previewOpen();
             magicPreviewTicks = overlay == null && config.showHorn ? MagicPreview.ticks(now) : -1;
+            magicPreviewProgress = MagicPreview.progress(magicPreviewTicks);
             context.getMatrices().translate(-.5f, -.51f, -.5f);
             drawPony(context, config, now, delta, mouseX, mouseY);
             if (overlay != null) {
@@ -46,11 +47,12 @@ public final class PonyPreviewRenderer extends PonyRenderer implements AutoClose
                 overlay.run();
             } else if (magicPreviewTicks >= 0) {
                 context.getVertexConsumers().draw();
-                MagicPreview.draw(context, config, area, pose, controls.perspective(), magicPreviewTicks);
+                MagicPreview.draw(context, config, magicPreviewTicks, magicPreviewProgress);
             }
         } finally {
             spreadPreviewWings = false;
             magicPreviewTicks = -1;
+            magicPreviewProgress = 0;
             clearOverride();
         }
     }

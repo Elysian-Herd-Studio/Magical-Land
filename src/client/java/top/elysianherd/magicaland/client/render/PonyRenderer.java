@@ -42,6 +42,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
     private boolean hidePaintMane, hidePaintWings;
     protected boolean spreadPreviewWings;
     protected double magicPreviewTicks = -1;
+    protected float magicPreviewProgress;
     private PonyVisibility bodyVisibility = PonyVisibility.VISIBLE;
     private boolean usingPalette;
     private boolean mirroredMane;
@@ -539,7 +540,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         if (animatable instanceof PonyPreviewAnimatable) {
             if (magicPreviewTicks < 0) return;
             ticks = magicPreviewTicks;
-            progress = Math.min(1f, (float) ticks / 4f);
+            progress = magicPreviewProgress;
             seed = 73;
         } else {
             var player = animatable.getPlayer();

@@ -312,12 +312,11 @@ public abstract class PlayerEntityRendererMixin
             matrices.translate(-0.5, -1.0, -0.5);
         }
 
-        float pivotX = isRightArm ? 1.0F : 0.0F;
-        float pivotY = 1.4F;
-        float pivotZ = 0.0F;
-        matrices.translate(pivotX, pivotY, pivotZ);
+        var pivot = MagicEquipMotion.pivot(!isRightArm);
+        var grip = MagicEquipMotion.grip(!isRightArm);
+        matrices.translate(pivot.x(), pivot.y(), pivot.z());
         org.joml.Matrix4f anchorFrame = new org.joml.Matrix4f(matrices.peek().getPositionMatrix())
-                .translate(isRightArm ? .2f : -.2f, 0, -.4f);
+                .translate((float) grip.x(), (float) grip.y(), (float) grip.z());
         var entrance = MagicEquipMotion.offset(MagicEquip.progress(player, isMainHand, tickDelta), !isRightArm, false);
         matrices.translate(entrance.x(), entrance.y(), entrance.z());
 
@@ -353,10 +352,7 @@ public abstract class PlayerEntityRendererMixin
         matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Y.rotation(armYaw));
         matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_X.rotation(armPitch));
 
-        float offsetX = isRightArm ? 0.2F : -0.2F;
-        float offsetY = 0.0F;
-        float offsetZ = -0.4F;
-        matrices.translate(offsetX, offsetY, offsetZ);
+        matrices.translate(grip.x(), grip.y(), grip.z());
 
         boolean isTridentUsing = stack.isOf(net.minecraft.item.Items.TRIDENT) && player.isUsingItem()
                 && player.getActiveItem() == stack;

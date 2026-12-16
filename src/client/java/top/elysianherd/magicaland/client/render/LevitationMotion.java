@@ -33,7 +33,7 @@ public final class LevitationMotion {
     private final double damping, hoverPhase;
     private final boolean hovering;
     private Point goal, position, velocity = ZERO, previousPlayer;
-    private double heading, angle, angularVelocity, time, started;
+    private double heading, angle, angularVelocity, time, started, swayStart;
     private boolean initialized;
     private final List<Stamp> trail = new ArrayList<>();
     private double lastTrailTime = -Double.MAX_VALUE;
@@ -69,7 +69,7 @@ public final class LevitationMotion {
             heading = angle = yaw;
             angularVelocity = 0;
             time = seconds;
-            started = seconds;
+            started = swayStart = seconds;
             initialized = true;
             trail.clear();
             lastTrailTime = -Double.MAX_VALUE;
@@ -116,6 +116,15 @@ public final class LevitationMotion {
         double yawOffset = Math.max(-profile.angleLimit * strength,
                 Math.min(profile.angleLimit * strength, angle - heading));
         return new Pose(offset, yawOffset, false);
+    }
+
+    public record Sway(float yaw, float roll) {}
+
+    public Sway sway(double flight, boolean busy) {
+        if (busy) swayStart = time;
+        double weight = flight * smooth((time - swayStart) / .4) * (profile.equals(FIRST_PERSON) ? .4 : 1);
+        return new Sway((float) (20 * weight * Math.sin(time * 1.3 + hoverPhase)),
+                (float) (8 * weight * Math.cos(time * 1.8 + hoverPhase)));
     }
 
     Point hover(double seconds, boolean using) {

@@ -15,6 +15,7 @@ import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.sound.MovingSoundInstance;
+import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.client.sound.SoundInstance;
 import net.minecraft.client.sound.SoundManager;
 import net.minecraft.client.world.ClientWorld;
@@ -24,6 +25,7 @@ import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
+import top.elysianherd.magicaland.api.client.AppearanceOverrides;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.api.AppearanceAnatomy;
 import top.elysianherd.magicaland.client.config.Config;
@@ -32,7 +34,7 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 import top.elysianherd.magicaland.network.NetworkHandler;
 
-/** 手持与悬浮共用客户端魔法音源。 */
+/** 持物、施法与悬浮共用客户端魔法音源。 */
 public final class MagicHeldItemSounds {
     private static final SoundEvent CAST = SoundEvent.of(new Identifier("magicaland", "magic.cast"));
     private static final SoundEvent AURA = SoundEvent.of(new Identifier("magicaland", "magic.aura"));
@@ -40,6 +42,7 @@ public final class MagicHeldItemSounds {
     private static final MagicSoundState STATE = new MagicSoundState();
     private static final Map<UUID, Voice> LOOPS = new LinkedHashMap<>();
     private static final Map<UUID, Voice> BURSTS = new LinkedHashMap<>();
+    private static SoundInstance previewAura, previewBurst;
     private static ClientWorld trackedWorld;
     private static AbstractClientPlayerEntity trackedPlayer;
     private static boolean initialized;
@@ -61,17 +64,69 @@ public final class MagicHeldItemSounds {
         });
     }
 
+    public static void startPreview() {
+        if (previewAura != null) return;
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (!audible(client)) return;
+        SoundManager sounds = client.getSoundManager();
+        if (client.player != null) {
+            UUID id = client.player.getUuid();
+            Voice loop = LOOPS.remove(id), burst = BURSTS.remove(id);
+            if (loop != null) loop.finish(sounds);
+            if (burst != null) burst.finish(sounds);
+        }
+        if (previewBurst != null) sounds.stop(previewBurst);
+        previewBurst = playPreview(sounds, CAST);
+        previewAura = playPreview(sounds, AURA);
+    }
+
+    public static void stopPreview() {
+        if (previewAura == null) return;
+        MinecraftClient client = MinecraftClient.getInstance();
+        SoundManager sounds = client.getSoundManager();
+        clearPreview(sounds);
+        if (audible(client)) previewBurst = playPreview(sounds, END);
+    }
+
+    // 相对听者播放，主菜单与暂停界面都无需世界音源的逐帧更新。
+    private static SoundInstance playPreview(SoundManager sounds, SoundEvent event) {
+        SoundInstance sound = new PositionedSoundInstance(event.getId(), SoundCategory.PLAYERS,
+                gain(event), 1, SoundInstance.createRandom(), event == AURA, 0,
+                SoundInstance.AttenuationType.NONE, 0, 0, 0, true);
+        sounds.play(sound);
+        return sound;
+    }
+
+    private static void clearPreview(SoundManager sounds) {
+        if (previewAura != null) sounds.stop(previewAura);
+        if (previewBurst != null) sounds.stop(previewBurst);
+        previewAura = previewBurst = null;
+    }
+
+    private static float gain(SoundEvent event) {
+        return event == AURA ? .070f : event == CAST ? .24f : .18f;
+    }
+
+    private static boolean audible(MinecraftClient client) {
+        return Config.getInstance().magicSounds && client.options.getSoundVolume(SoundCategory.MASTER) > 0
+                && client.options.getSoundVolume(SoundCategory.PLAYERS) > 0;
+    }
+
     private static void tick(MinecraftClient client) {
         if (client.world != trackedWorld || client.player != trackedPlayer) {
             clear(client);
             trackedWorld = client.world;
             trackedPlayer = client.player;
         }
-        if (client.world == null || client.player == null || !Config.getInstance().replacePlayerModel
-                || !Config.getInstance().magicSounds
-                || client.options.getSoundVolume(SoundCategory.MASTER) <= 0
-                || client.options.getSoundVolume(SoundCategory.PLAYERS) <= 0) {
-            clear(client);
+        if (!audible(client)) {
+            clearPreview(client.getSoundManager());
+            clearWorld(client.getSoundManager());
+            return;
+        }
+        if (previewAura != null && !ModelManager.isEditing()) clearPreview(client.getSoundManager());
+        if (client.world == null || client.player == null) return;
+        if (!Config.getInstance().replacePlayerModel) {
+            clearWorld(client.getSoundManager());
             return;
         }
         if (client.isPaused()) return;
@@ -81,6 +136,7 @@ public final class MagicHeldItemSounds {
         Map<UUID, AbstractClientPlayerEntity> entities = new LinkedHashMap<>();
         for (AbstractClientPlayerEntity player : client.world.getPlayers()) {
             boolean local = player == client.player;
+            if (local && previewAura != null) continue;
             ModelConfig model = eligibleModel(client, player, local);
             if (model == null) continue;
             double distance = player.getPos().add(0, player.getStandingEyeHeight() * .75, 0).distanceTo(listener);
@@ -91,8 +147,9 @@ public final class MagicHeldItemSounds {
                     || Config.getInstance().firstPersonMagicGlow)
                     && (!player.getMainHandStack().isEmpty() || !player.getOffHandStack().isEmpty());
             boolean flying = !model.showWings && PonyFlightVisuals.flying(player);
+            boolean casting = !holding && !flying && !player.hasVehicle() && AppearanceOverrides.magicActive(id);
             observations.add(new MagicSoundState.Observation(id, player.getId(), local,
-                    holding, flying, distance));
+                    holding || casting, flying, distance));
         }
         MagicSoundState.Frame frame = STATE.advance(observations);
         SoundManager sounds = client.getSoundManager();
@@ -128,7 +185,7 @@ public final class MagicHeldItemSounds {
                 }
             }
             if (LOOPS.size() >= MagicSoundState.MAX_LOOPS) continue;
-            Voice voice = new Voice(AURA, observation, .070f, true);
+            Voice voice = new Voice(AURA, observation);
             voice.update(entities.get(observation.id()), observation.distance(), true);
             LOOPS.put(observation.id(), voice);
             sounds.play(voice);
@@ -147,7 +204,7 @@ public final class MagicHeldItemSounds {
             MagicSoundState.Observation observation = frame.eligible().get(event.id());
             if (observation == null) continue;
             boolean cast = event.burst() == MagicSoundState.Burst.CAST;
-            Voice voice = new Voice(cast ? CAST : END, observation, cast ? .24f : .18f, false);
+            Voice voice = new Voice(cast ? CAST : END, observation);
             voice.update(entities.get(event.id()), observation.distance(), true);
             Voice previous = BURSTS.put(event.id(), voice);
             if (previous != null) previous.finish(sounds);
@@ -170,14 +227,18 @@ public final class MagicHeldItemSounds {
     }
 
     private static void clear(MinecraftClient client) {
-        SoundManager sounds = client.getSoundManager();
+        clearPreview(client.getSoundManager());
+        clearWorld(client.getSoundManager());
+        trackedWorld = null;
+        trackedPlayer = null;
+    }
+
+    private static void clearWorld(SoundManager sounds) {
         for (Voice voice : LOOPS.values()) voice.finish(sounds);
         for (Voice voice : BURSTS.values()) voice.finish(sounds);
         LOOPS.clear();
         BURSTS.clear();
         STATE.clear();
-        trackedWorld = null;
-        trackedPlayer = null;
     }
 
     private static final class Voice extends MovingSoundInstance {
@@ -188,12 +249,12 @@ public final class MagicHeldItemSounds {
         int age;
         int unattendedTicks;
 
-        Voice(SoundEvent event, MagicSoundState.Observation observation, float baseVolume, boolean looping) {
+        Voice(SoundEvent event, MagicSoundState.Observation observation) {
             super(event, SoundCategory.PLAYERS, SoundInstance.createRandom());
             playerId = observation.id();
             incarnation = observation.incarnation();
-            this.baseVolume = baseVolume;
-            repeat = looping;
+            baseVolume = gain(event);
+            repeat = event == AURA;
             repeatDelay = 0;
             pitch = 1;
             volume = 0;

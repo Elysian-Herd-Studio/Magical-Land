@@ -99,8 +99,10 @@ public final class PonyPreviewClockTest {
         int start = custom.indexOf("private void initRenderer()");
         String init = custom.substring(start, custom.indexOf('}', start));
         check(init.contains("if (ponyRenderer == null)"), "page/color reinit reuses preview instance");
-        check(renderer.contains("MagicPreview.ticks(now)") && renderer.contains("MagicPreview.draw(context, config, area, pose,"),
-                "magic preview shares the editor clock and projection");
+        String magic = Files.readString(root.resolve("src/client/java/top/elysianherd/magicaland/client/gui/ponycustom/MagicPreview.java"));
+        check(renderer.contains("MagicPreview.ticks(now)") && renderer.contains("MagicPreview.draw(context, config, magicPreviewTicks, magicPreviewProgress)")
+                && !magic.contains("loadIdentity()") && magic.contains("MagicEquipMotion.offset("),
+                "magic preview shares the pony transform, equip path and horn timing");
         check(custom.contains("ponyRenderer.close()") && custom.contains("ponyRenderer = null;")
                 && renderer.contains("ponyAnimatable.reset()"), "exit discards animation manager and model time together");
         check(renderer.contains("prepareAnimationFrame(instanceId, state)") && renderer.contains("super.handleAnimations(animatable, instanceId, state)"),

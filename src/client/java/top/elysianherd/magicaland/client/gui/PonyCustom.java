@@ -238,6 +238,7 @@ public class PonyCustom implements ViewCube.RotationTarget {
                 box = box.union(new PreviewGeometryBounds.Bounds(-1.26f, .75f, -.35f, 1.26f, 1.6f, .42f));
             }
             long now = System.nanoTime();
+            box = MagicPreview.frame(box, config.showHorn);
             double seconds = lastPreviewFrame == 0 ? 1.0 / 60 : (now - lastPreviewFrame) / 1.0e9;
             lastPreviewFrame = now;
             PreviewCamera.Pose pose = camera.update(new PreviewCamera.Box(box.minX(), box.minY(), box.minZ(),

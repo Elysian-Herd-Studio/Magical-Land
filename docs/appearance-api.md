@@ -53,7 +53,7 @@ API 产物包含 `top/elysianherd/magicaland/api/**` 下的全部类文件，包
 
 `AppearanceOverrides.registerMagicActivity(ownerId, priority, Predicate<UUID> provider)` 返回独立的 `Registration`。回调返回 true 表示对应玩家正在施法；false 交给下一条注册，不会关闭普通持物或其他扩展请求的发光。优先级控制查询顺序，异常隔离与生命周期沿用上述规则。
 
-世界中的角部发光由「主手非空、副手非空、扩展请求施法」任一条件触发，沿用已有渐亮和淡出。外观替换、角的显示、隐身、睡眠、骑乘等现有资格检查保持不变。注册不会改变物品、手部装备动画或 GUI 预览。`magicActive(UUID)` 仅查询扩展请求，不代表当前模型一定显示角部光效，也不包含普通持物状态。
+主手或副手持物、扩展请求施法都可以触发角部发光和[魔法音效](magic-sounds.md)。空手施法遵循模型替换、独角显示、隐身、睡眠和骑乘等限制。注册只影响世界中的施法表现，物品、手部装备动画和 GUI 预览保持原样。`magicActive(UUID)` 仅查询扩展请求，普通持物状态由渲染器和音效系统分别判断。
 
 ```java
 Registration magic = AppearanceOverrides.registerMagicActivity("my_addon:projection", 100,

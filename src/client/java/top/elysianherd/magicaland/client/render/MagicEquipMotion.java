@@ -6,6 +6,10 @@ public final class MagicEquipMotion {
     public static final double ENTRANCE_DELAY = .05;
     public static final double SCALE_DURATION = .10;
     public static final float MIN_VISIBLE_SCALE = .0001f;
+    private static final LevitationMotion.Point RIGHT_PIVOT = new LevitationMotion.Point(1, 1.4, 0);
+    private static final LevitationMotion.Point LEFT_PIVOT = new LevitationMotion.Point(0, 1.4, 0);
+    private static final LevitationMotion.Point RIGHT_GRIP = new LevitationMotion.Point(.2, 0, -.4);
+    private static final LevitationMotion.Point LEFT_GRIP = new LevitationMotion.Point(-.2, 0, -.4);
     private boolean initialized, held;
     private double from, changed;
 
@@ -44,6 +48,9 @@ public final class MagicEquipMotion {
     public static float scale(float progress) {
         return (float) flight((float) (progress * DURATION / SCALE_DURATION));
     }
+
+    public static LevitationMotion.Point pivot(boolean left) { return left ? LEFT_PIVOT : RIGHT_PIVOT; }
+    public static LevitationMotion.Point grip(boolean left) { return left ? LEFT_GRIP : RIGHT_GRIP; }
 
     public static LevitationMotion.Point springTarget(float progress, boolean left, boolean first) {
         // 飞出是主动路径，只给弹簧少量驱动力，避免它抵消整段行程。

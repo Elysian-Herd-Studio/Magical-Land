@@ -13,6 +13,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.RotationAxis;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -108,8 +109,12 @@ public final class ItemLevitation {
         Quaternionf rotation = new Quaternionf(camera.getRotation());
         Matrix3f worldToRender = new Matrix3f().rotation(new Quaternionf(rotation).conjugate());
         Vector3f anchor = new Vector3f(left ? -.71f : .71f, -.32f, -1.12f);
-        if (context != null) {
-            Vector3f shift = new Vector3f(left ? .19f : -.19f, .08f, -.28f);
+        var window = MinecraftClient.getInstance().getWindow();
+        float aspect = (float) window.getFramebufferWidth() / Math.max(1, window.getFramebufferHeight());
+        // 窄窗口给摆动留出屏幕边距，惯性目标与物品一起内移。
+        float inset = context == null ? MathHelper.clamp((16f / 9 - aspect) * .55f, 0, .33f) : .19f;
+        if (inset > 0) {
+            Vector3f shift = new Vector3f(left ? inset : -inset, context == null ? 0 : .08f, context == null ? 0 : -.28f);
             anchor.add(shift);
             new Matrix3f(matrices.peek().getPositionMatrix()).invert().transform(shift);
             if (shift.isFinite()) matrices.translate(shift.x, shift.y, shift.z);
@@ -173,6 +178,8 @@ public final class ItemLevitation {
             return LevitationTrail.EMPTY;
         matrices.translate(displacement.x, displacement.y, displacement.z);
         matrices.multiply(new Quaternionf().rotationAxis((float) Math.toRadians(-entry.pose.yaw() * flight), yawAxis.normalize()));
+        boolean swinging = !visual && source instanceof LivingEntity living && living.getHandSwingProgress(delta) > 0;
+        applySway(matrices, entry.motion.sway(flight, using || swinging));
         float scale = MagicEquipMotion.scale(equip);
         // 调用方在零尺寸时不绘制；此处只缩物品局部，不缩飞行路径。
         if (scale > 0 && scale < 1) matrices.scale(scale, scale, scale);
@@ -184,6 +191,11 @@ public final class ItemLevitation {
             var trail = states.recordTrail(entry, actual, time, sprinting, using || flight < 1);
             return LevitationTrail.create(trail, worldFrame, origin, entry.motion.trailWidth());
         });
+    }
+
+    public static void applySway(MatrixStack matrices, LevitationMotion.Sway sway) {
+        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(sway.yaw()));
+        matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(sway.roll()));
     }
 
     private static boolean inactive(LivingEntity entity, ItemStack stack) {

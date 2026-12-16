@@ -8,6 +8,7 @@ import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.ponycustom.BodyPaintEditor;
+import top.elysianherd.magicaland.client.gui.ponycustom.MagicPreview;
 import top.elysianherd.magicaland.client.gui.ponycustom.PreviewControls;
 import top.elysianherd.magicaland.client.gui.ponymanager.PresetButton;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
@@ -280,6 +281,7 @@ public final class PonyCustomScreen extends Screen implements EditorStyle.Styled
     @Override
     public void removed() {
         super.removed();
+        MagicPreview.stop();
         if (!confirmingDiscard && !editorFinished) cleanupEditor(false);
     }
 
