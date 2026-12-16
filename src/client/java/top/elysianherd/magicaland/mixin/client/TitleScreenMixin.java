@@ -20,6 +20,7 @@ import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.core.object.PlayState;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.gui.PonyManagerScreen;
+import top.elysianherd.magicaland.client.gui.ponycustom.PreviewProjection;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.client.model.GeckoPlayerModel;
 import top.elysianherd.magicaland.client.render.PonyRenderer;
@@ -158,7 +159,7 @@ public class TitleScreenMixin {
 
         context.getMatrices().translate(modelX, modelY, 200);
         context.getMatrices().scale(modelScale, modelScale, modelScale);
-        context.getMatrices().multiply(RotationAxis.POSITIVE_Z.rotationDegrees(180.0f));
+        PreviewProjection.screenAxes(context.getMatrices());
         context.getMatrices().multiply(RotationAxis.POSITIVE_Y.rotationDegrees(155.0f));
         context.getMatrices().multiply(RotationAxis.POSITIVE_X.rotationDegrees(-10.0f));
 

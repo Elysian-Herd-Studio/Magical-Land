@@ -257,7 +257,7 @@ public final class PonyStyleThumbnails {
     }
 
     private static MatrixStack frame(PreviewGeometryBounds.Bounds bounds, float yaw, int width, int height) {
-        Matrix4f rotation = new Matrix4f().rotateZ((float) Math.PI)
+        Matrix4f rotation = new Matrix4f().scaling(1, -1, 1)
                 .rotateY((float) Math.toRadians(yaw)).rotateX((float) Math.toRadians(-8));
         Vector3f center = bounds.center();
         float projectedWidth = 0, projectedHeight = 0;
@@ -272,7 +272,7 @@ public final class PonyStyleThumbnails {
         MatrixStack stack = new MatrixStack();
         stack.translate(width / 2f, height / 2f, 0);
         stack.scale(scale, scale, scale);
-        stack.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(180));
+        PreviewProjection.screenAxes(stack);
         stack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(yaw));
         stack.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-8));
         stack.translate(-center.x, -center.y, -center.z);

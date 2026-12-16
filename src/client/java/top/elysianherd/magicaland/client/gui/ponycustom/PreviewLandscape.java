@@ -112,8 +112,8 @@ public final class PreviewLandscape {
     private static void flat(VertexConsumer vertices, Matrix4f m, float x, float z,
             float rx, float rz, float y, int color) {
         vertices.vertex(m, x - rx, y, z - rz).color(color).next();
-        vertices.vertex(m, x + rx, y, z - rz).color(color).next();
-        vertices.vertex(m, x + rx, y, z + rz).color(color).next();
         vertices.vertex(m, x - rx, y, z + rz).color(color).next();
+        vertices.vertex(m, x + rx, y, z + rz).color(color).next();
+        vertices.vertex(m, x + rx, y, z - rz).color(color).next();
     }
 }

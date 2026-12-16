@@ -479,7 +479,7 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
         if (button == 0 && draggingPreview) {
-            setPreviewRotation(getPreviewYaw() - (float) dx * .5f, getPreviewPitch() - (float) dy * .5f);
+            setPreviewRotation(getPreviewYaw() + (float) dx * .5f, getPreviewPitch() - (float) dy * .5f);
             return true;
         }
         return super.mouseDragged(x, y, button, dx, dy);

@@ -86,7 +86,7 @@ public class PonyCustom implements ViewCube.RotationTarget {
 
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
         if (button != 0 || !isDraggingModel) return false;
-        setPreviewRotation(previewYaw - (float) dx * 0.5f, previewPitch - (float) dy * 0.5f);
+        setPreviewRotation(previewYaw + (float) dx * 0.5f, previewPitch - (float) dy * 0.5f);
         return true;
     }
 

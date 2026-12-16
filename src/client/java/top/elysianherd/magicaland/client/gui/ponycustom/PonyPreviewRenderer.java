@@ -67,7 +67,7 @@ public final class PonyPreviewRenderer extends PonyRenderer implements AutoClose
             PreviewLightingRig.apply();
             matrices.translate(area.x() + area.width() * .5f, area.y() + area.height() * .5f, 150);
             matrices.scale(pose.scale(), pose.scale(), pose.scale());
-            matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(180));
+            PreviewProjection.screenAxes(matrices);
             matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(pose.yaw()));
             matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(pose.pitch()));
             matrices.translate(-pose.x() - .5f, -pose.y() - .51f, -pose.z() - .5f);

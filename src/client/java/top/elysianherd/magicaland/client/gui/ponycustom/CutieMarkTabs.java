@@ -123,7 +123,7 @@ final class CutieMarkTabs extends ClickableWidget {
             String current = config.cutieMarkData(i == 0);
             if (!current.equals(data[i])) {
                 data[i] = current;
-                previews[i] = CutieMarkData.decode(current);
+                previews[i] = CutieMarkData.mirror(CutieMarkData.decode(current));
             }
             draw.fill(x - 1, y + 2, x + SIZE + 1, y + 4 + SIZE, 0xFF534F52);
             draw.fill(x, y + 3, x + SIZE, y + 3 + SIZE, 0xFF929297);

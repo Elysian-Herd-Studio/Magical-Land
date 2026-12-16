@@ -56,13 +56,13 @@ public final class PreviewCamera {
     }
 
     public static Matrix4f rotation(float yaw, float pitch) {
-        return new Matrix4f().rotateZ((float) Math.PI).rotateX((float) Math.toRadians(-pitch))
+        return new Matrix4f().scaling(1, -1, 1).rotateX((float) Math.toRadians(-pitch))
                 .rotateY((float) Math.toRadians(yaw));
     }
 
     private static float fitScale(Box box, float x, float y, float z, float yaw, float pitch,
             int width, int height, Boolean perspective) {
-        Matrix4f rotation = perspective == null ? new Matrix4f().rotateZ((float) Math.PI)
+        Matrix4f rotation = perspective == null ? new Matrix4f().scaling(1, -1, 1)
                 .rotateY((float) Math.toRadians(yaw)).rotateX((float) Math.toRadians(pitch)) : rotation(yaw, pitch);
         float extentX = .01f, extentY = .01f;
         Vector3f corner = new Vector3f();

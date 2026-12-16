@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.VertexSorter;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.DiffuseLighting;
+import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.math.RotationAxis;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
@@ -43,7 +44,7 @@ public final class PreviewProjection implements AutoCloseable {
             RenderSystem.applyModelViewMatrix();
             RenderSystem.setProjectionMatrix(projection, VertexSorter.BY_Z);
             stack.loadIdentity();
-            stack.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(180));
+            screenAxes(stack);
             stack.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-pose.pitch()));
             stack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(pose.yaw()));
             stack.translate(-pose.x(), -pose.y(), -pose.z());
@@ -51,6 +52,12 @@ public final class PreviewProjection implements AutoCloseable {
             close();
             throw e;
         }
+    }
+
+    public static void screenAxes(MatrixStack stack) {
+        // GUI 只有 Y 轴朝下。保留世界左右方向，并让法线随位置一起反射。
+        stack.peek().getPositionMatrix().scale(1, -1, 1);
+        stack.peek().getNormalMatrix().scale(1, -1, 1);
     }
 
     static Matrix4f projection(Rect area, PreviewCamera.Pose pose, boolean perspective, boolean background, int w, int h) {

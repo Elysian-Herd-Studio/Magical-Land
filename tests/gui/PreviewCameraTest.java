@@ -5,6 +5,13 @@ import org.joml.Vector3f;
 public final class PreviewCameraTest {
     private static int checks;
     public static void main(String[] args) {
+        for (float pitch : new float[] {-60, 0, 60}) {
+            var right = new Vector3f(1, 0, 0);
+            check(PreviewCamera.rotation(0, pitch).transformDirection(new Vector3f(right)).x > .99f,
+                    "rear view keeps the pony's right side on the right");
+            check(PreviewCamera.rotation(180, pitch).transformDirection(new Vector3f(right)).x < -.99f,
+                    "front view shows the pony's right side on the left");
+        }
         var head = new PreviewCamera.Box(-.5f, 1, -.7f, .5f, 2.3f, .4f);
         var tail = new PreviewCamera.Box(-.8f, .1f, .4f, .8f, 1.5f, 2.6f);
         for (int width = 72; width <= 320; width += 16) {
@@ -58,7 +65,7 @@ public final class PreviewCameraTest {
     }
 
     private static void checkFit(PreviewCamera.Box b, PreviewCamera.Pose pose, int width, int height) {
-        Matrix4f rotation = new Matrix4f().rotateZ((float) Math.PI)
+        Matrix4f rotation = new Matrix4f().scaling(1, -1, 1)
                 .rotateY((float) Math.toRadians(pose.yaw())).rotateX((float) Math.toRadians(pose.pitch()));
         for (int i = 0; i < 8; i++) {
             Vector3f point = new Vector3f((i & 1) == 0 ? b.minX() : b.maxX(), (i & 2) == 0 ? b.minY() : b.maxY(),

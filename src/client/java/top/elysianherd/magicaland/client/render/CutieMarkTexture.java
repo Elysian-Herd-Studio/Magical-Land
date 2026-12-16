@@ -21,7 +21,7 @@ public final class CutieMarkTexture {
         int scale = width / 256;
         int dx = x - side.x * scale, dy = y - side.y * scale;
         if (dx < 0 || dy < 0 || dx >= CutieMarkData.SIZE * scale || dy >= CutieMarkData.SIZE * scale) return -1;
-        // 画板到模型外侧面左右镜像：贴图列反向采样。
+        // 预设里的列顺序与外侧面 UV 相反。
         return dy / scale * CutieMarkData.SIZE + (CutieMarkData.SIZE - 1 - dx / scale);
     }
 

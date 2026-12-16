@@ -128,7 +128,7 @@ public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoClosea
         double dx = x - lastX, dy = y - lastY;
         switch (gesture) {
             case ROTATE -> {
-                yaw = PreviewCamera.wrap(yaw - (float) dx * .7f);
+                yaw = PreviewCamera.wrap(yaw + (float) dx * .7f);
                 pitch = Math.max(-80, Math.min(80, pitch - (float) dy * .7f));
             }
             case PAN -> { panX += (float) dx; panY += (float) dy; }

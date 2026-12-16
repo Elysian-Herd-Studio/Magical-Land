@@ -9,6 +9,7 @@ import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.widget.SectionLabel;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
+import top.elysianherd.magicaland.cutiemark.CutieMarkData;
 import static top.elysianherd.magicaland.client.gui.ponycustom.ActionRowWidget.action;
 
 public final class CutieMarkPage implements PonyCustomPage {
@@ -45,8 +46,9 @@ public final class CutieMarkPage implements PonyCustomPage {
         if (selected == null) return;
         ModelConfig config = selected;
         editor = histories.computeIfAbsent(config, model -> new PixelCanvasHistory(new PixelCanvasHistory.Target() {
-            public int[] pixels(boolean left) { return model.cutieMarkPixels(left); }
-            public void pixels(boolean left, int[] pixels) { model.setCutieMarkPixels(left, pixels); }
+            // 已有预设按外侧面的反向列顺序存储，画布按游戏中看到的方向读写。
+            public int[] pixels(boolean left) { return CutieMarkData.mirror(model.cutieMarkPixels(left)); }
+            public void pixels(boolean left, int[] pixels) { model.setCutieMarkPixels(left, CutieMarkData.mirror(pixels)); }
             public boolean linked() { return model.cutieMarkLinked; }
             public void linked(boolean linked, boolean sourceLeft) { model.setCutieMarkLinked(linked, sourceLeft); }
         }));

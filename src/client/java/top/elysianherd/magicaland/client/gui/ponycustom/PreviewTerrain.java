@@ -208,8 +208,7 @@ final class PreviewTerrain implements AutoCloseable {
             int[] vertices = quad.getVertexData();
             int stride = vertices.length / 4;
             if (stride < 6) continue;
-            // GUI 的纵轴向下，方块面绕序随之反转。
-            for (int i = 3 * stride; i >= 0; i -= stride) {
+            for (int i = 0; i < 4 * stride; i += stride) {
                 float x = Float.intBitsToFloat(vertices[i]) + pos.getX() - .5f;
                 float y = Float.intBitsToFloat(vertices[i + 1]) + pos.getY() + lift;
                 float z = Float.intBitsToFloat(vertices[i + 2]) + pos.getZ() - .5f;
