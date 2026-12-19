@@ -45,6 +45,7 @@ public final class PonyStyleRegistry {
         register(PonyStylePart.TAIL, "05", "style_05", "AJ");
         register(PonyStylePart.TAIL, "06", "style_06", "FS");
         register(PonyStylePart.TAIL, "07", "short_spiky_tail");
+        register(PonyStylePart.TAIL, "08", "three_locks");
 
         register(PonyStylePart.EYE, "01", null, "TS");
         register(PonyStylePart.EYE, "02", null, "RR");

@@ -11,7 +11,6 @@
 ## 美术
 
 - [ ] 调整 AJ 前发 `05`（`Style05FrontMane`），以现行的四处尖端轻微收拢版本为基础，保持与其他后发混搭的衔接，减少厚板感和过度分束。
-- [ ] 重新设计尾巴 `08`（搁置）：保留短小、团起的方向，增加盘团层次、发束走向和收束质感，与 `08` 背头、丸子头协调。
 
 模型编辑入口为 [Mare.bbmodel](Resources/BlockbenchProjects/Mare.bbmodel)，资源修改同步到[源几何](Resources/Models/Mare.geo.json)和[运行几何](src/main/resources/assets/magicaland/geo/mare_geo.json)。
 

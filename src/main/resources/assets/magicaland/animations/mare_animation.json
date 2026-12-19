@@ -7397,6 +7397,9 @@
 				},
 				"Style04Tail02": {
 					"rotation": [0, 0, 30]
+				},
+				"Style08Tail": {
+					"rotation": [48, 0, 0]
 				}
 			}
 		},

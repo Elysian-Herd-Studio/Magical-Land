@@ -11,8 +11,8 @@
 - **按部位编号**：每个部位从 `"01"` 开始，唯一键为 `(part, id)`。暂缓款式保留空号，后续套装沿用各自编号。
 - **骨骼名**：前缀为 `"Style" + id`，如 `Style01FrontMane`、`Style03Tail02`；其中 `03` 是款式，`Tail02` 表示尾巴第 2 节。
 - **RD/AJ 独立前发**：RD 保留 `Style02FrontMane`；AJ 新增 `Style05FrontMane`，保持原共用造型，仅轻微回收四处发束末端，沿用鬃毛贴图。FS 前发顺延为 `06`，使前六款的前发、后发、尾巴编号重新对应。
-- **原创款式**包括深侧分前发 `Style07FrontMane*`、背头 `Style08FrontMane`、侧分短卷后发 `Style07BackMane`、丸子头 `Style08BackMane` 和短刺尾 `Style07Tail*`。各部件可独立混搭。
-- **显示实际 id**。前发、后发各有 `01–08`，尾巴有 `01–07`。界面使用款式编号生成名称，列表位置单独处理。
+- **原创款式**包括深侧分前发 `Style07FrontMane*`、背头 `Style08FrontMane`、侧分短卷后发 `Style07BackMane`、丸子头 `Style08BackMane`、短刺尾 `Style07Tail*` 和三束短尾 `Style08Tail`。各部件可独立混搭。
+- **显示实际 id**。前发、后发和尾巴的编号范围均为 `01–08`。界面使用款式编号生成名称，列表位置单独处理。
 
 ### 旧 6 个风格的完整对照表
 
@@ -33,7 +33,7 @@
 - `PonyStyleDefinition.java`：单个部位款式的不可变数据（part、部位内 id）
 - `PonyStyleRegistry.java`：按部位保存候选集和旧缩写映射；核心方法 `stylesFor(part)`、`byId(part, id)`、`legacyCodeToId(part, legacyCode)`、`isValidStyleId(part, id)`、`displayOrdinal(part, id)`、`DEFAULT_ID`
 
-前发、后发各自从 `09` 继续编号，尾巴 `08` 保留待补，眼型下一个编号为 `04`。
+前发、后发和尾巴各自从 `09` 继续编号，眼型下一个编号为 `04`。
 
 ## 4. 迁移涉及的文件
 
@@ -69,10 +69,10 @@
 
 2026-09-07 的 AJ 插入与 07/08 调整记录未包含游戏构建或启动验证。
 
-## 7. 07 / 08 后发调整与尾巴实验
+## 7. 07 / 08 后发和尾巴
 
-早期 07 分层短后发草案因块面过厚撤出。现款 07 为侧分短卷，挂在 `BackMane` 下，使用[独立灰度贴图](mane-shared-texture-repair.md)。08 沿用原丸子头的形状、UV、pivot 与 UUID，调整编号并解除隐藏轨道。
+早期 07 分层短后发草案因块面过厚撤出。现款 07 为侧分短卷，挂在 `BackMane` 下。后发 08 沿用原丸子头的形状、UV、pivot 与 UUID，调整编号并解除隐藏轨道。
 
-08 尾巴草案因过于球形、缺少盘团发束质感而搁置，实验保存在本地 `Resources/PolishLab_20260907/15_hair_sets_07_08/02_trial_tail08/`。制作计划见 [TODO](../TODO.md)。
+尾巴 08 挂在 `Tail` 下，三束尾毛从尾根伸出，向下折回成团。坐姿动画 `sit` 单独旋转 `Style08Tail`，让短尾略高于地面。07、08 各部件的[灰度贴图](mane-shared-texture-repair.md)可独立编辑。
 
 前发/后发/尾巴的自动色阶、手动色阶锁及部位颜色联动见 [鬃毛与尾巴调色](mane-palette.md)。
