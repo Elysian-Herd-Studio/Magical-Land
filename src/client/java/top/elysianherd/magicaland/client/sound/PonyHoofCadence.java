@@ -56,9 +56,13 @@ public final class PonyHoofCadence {
     /** controllerPhaseTicks 是本动作的局部 tick，可循环回零；无近期世界渲染观测时传 NaN。 */
     public List<Impact> update(String action, double gameTick, double limbSpeed, boolean onGround,
                                boolean moving, double controllerPhaseTicks) {
+        return updateAtRate(action, gameTick, speed(action, limbSpeed), onGround, moving, controllerPhaseTicks);
+    }
+
+    List<Impact> updateAtRate(String action, double gameTick, double rate, boolean onGround,
+                              boolean moving, double controllerPhaseTicks) {
         if (!Double.isFinite(gameTick)) { reset(); return List.of(); }
         var next = profile(action);
-        double rate = speed(action, limbSpeed);
         if (!Double.isFinite(previousTick) || gameTick < previousTick) {
             reset(); baseline(next, gameTick, rate, onGround, moving, controllerPhaseTicks); return List.of();
         }

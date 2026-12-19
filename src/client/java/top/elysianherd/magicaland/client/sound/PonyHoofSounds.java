@@ -109,7 +109,7 @@ public final class PonyHoofSounds {
                 TRACKS.put(id, track);
             }
             String action = track.animation.hoofAnimation();
-            double limbSpeed = player.limbAnimator.getSpeed();
+            double rate = PonySneakController.speed(action, player.limbAnimator.getSpeed(), player);
             Vec3d displacement = player.getPos().subtract(track.position);
             double distance = displacement.horizontalLengthSquared();
             if (distance >= 4 || displacement.lengthSquared() >= 64) {
@@ -118,11 +118,11 @@ public final class PonyHoofSounds {
             }
             double elapsed = player.age - track.observedTick;
             double phase = action.equals(track.observedAction) && elapsed >= 0 && elapsed <= 3
-                    ? track.observedPhase + elapsed * PonySneakController.speed(action, limbSpeed) : Double.NaN;
+                    ? track.observedPhase + elapsed * rate : Double.NaN;
             boolean moving = distance > 1e-8 && distance < 4;
             track.position = player.getPos();
             // 停住、顶墙或传送都不补播积压的落蹄声。
-            var impacts = track.cadence.update(action, player.age, limbSpeed, player.isOnGround(), moving, phase);
+            var impacts = track.cadence.updateAtRate(action, player.age, rate, player.isOnGround(), moving, phase);
             if (client.options.getSoundVolume(SoundCategory.MASTER) <= 0
                     || client.options.getSoundVolume(SoundCategory.PLAYERS) <= 0) continue;
             for (var impact : impacts) play(client, player, impact.hoofMask(), impact.landing());

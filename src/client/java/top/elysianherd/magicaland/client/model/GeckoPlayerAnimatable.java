@@ -489,7 +489,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         var controller = state.getController();
         if (controller instanceof PonySneakController<?> locomotion) {
             locomotion.setPlaybackSpeed(PonySneakController.speed(mainAnimationName,
-                    player == null ? Double.NaN : player.limbAnimator.getSpeed(state.getPartialTick())));
+                    player == null ? Double.NaN : player.limbAnimator.getSpeed(state.getPartialTick()), player));
         }
         if ("controller".equals(controller.getName()) && controller.getCurrentRawAnimation() != animation) {
             controller.transitionLength(PonyFlightAnimations.transitionTicks(controller.getCurrentRawAnimation(), animation));

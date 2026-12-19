@@ -1,6 +1,9 @@
 package top.elysianherd.magicaland.client.animation;
 
 import java.util.Map;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.attribute.EntityAttributes;
+import net.minecraft.entity.effect.StatusEffects;
 import software.bernie.geckolib.core.animatable.GeoAnimatable;
 import software.bernie.geckolib.core.animatable.model.CoreGeoBone;
 import software.bernie.geckolib.core.animatable.model.CoreGeoModel;
@@ -35,8 +38,18 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
         return Math.max(MIN_SPEED, Math.min(1, limbSpeed / NORMAL_SNEAK_LIMB_SPEED));
     }
 
+    public static double speed(String action, double limbSpeed, LivingEntity player) {
+        if (!"run".equals(action) || player == null) return speed(action, limbSpeed);
+        // 只取迅捷的同步修饰符，疾跑本身的加成已体现在原步频中。
+        var movement = player.getAttributeInstance(EntityAttributes.GENERIC_MOVEMENT_SPEED);
+        var effect = StatusEffects.SPEED.getAttributeModifiers().get(EntityAttributes.GENERIC_MOVEMENT_SPEED);
+        if (movement == null || effect == null) return 1;
+        var modifier = movement.getModifier(effect.getId());
+        return modifier == null ? 1 : 1 + modifier.getValue();
+    }
+
     public void setPlaybackSpeed(double speed) {
-        playbackSpeed = Double.isFinite(speed) ? Math.max(MIN_SPEED, Math.min(1, speed)) : 1;
+        playbackSpeed = Double.isFinite(speed) ? Math.max(MIN_SPEED, speed) : 1;
     }
 
     public void normalizeRootYawForTransition() {
@@ -81,6 +94,13 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
             if (!Double.isFinite(previousTick)) playbackTick = tick;
             else playbackTick += (tick - previousTick) * playbackSpeed;
             previousTick = tick;
+        }
+        // 加速跨过循环末端时保留多走的时间，避免低帧率下每圈丢掉一截。
+        if (playbackSpeed > 1 && animationState == State.RUNNING && !shouldResetTick && currentAnimation != null
+                && "run".equals(currentAnimation.animation().name())) {
+            double length = currentAnimation.animation().length();
+            double elapsed = playbackTick - tickOffset;
+            if (length > 0 && elapsed >= length) tickOffset += Math.floor(elapsed / length) * length;
         }
         Map<String, CoreGeoBone> previousBones = processingBones;
         Map<String, BoneSnapshot> previousSnapshots = processingSnapshots;

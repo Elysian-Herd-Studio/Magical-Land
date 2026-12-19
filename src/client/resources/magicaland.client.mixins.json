@@ -4,6 +4,7 @@
   "package": "top.elysianherd.magicaland.mixin.client",
   "compatibilityLevel": "JAVA_17",
   "client": [
+    "EntityRenderDispatcherMixin",
     "HeldItemRendererMixin",
     "InventoryScreenMixin",
     "LivingEntityRendererAccessor",
