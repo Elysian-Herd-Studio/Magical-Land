@@ -9,7 +9,7 @@ import org.lwjgl.glfw.GLFW;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 
-final class PresetNameScreen extends Screen implements EditorStyle.StyledScreen {
+final class PresetNameScreen extends Screen {
     private final Screen parent;
     private final Predicate<String> save;
     private String draft;

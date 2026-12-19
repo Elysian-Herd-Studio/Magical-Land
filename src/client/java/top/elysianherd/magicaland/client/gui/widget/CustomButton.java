@@ -12,9 +12,7 @@ import net.minecraft.client.gui.tooltip.Tooltip;
 
 public class CustomButton extends PressableWidget {
     private final Consumer<CustomButton> onPress;
-    private float currentAlpha;
     private final boolean showArrow;
-    private final boolean noBackground;
     private final boolean textAlignLeft;
     private String valueText;
     private int segmentCount;
@@ -40,22 +38,18 @@ public class CustomButton extends PressableWidget {
     }
 
     public CustomButton(int x, int y, int width, int height, Text message, boolean isSelected,
-            Consumer<CustomButton> onPress, boolean showArrow, boolean noBackground) {
+            Consumer<CustomButton> onPress, boolean showArrow, boolean textAlignLeft) {
         super(x, y, width, height, message);
         this.onPress = onPress;
-        this.currentAlpha = isSelected ? 0.35f : 0.15f;
         this.showArrow = showArrow;
-        this.noBackground = noBackground;
-        this.textAlignLeft = showArrow || noBackground;
+        this.textAlignLeft = showArrow || textAlignLeft;
     }
 
     public CustomButton(int x, int y, int width, int height, Text label, String value, boolean isSelected,
             Consumer<CustomButton> onPress) {
         super(x, y, width, height, label);
         this.onPress = onPress;
-        this.currentAlpha = isSelected ? 0.35f : 0.15f;
         this.showArrow = false;
-        this.noBackground = false;
         this.textAlignLeft = false;
         this.valueText = value;
     }
@@ -85,96 +79,57 @@ public class CustomButton extends PressableWidget {
 
     public void setPrimary(boolean primary) { this.primary = primary; }
 
-    private void fillRoundedRect(DrawContext context, int x, int y, int width, int height, int color) {
-        int x1 = x;
-        int y1 = y;
-        int x2 = x + width;
-        int y2 = y + height;
-        context.fill(x1 + 2, y1, x2 - 2, y1 + 1, color);
-        context.fill(x1 + 1, y1 + 1, x2 - 1, y1 + 2, color);
-        context.fill(x1, y1 + 2, x2, y2 - 2, color);
-        context.fill(x1 + 1, y2 - 2, x2 - 1, y2 - 1, color);
-        context.fill(x1 + 2, y2 - 1, x2 - 2, y2, color);
-    }
-
     @Override
     public void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
-        if (this.alpha < 0.05f) return;
         boolean hovered = this.isHovered();
-        float targetAlpha = 0.15f;
+        EditorStyle.button(context, getX(), getY(), width, height, active, hovered, primary);
+        int textColor = active ? 0xFFFFFFFF : 0xFFAAAAAA;
 
-        if (!this.active || hovered) {
-            targetAlpha = 0.35f;
-        }
+        var textRenderer = MinecraftClient.getInstance().textRenderer;
+        int textY = this.getY() + (this.height - 8) / 2;
 
-        if (currentAlpha < targetAlpha) {
-            currentAlpha = Math.min(targetAlpha, currentAlpha + 0.05f);
-        } else if (currentAlpha > targetAlpha) {
-            currentAlpha = Math.max(targetAlpha, currentAlpha - 0.05f);
-        }
+        if (valueText != null) {
+            int labelX = this.getX() + 6;
+            int btnRight = this.getX() + this.width;
+            String clippedValue = textRenderer.trimToWidth(valueText, Math.max(16, this.width / 2 - 8));
+            int valueWidth = textRenderer.getWidth(clippedValue);
 
-        float buttonAlpha = this.alpha;
-        if (!this.active) {
-            buttonAlpha *= 0.4f;
-        }
+            int valueRight;
+            if (segmentCount > 0) {
+                int SEG_SIZE = 8;
+                int SEG_GAP = 2;
+                int segBlock = segmentCount * SEG_SIZE + (segmentCount - 1) * SEG_GAP;
+                int segLeft = btnRight - 6 - segBlock;
+                int segTop = this.getY() + (this.height - SEG_SIZE) / 2;
+                valueRight = segLeft - 4;
 
-        int alpha = (int) (currentAlpha * buttonAlpha * 255);
-        int textAlpha = (int) (buttonAlpha * 255);
-
-        if (!noBackground && EditorStyle.inEditor()) {
-            EditorStyle.button(context, getX(), getY(), width, height, active, isSelected(), primary);
-        } else if (!this.noBackground && alpha > 0) {
-            fillRoundedRect(context, this.getX(), this.getY(), this.width, this.height, (alpha << 24) | 0xFFFFFF);
-        }
-
-        if (textAlpha > 0) {
-            var textRenderer = MinecraftClient.getInstance().textRenderer;
-            int textY = this.getY() + (this.height - 8) / 2;
-
-            if (valueText != null) {
-                int labelX = this.getX() + 6;
-                int btnRight = this.getX() + this.width;
-                String clippedValue = textRenderer.trimToWidth(valueText, Math.max(16, this.width / 2 - 8));
-                int valueWidth = textRenderer.getWidth(clippedValue);
-
-                int valueRight;
-                if (segmentCount > 0) {
-                    int SEG_SIZE = 8;
-                    int SEG_GAP = 2;
-                    int segBlock = segmentCount * SEG_SIZE + (segmentCount - 1) * SEG_GAP;
-                    int segLeft = btnRight - 6 - segBlock;
-                    int segTop = this.getY() + (this.height - SEG_SIZE) / 2;
-                    valueRight = segLeft - 4;
-
-                    for (int i = 0; i < segmentCount; i++) {
-                        int sx = segLeft + i * (SEG_SIZE + SEG_GAP);
-                        int segColor = (i == activeSegment) ? 0xFF3388FF : 0xFF777777;
-                        fillRoundedRect(context, sx, segTop, SEG_SIZE, SEG_SIZE, segColor);
-                    }
-                } else {
-                    valueRight = btnRight - 6;
-                }
-
-                context.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(this.getMessage().getString(),
-                                Math.max(0, valueRight - valueWidth - labelX - 6)),
-                        labelX, textY, (textAlpha << 24) | 0xFFFFFF);
-                context.drawTextWithShadow(textRenderer, clippedValue,
-                        valueRight - valueWidth, textY, (textAlpha << 24) | 0xFFFFFF);
-            } else if (this.textAlignLeft) {
-                int textX = this.getX() + 6;
-                context.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(this.getMessage().getString(),
-                                Math.max(0, this.width - (this.showArrow ? 30 : 12))),
-                        textX, textY, (textAlpha << 24) | 0xFFFFFF);
-                if (this.showArrow) {
-                    int arrowX = this.getX() + this.width - textRenderer.getWidth(ARROW) - 6;
-                    context.drawTextWithShadow(textRenderer, ARROW,
-                            arrowX, textY, (textAlpha << 24) | 0xFFFFFF);
+                for (int i = 0; i < segmentCount; i++) {
+                    int sx = segLeft + i * (SEG_SIZE + SEG_GAP);
+                    int segColor = (i == activeSegment) ? 0xFF3388FF : 0xFF777777;
+                    context.fill(sx, segTop, sx + SEG_SIZE, segTop + SEG_SIZE, segColor);
                 }
             } else {
-                context.drawCenteredTextWithShadow(textRenderer,
-                        textRenderer.trimToWidth(this.getMessage().getString(), Math.max(0, this.width - 10)),
-                        this.getX() + this.width / 2, textY, (textAlpha << 24) | 0xFFFFFF);
+                valueRight = btnRight - 6;
             }
+
+            context.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(this.getMessage().getString(),
+                            Math.max(0, valueRight - valueWidth - labelX - 6)),
+                    labelX, textY, textColor);
+            context.drawTextWithShadow(textRenderer, clippedValue,
+                    valueRight - valueWidth, textY, textColor);
+        } else if (this.textAlignLeft) {
+            int textX = this.getX() + 6;
+            context.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(this.getMessage().getString(),
+                            Math.max(0, this.width - (this.showArrow ? 30 : 12))),
+                    textX, textY, textColor);
+            if (this.showArrow) {
+                int arrowX = this.getX() + this.width - textRenderer.getWidth(ARROW) - 6;
+                context.drawTextWithShadow(textRenderer, ARROW, arrowX, textY, textColor);
+            }
+        } else {
+            context.drawCenteredTextWithShadow(textRenderer,
+                    textRenderer.trimToWidth(this.getMessage().getString(), Math.max(0, this.width - 10)),
+                    this.getX() + this.width / 2, textY, textColor);
         }
     }
 }

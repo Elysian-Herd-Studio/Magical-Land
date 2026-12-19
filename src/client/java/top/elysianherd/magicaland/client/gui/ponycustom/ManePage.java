@@ -11,6 +11,7 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
+import top.elysianherd.magicaland.client.gui.widget.HorizontalTabBar;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 import top.elysianherd.magicaland.client.render.BodyPalette;
 import top.elysianherd.magicaland.client.render.ManeDye;
@@ -19,10 +20,18 @@ import top.elysianherd.magicaland.client.render.ManePalette;
 import top.elysianherd.magicaland.client.render.ManePalette.Part;
 
 public class ManePage implements PonyCustomPage {
+    private final HorizontalTabBar partTabs = createPartTabs();
     private Part selectedPart = Part.FRONT;
     private boolean streaksExpanded;
     private int hoveredRegion = -1;
     private PonyCustomPageContext context;
+
+    private static HorizontalTabBar createPartTabs() {
+        Text[] labels = java.util.Arrays.stream(Part.values()).map(ManePartTabs::label).toArray(Text[]::new);
+        var tabs = new HorizontalTabBar(labels, labels.length, 0, 20);
+        tabs.setInverted(true);
+        return tabs;
+    }
 
     @Override
     public void onEnter() {
@@ -56,7 +65,7 @@ public class ManePage implements PonyCustomPage {
         Part part = selectedPart;
         PonyStylePart stylePart = stylePart(part);
         list.addWidget(new Header(x, width, config, stylePart), SettingsList.Alignment.RIGHT);
-        list.addWidget(new ManePartTabs(x, width, part, config, next -> {
+        list.addWidget(new ManePartTabs(x, width, part, config, partTabs, next -> {
             context.focusPart(stylePart(next));
             if (selectedPart == next) return;
             selectedPart = next;

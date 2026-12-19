@@ -12,7 +12,6 @@
   "text.magicaland.pony_manager.current": "正在使用",
   "text.magicaland.pony_manager.preview": "仅预览",
   "text.magicaland.pony_manager.more": "更多操作",
-  "text.magicaland.pony_manager.locate": "定位当前预设",
   "text.magicaland.pony_manager.upload": "上传到云端",
   "text.magicaland.pony_manager.import": "导入到本地",
   "text.magicaland.pony_manager.upload_confirm": "上传“%s”到云端？",

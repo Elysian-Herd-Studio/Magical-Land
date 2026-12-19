@@ -12,7 +12,6 @@
   "text.magicaland.pony_manager.current": "In use",
   "text.magicaland.pony_manager.preview": "Preview",
   "text.magicaland.pony_manager.more": "More actions",
-  "text.magicaland.pony_manager.locate": "Show current preset",
   "text.magicaland.pony_manager.upload": "Upload to cloud",
   "text.magicaland.pony_manager.import": "Import locally",
   "text.magicaland.pony_manager.upload_confirm": "Upload “%s” to the cloud?",

@@ -10,16 +10,13 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.ponycustom.BodyPaintEditor;
 import top.elysianherd.magicaland.client.gui.ponycustom.MagicPreview;
 import top.elysianherd.magicaland.client.gui.ponycustom.PreviewControls;
-import top.elysianherd.magicaland.client.gui.ponymanager.PresetButton;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
-import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 
-public final class PonyCustomScreen extends Screen implements EditorStyle.StyledScreen {
+public final class PonyCustomScreen extends Screen {
     private final Screen parent;
     private final String initialPreset;
-    private PresetButton presetButton;
     private final PonyCustom ponyCustom = new PonyCustom();
     private final PreviewControls controls = ponyCustom.controls();
     private BodyPaintEditor painter;
@@ -29,7 +26,7 @@ public final class PonyCustomScreen extends Screen implements EditorStyle.Styled
     private boolean saveError;
     private boolean confirmingDiscard;
     private boolean editorFinished;
-    private CustomButton saveButton;
+    private CustomButton backButton, saveButton;
     private boolean dirtyPreview;
     private long lastDirtyCheck;
 
@@ -76,23 +73,21 @@ public final class PonyCustomScreen extends Screen implements EditorStyle.Styled
         }
         int actions = width >= 420 ? 166 : 132;
         int closeWidth = actions == 166 ? 54 : 44;
+        backButton = addDrawableChild(new CustomButton(8, 6, 54, 20,
+                Text.translatable("text.magicaland.config.button.back"), false, button -> {
+                    if (painting) backToBody();
+                    else close();
+                }));
         saveButton = addDrawableChild(new CustomButton(width - actions, 6, actions - closeWidth - 12, 20,
                 editText("save"), false, button -> saveAndApply()));
         saveButton.setPrimary(true);
         addDrawableChild(new CustomButton(width - closeWidth - 8, 6, closeWidth, 20,
                 editText("close"), false, button -> close()));
         if (!editingAvailable) return;
-        String name = ModelManager.getActiveModel().name;
-        int heading = painting ? 54 : PresetButton.widthFor(textRenderer.getWidth(name),
-                Math.min(130, Math.max(56, width - actions - 122)));
-        controls.init(this, width - actions - 4, heading);
+        controls.init(this, width - actions - 4, backButton.getWidth());
         if (painting) {
             painter.resize(width, height);
-            addConsoleWidget(new CustomButton(6, 6, 54, 20, Text.literal("← ").append(
-                    Text.translatable("text.magicaland.customize.category.body")), false, b -> backToBody()));
         } else {
-            presetButton = addDrawableChild(new PresetButton(heading, name,
-                    Text.translatable("text.magicaland.pony_manager.title"), this::close));
             ponyCustom.init(this, 8, 31, width - 16, height - 39);
         }
     }
@@ -126,9 +121,9 @@ public final class PonyCustomScreen extends Screen implements EditorStyle.Styled
         boolean switching = editingAvailable && (applied == null || !ModelManager.getActiveModel().name.equals(applied.name));
         saveButton.active = editingAvailable && (dirtyPreview || switching) && !ponyCustom.hasPendingTextEdit();
         saveButton.setMessage(editText("save").copy().append(dirtyPreview ? " *" : ""));
-        if (!painting && presetButton != null) presetButton.active = !ponyCustom.hasPendingTextEdit();
         if (editingAvailable) {
-            controls.enabled(painting || !ponyCustom.hasPendingTextEdit());
+            backButton.active = painting || !ponyCustom.hasPendingTextEdit();
+            controls.enabled(backButton.active);
             if (painting) painter.render(context, mouseX, mouseY, delta);
             else ponyCustom.render(context, 8, 31, width - 16, height - 39, mouseX, mouseY, delta, 1);
         }

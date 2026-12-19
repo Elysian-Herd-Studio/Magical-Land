@@ -24,14 +24,14 @@ import top.elysianherd.magicaland.client.gui.ponycustom.PreviewLandscape;
 import top.elysianherd.magicaland.client.gui.ponymanager.ModelGridWidget;
 import top.elysianherd.magicaland.client.gui.ponymanager.ModelGridWidget.ModelEntry;
 import top.elysianherd.magicaland.client.gui.ponymanager.PonyManagerLayout;
-import top.elysianherd.magicaland.client.gui.ponymanager.PresetButton;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
+import top.elysianherd.magicaland.client.gui.widget.HorizontalTabBar;
 import top.elysianherd.magicaland.client.gui.widget.ViewCube;
 import top.elysianherd.magicaland.client.network.MglSkinClient;
 import top.elysianherd.magicaland.client.network.MglSkinClient.RemoteSkin;
 
-public final class PonyManagerScreen extends Screen implements ViewCube.RotationTarget, EditorStyle.StyledScreen {
+public final class PonyManagerScreen extends Screen implements ViewCube.RotationTarget {
     private static final Logger LOGGER = LoggerFactory.getLogger(PonyManagerScreen.class);
     private enum Tab { LOCAL, CLOUD, SHARED }
     private final Screen parent;
@@ -40,6 +40,9 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
     private final PresetCloud cloud = new PresetCloud(this::cloudChanged);
     private final String[] selection = {"", "", ""};
     private final double[] scroll = {-1, -1, -1};
+    private final HorizontalTabBar tabBar = new HorizontalTabBar(new Text[] {
+            text("local"), text("cloud"), text("shared")
+    }, Tab.values().length, 0, 24);
     private Tab tab = Tab.LOCAL;
     private PonyManagerLayout layout;
     private PonyPreviewRenderer renderer;
@@ -48,7 +51,6 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
     private ModelEntry selected;
     private boolean refreshRequested, draggingPreview, previewError, menuOpen;
     private long lastPreviewFrame;
-    private int headingX;
     private Text error;
     private Rect menu;
 
@@ -75,6 +77,10 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         rememberScroll();
         draggingPreview = menuOpen = false;
         layout = PonyManagerLayout.of(width, height);
+        Rect tabArea = layout.tabs();
+        tabBar.setColumns(Tab.values().length);
+        tabBar.setInverted(true);
+        tabBar.init(tabArea.x(), tabArea.y(), tabArea.width() / Tab.values().length, tab.ordinal());
         if (renderer == null) renderer = new PonyPreviewRenderer();
         ModelManager.refreshModelList();
         cloud.checkAccount();
@@ -85,6 +91,7 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         rememberScroll();
         grid = null;
         tab = next;
+        tabBar.setSelected(tab.ordinal());
         error = null;
         menuOpen = false;
         refreshRequested = true;
@@ -126,7 +133,6 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         selection[tab.ordinal()] = selected == null ? "" : selected.key();
         if (!entries.isEmpty() || tab == Tab.LOCAL) {
             grid = new ModelGridWidget(layout.grid(), entries, this::key, this::select,
-                    tab == Tab.LOCAL ? PonyManagerScreen::activeName : null,
                     tab == Tab.LOCAL ? this::create : null,
                     tab == Tab.LOCAL ? this::applySelected : this::importSelected);
             if (scroll[tab.ordinal()] >= 0) grid.restoreScrollAmount(scroll[tab.ordinal()]);
@@ -151,41 +157,17 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
     private void rebuildControls() {
         setFocused(null);
         clearChildren();
-        String name = activeName();
-        int nameWidth = PresetButton.widthFor(textRenderer.getWidth(name), Math.min(126, width / 3));
-        control(new PresetButton(nameWidth, name, text("locate"), () -> locate(activeName()))).active = !name.isEmpty();
-        headingX = nameWidth + 14;
-        button(width - 62, 6, 54, 20, Text.translatable("text.magicaland.config.button.back"), this::close);
+        button(8, 6, 54, 20, Text.translatable("text.magicaland.config.button.back"), this::close);
         if (tab != Tab.LOCAL && !loginRequired()) {
-            button(width - 118, 6, 52, 20, online("refresh"), () -> cloud.refresh(shared(), cloud.page()))
+            button(68, 6, 52, 20, online("refresh"), () -> cloud.refresh(shared(), cloud.page()))
                     .active = !cloud.busy(shared());
         }
         if (layout.model().width() >= 170 && layout.model().height() >= 140)
             control(new ViewCube(layout.model().right() - 46, layout.model().y() + 2, 44, 44, this));
-        for (Tab item : Tab.values()) addTab(item);
         if (grid != null) control(grid);
         if (tab == Tab.LOCAL) localActions();
         else remoteActions();
         if (menuOpen) addMenu();
-    }
-
-    private void addTab(Tab item) {
-        Rect area = layout.tabs();
-        int third = (area.width() - 12) / 3;
-        int left = area.x() + switch (item) {
-            case LOCAL -> 0;
-            case CLOUD -> third;
-            case SHARED -> area.width() - third;
-        };
-        int w = item == Tab.CLOUD ? area.width() - 2 * third : third;
-        Text label = text(switch (item) { case LOCAL -> "local"; case CLOUD -> "cloud"; case SHARED -> "shared"; });
-        control(new CustomButton(left, area.y(), w, 20, label, false, b -> show(item)) {
-            @Override public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
-                EditorStyle.tab(draw, left, getY(), left + w, isSelected(), tab == item);
-                draw.drawText(textRenderer, label, left + (w - textRenderer.getWidth(label)) / 2,
-                        getY() + 5, tab == item ? 0xFF171419 : 0xFF414047, false);
-            }
-        });
     }
 
     private void localActions() {
@@ -351,7 +333,9 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         renderBackground(draw);
         Rect panel = layout.panel(), view = layout.preview();
         EditorStyle.frame(draw, panel.x(), panel.y(), panel.width(), panel.height(), 0xFFC6C6C6);
-        draw.drawTextWithShadow(textRenderer, title, headingX, 12, 0xFFFFFFFF);
+        draw.drawTextWithShadow(textRenderer, title, width - 8 - textRenderer.getWidth(title), 12, 0xFFFFFFFF);
+        tabBar.setSelected(tab.ordinal());
+        tabBar.render(draw, mouseX, mouseY, !menuOpen);
         draw.fill(view.x(), view.y(), view.right(), view.bottom(), 0xFF1C191F);
         var model = selected == null ? ModelManager.getAppliedModel() : selected.preview();
         if (model != null && !previewError) renderPreview(draw, model, mouseX, mouseY, delta);
@@ -464,6 +448,8 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
             rebuildControls();
             return true;
         }
+        if (tabBar.mouseClicked(x, y, button, !menuOpen,
+                index -> show(Tab.values()[index]))) return true;
         if (super.mouseClicked(x, y, button)) {
             if (menuOpen) focusMenu();
             return true;

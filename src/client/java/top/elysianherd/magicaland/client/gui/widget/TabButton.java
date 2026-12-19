@@ -36,10 +36,9 @@ public class TabButton extends PressableWidget {
         boolean isSelected = !this.active;
 
         int textColor = isSelected ? 0xFFFFFFFF : (hovered ? 0xFFDDDDDD : 0xFFAAAAAA);
-
         int textX = this.getX() + 8;
 
-        context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, this.getMessage(),
+        context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, getMessage(),
                 textX, this.getY() + (this.height - 8) / 2, textColor);
     }
 }

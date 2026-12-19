@@ -10,14 +10,13 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
-import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 import top.elysianherd.magicaland.client.network.MglSkinClient;
 
 import java.io.IOException;
 import java.util.Locale;
 import java.util.Objects;
 
-public final class MglSkinAccountScreen extends Screen implements EditorStyle.StyledScreen {
+public final class MglSkinAccountScreen extends Screen {
     private final Screen parent;
     private final String accountToken, serviceUrl;
     private String username;

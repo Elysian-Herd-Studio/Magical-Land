@@ -25,7 +25,6 @@ public final class ModelGridWidget extends ClickableWidget {
     private final ModelGridLayout layout;
     private final Supplier<String> selectedName;
     private final Consumer<String> onSelect;
-    private final Supplier<String> activeKey;
     private final Runnable onCreate;
     private final Runnable onActivate;
     private int lastClick = -1;
@@ -36,7 +35,7 @@ public final class ModelGridWidget extends ClickableWidget {
     private double scrollbarOffset;
 
     public ModelGridWidget(Rect bounds, List<ModelEntry> models, Supplier<String> selectedName,
-            Consumer<String> onSelect, Supplier<String> activeKey, Runnable onCreate, Runnable onActivate) {
+            Consumer<String> onSelect, Runnable onCreate, Runnable onActivate) {
         super(bounds.x(), bounds.y(), bounds.width(), bounds.height(), text("models"));
         this.models = List.copyOf(models);
         int count = models.size() + (onCreate == null ? 0 : 1);
@@ -45,7 +44,6 @@ public final class ModelGridWidget extends ClickableWidget {
         this.layout = grid.height() <= height ? grid : ModelGridLayout.of(width - 6, height, count);
         this.selectedName = selectedName;
         this.onSelect = onSelect;
-        this.activeKey = activeKey;
         this.onCreate = onCreate;
         this.onActivate = onActivate;
         cursor = Math.max(0, selectedIndex());
@@ -104,7 +102,6 @@ public final class ModelGridWidget extends ClickableWidget {
         var font = MinecraftClient.getInstance().textRenderer;
         int hovered = active ? indexAt(mouseX, mouseY) : -1;
         int selected = selectedIndex();
-        String applied = activeKey == null ? null : activeKey.get();
         int w = layout.cardWidth(), h = layout.cardHeight();
         int top = getY() + 3, bottom = getY() + getHeight() - 3;
         context.enableScissor(getX(), top, getX() + getWidth(), bottom);
@@ -130,9 +127,7 @@ public final class ModelGridWidget extends ClickableWidget {
                     color = 0xFFFF9999;
                     context.drawCenteredTextWithShadow(font, "!", x + w / 2, y + h / 2 - 10, color);
                 }
-                if (model.key().equals(applied))
-                    context.drawTextWithShadow(font, "✓", x + w - 13, y + 4, 0xFFA5FF67);
-                else if (model.badge() != null) badge(context, font, model.badge(), x, y, w);
+                if (model.badge() != null) badge(context, font, model.badge(), x, y, w);
                 context.drawCenteredTextWithShadow(font, font.trimToWidth(model.name(), w - 8),
                         x + w / 2, y + h - 12, color);
             }
@@ -257,7 +252,7 @@ public final class ModelGridWidget extends ClickableWidget {
             if (model.badge() != null) label = label.copy().append(" · ").append(model.badge());
             builder.put(NarrationPart.TITLE, label);
         } else if (onCreate != null) builder.put(NarrationPart.TITLE, text("create"));
-        builder.put(NarrationPart.USAGE, text(activeKey == null ? "import_hint" : "select_hint"));
+        builder.put(NarrationPart.USAGE, text(onCreate == null ? "import_hint" : "select_hint"));
     }
 
     private static Text text(String key) { return Text.translatable("text.magicaland.pony_manager." + key); }

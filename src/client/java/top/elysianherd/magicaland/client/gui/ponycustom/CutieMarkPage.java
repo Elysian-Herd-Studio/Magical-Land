@@ -8,17 +8,25 @@ import net.minecraft.text.Text;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.widget.SectionLabel;
+import top.elysianherd.magicaland.client.gui.widget.HorizontalTabBar;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 import top.elysianherd.magicaland.cutiemark.CutieMarkData;
 import static top.elysianherd.magicaland.client.gui.ponycustom.ActionRowWidget.action;
 
 public final class CutieMarkPage implements PonyCustomPage {
     private final Map<ModelConfig, PixelCanvasHistory> histories = new IdentityHashMap<>();
+    private final HorizontalTabBar sideTabs = createSideTabs();
     private Object session;
     private PixelCanvasHistory editor;
     private ModelConfig selected;
     private boolean confirmingLink;
     private PonyCustomPageContext context;
+
+    private static HorizontalTabBar createSideTabs() {
+        var tabs = new HorizontalTabBar(new Text[] {tr("left"), tr("right")}, 2, 0, 20);
+        tabs.setInverted(true);
+        return tabs;
+    }
 
     @Override public void onEnter() { confirmingLink = false; }
     @Override public void onLeave() { if (editor != null) editor.finishStroke(); confirmingLink = false; }
@@ -67,7 +75,7 @@ public final class CutieMarkPage implements PonyCustomPage {
                     action(tr("cancel"), () -> { confirmingLink = false; context.refreshKeepingScroll(); })), SettingsList.Alignment.RIGHT);
             return;
         }
-        list.addWidget(new CutieMarkTabs(x, width, config, editor, context::focusCutieMark, () -> {
+        list.addWidget(new CutieMarkTabs(x, width, config, editor, sideTabs, context::focusCutieMark, () -> {
             editor.finishStroke();
             if (editor.linked()) editor.setLinked(false);
             else { confirmingLink = true; context.refreshKeepingScroll(); }

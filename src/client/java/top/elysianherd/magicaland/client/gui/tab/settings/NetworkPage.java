@@ -15,10 +15,13 @@ public class NetworkPage implements SettingsPage {
                 Text.translatable("text.magicaland.config.mglskin_url.name"));
         String configuredUrl = config.mglSkinUrl;
         if (configuredUrl == null || configuredUrl.isBlank()) configuredUrl = Config.DEFAULT_MGL_SKIN_URL;
-        serviceUrl.setText(configuredUrl);
         serviceUrl.setMaxLength(200);
+        serviceUrl.setText(configuredUrl);
+        serviceUrl.setCursorToStart();
         serviceUrl.setChangedListener(value -> {
-            config.mglSkinUrl = value.trim();
+            String url = value.trim();
+            if (url.equals(config.mglSkinUrl)) return;
+            config.mglSkinUrl = url;
             Config.save();
         });
         list.addWidget(serviceUrl);

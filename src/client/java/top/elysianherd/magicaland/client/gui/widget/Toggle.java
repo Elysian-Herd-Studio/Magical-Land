@@ -5,12 +5,15 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
 import net.minecraft.client.gui.widget.PressableWidget;
 import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableTextContent;
 
 import java.util.function.Consumer;
 
 public class Toggle extends PressableWidget {
+    public record AnimationId(String key, int occurrence) {}
+
     private final Consumer<Toggle> onPress;
-    private float currentAlpha;
+    private long lastAnimationTime;
     private boolean state;
     private float togglePosition;
 
@@ -19,8 +22,20 @@ public class Toggle extends PressableWidget {
         super(x, y, width, height, message);
         this.state = initialState;
         this.onPress = onPress;
-        this.currentAlpha = 0.15f;
         this.togglePosition = initialState ? 1.0f : 0.0f;
+        this.lastAnimationTime = System.nanoTime();
+    }
+
+    public String animationKey() {
+        return getMessage().getContent() instanceof TranslatableTextContent translatable
+                ? translatable.getKey() : getMessage().getString();
+    }
+
+    public float animationPosition() { return togglePosition; }
+
+    public void restoreAnimationPosition(float position) {
+        togglePosition = Math.max(0.0f, Math.min(1.0f, position));
+        lastAnimationTime = System.nanoTime();
     }
 
     public boolean getState() {
@@ -34,6 +49,7 @@ public class Toggle extends PressableWidget {
     @Override
     public void onPress() {
         this.state = !this.state;
+        lastAnimationTime = System.nanoTime();
         if (this.onPress != null) {
             this.onPress.accept(this);
         }
@@ -44,89 +60,35 @@ public class Toggle extends PressableWidget {
         this.appendDefaultNarrations(builder);
     }
 
-    private void fillRoundedRect(DrawContext context, int x, int y, int width, int height, int color) {
-        int x1 = x;
-        int y1 = y;
-        int x2 = x + width;
-        int y2 = y + height;
-        context.fill(x1 + 2, y1, x2 - 2, y1 + 1, color);
-        context.fill(x1 + 1, y1 + 1, x2 - 1, y1 + 2, color);
-        context.fill(x1, y1 + 2, x2, y2 - 2, color);
-        context.fill(x1 + 1, y2 - 2, x2 - 1, y2 - 1, color);
-        context.fill(x1 + 2, y2 - 1, x2 - 2, y2, color);
-    }
-
     @Override
     public void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
-        if (this.alpha < 0.05f) return;
-        if (EditorStyle.inEditor()) {
-            EditorStyle.button(context, getX(), getY(), width, height, active, isSelected(), false);
-            var font = MinecraftClient.getInstance().textRenderer;
-            int top = getY() + height / 2;
-            context.drawTextWithShadow(font, font.trimToWidth(getMessage().getString(), width - 38),
-                    getX() + 6, top - 4, active ? 0xFFFFFFFF : 0xFFAAAAAA);
-            int x = getX() + width - 27;
-            context.fill(x, top - 6, x + 22, top + 6, 0xFF1A1A1A);
-            context.fill(x + 1, top - 5, x + 21, top + 5, state ? 0xFF579436 : 0xFF474747);
-            int knob = x + (state ? 12 : 2);
-            context.fill(knob, top - 4, knob + 8, top + 4, 0xFFACACAC);
-            context.fill(knob, top - 4, knob + 7, top + 3, 0xFFF7F7F7);
-            return;
-        }
         boolean hovered = this.isHovered();
-        float targetAlpha = 0.15f;
-
-        if (!this.active || hovered) {
-            targetAlpha = 0.35f;
-        }
-
-        if (currentAlpha < targetAlpha) {
-            currentAlpha = Math.min(targetAlpha, currentAlpha + 0.05f);
-        } else if (currentAlpha > targetAlpha) {
-            currentAlpha = Math.max(targetAlpha, currentAlpha - 0.05f);
-        }
-
-        int alpha = (int) (currentAlpha * this.alpha * 255);
-        int textAlpha = (int) (this.alpha * 255);
-
-        if (alpha > 0) {
-            fillRoundedRect(context, this.getX(), this.getY(), this.width, this.height, (alpha << 24) | 0xFFFFFF);
-        }
-
-        if (textAlpha > 0) {
-            context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, this.getMessage(),
-                    this.getX() + 6, this.getY() + (this.height - 8) / 2, (textAlpha << 24) | 0xFFFFFF);
-        }
-
+        EditorStyle.button(context, getX(), getY(), width, height, active, hovered, false);
+        var font = MinecraftClient.getInstance().textRenderer;
+        int top = getY() + height / 2;
+        context.drawTextWithShadow(font, font.trimToWidth(getMessage().getString(), width - 38),
+                getX() + 6, top - 4, active ? 0xFFFFFFFF : 0xFFAAAAAA);
         float targetPosition = this.state ? 1.0f : 0.0f;
         float diff = targetPosition - this.togglePosition;
         if (Math.abs(diff) > 0.01f) {
-            this.togglePosition += diff * 0.3f;
+            long now = System.nanoTime();
+            double elapsed = Math.max(0.0, (now - lastAnimationTime) / 1.0e9);
+            float progress = (float) (1.0 - Math.exp(-elapsed / 0.08));
+            this.togglePosition += diff * progress;
         } else {
             this.togglePosition = targetPosition;
         }
+        lastAnimationTime = System.nanoTime();
 
-        int toggleWidth = 30;
-        int toggleHeight = 14;
-        int toggleX = this.getX() + this.width - toggleWidth - 3;
-        int toggleY = this.getY() + (this.height - toggleHeight) / 2;
-
-        int r = Math.round(117 + (76 - 117) * this.togglePosition);
-        int g = Math.round(117 + (175 - 117) * this.togglePosition);
-        int b = Math.round(117 + (80 - 117) * this.togglePosition);
-        int finalBgColor = (textAlpha << 24) | (r << 16) | (g << 8) | b;
-
-        if (textAlpha > 0) {
-            fillRoundedRect(context, toggleX, toggleY, toggleWidth, toggleHeight, finalBgColor);
-
-            int knobWidth = 10;
-            int knobHeight = 10;
-            int knobMinX = toggleX + 2;
-            int knobMaxX = toggleX + toggleWidth - knobWidth - 2;
-            int knobX = Math.round(knobMinX + (knobMaxX - knobMinX) * this.togglePosition);
-            int knobY = toggleY + (toggleHeight - knobHeight) / 2;
-
-            fillRoundedRect(context, knobX, knobY, knobWidth, knobHeight, (textAlpha << 24) | 0xFFFFFF);
-        }
+        int toggleX = getX() + width - 27;
+        int toggleY = top - 6;
+        context.fill(toggleX, toggleY, toggleX + 22, toggleY + 12, 0xFF1A1A1A);
+        int red = Math.round(71 + (87 - 71) * togglePosition);
+        int green = Math.round(71 + (148 - 71) * togglePosition);
+        int blue = Math.round(71 + (54 - 71) * togglePosition);
+        context.fill(toggleX + 1, toggleY + 1, toggleX + 21, toggleY + 11,
+                0xFF000000 | red << 16 | green << 8 | blue);
+        int knob = Math.round(toggleX + 2 + 10 * togglePosition);
+        context.fill(knob, top - 4, knob + 8, top + 4, 0xFFEAEAEA);
     }
 }

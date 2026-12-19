@@ -6,6 +6,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
+import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 
 public final class BodyPaintTools {
     private static final String KEY_PREFIX = "text.magicaland.paint.";
@@ -294,9 +295,7 @@ public final class BodyPaintTools {
     }
 
     static void panel(DrawContext draw, Rect r) {
-        draw.fill(r.x() - 1, r.y() - 1, r.right() + 1, r.bottom() + 1, 0xDD0D0C0D);
-        draw.fill(r.x(), r.y(), r.right(), r.bottom(), 0xF21D1A1C);
-        draw.drawBorder(r.x(), r.y(), r.width(), r.height(), 0xFF665E58);
+        EditorStyle.popupPanel(draw, r.x(), r.y(), r.width(), r.height());
     }
 
     static void swatch(DrawContext draw, int x, int y, int side, int color) {

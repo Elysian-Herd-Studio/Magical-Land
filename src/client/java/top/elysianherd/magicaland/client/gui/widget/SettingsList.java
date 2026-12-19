@@ -8,17 +8,17 @@ import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.gui.widget.ElementListWidget;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class SettingsList extends ElementListWidget<SettingsList.Entry> {
-    private long lastInteractionTime = 0;
-    private double lastScrollAmount = 0.0;
-    private long lastRenderTime = 0;
-    private float scrollbarAlpha = 0.0f;
     private double targetScrollAmount = 0.0;
     private boolean isDraggingScrollbar = false;
     private final int originalTop;
     private final int originalBottom;
+    private Map<Toggle.AnimationId, Float> toggleAnimations = Map.of();
+    private final Map<String, Integer> toggleOccurrences = new HashMap<>();
 
     public SettingsList(MinecraftClient minecraftClient, int width, int height, int top, int bottom,
             int itemHeight) {
@@ -53,11 +53,39 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
     }
 
     public void addWidget(ClickableWidget widget) {
+        prepareAnimation(widget);
         this.addEntry(new Entry(widget, this, Alignment.CENTER));
     }
 
     public void addWidget(ClickableWidget widget, Alignment alignment) {
+        prepareAnimation(widget);
         this.addEntry(new Entry(widget, this, alignment));
+    }
+
+    private void prepareAnimation(ClickableWidget widget) {
+        if (widget instanceof Toggle toggle) {
+            String key = toggle.animationKey();
+            int occurrence = toggleOccurrences.merge(key, 1, Integer::sum) - 1;
+            Float position = toggleAnimations.get(new Toggle.AnimationId(key, occurrence));
+            if (position != null) toggle.restoreAnimationPosition(position);
+        }
+    }
+
+    public Map<Toggle.AnimationId, Float> captureToggleAnimations() {
+        Map<Toggle.AnimationId, Float> positions = new HashMap<>();
+        Map<String, Integer> occurrences = new HashMap<>();
+        for (Entry entry : children()) {
+            if (!(entry.widget instanceof Toggle toggle)) continue;
+            String key = toggle.animationKey();
+            int occurrence = occurrences.merge(key, 1, Integer::sum) - 1;
+            positions.put(new Toggle.AnimationId(key, occurrence), toggle.animationPosition());
+        }
+        return Map.copyOf(positions);
+    }
+
+    public void setToggleAnimations(Map<Toggle.AnimationId, Float> animations) {
+        toggleAnimations = Map.copyOf(animations);
+        toggleOccurrences.clear();
     }
 
     private int rowHeight(int index) {
@@ -116,7 +144,6 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
     public void restoreScrollAmount(double amount) {
         this.setScrollAmount(amount);
         this.targetScrollAmount = this.getScrollAmount();
-        this.lastScrollAmount = this.targetScrollAmount;
     }
 
     @Override
@@ -127,23 +154,6 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
     @Override
     protected int getScrollbarPositionX() {
         return this.left + this.width - 6;
-    }
-
-    private void renderRoundedScrollbar(DrawContext context, int x, int y, int width, int height, float alpha) {
-        if (alpha <= 0.01f)
-            return;
-
-        int alphaInt = (int) (alpha * 255.0f);
-        int color = (alphaInt << 24) | 0x00C0C0C0;
-
-        int x1 = x;
-        int y1 = y;
-        int x2 = x + width;
-        int y2 = y + height;
-
-        context.fill(x1 + 1, y1, x2 - 1, y1 + 1, color);
-        context.fill(x1, y1 + 1, x2, y2 - 1, color);
-        context.fill(x1 + 1, y2 - 1, x2 - 1, y2, color);
     }
 
     @Override
@@ -164,43 +174,18 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
 
         int maxScroll = this.getMaxScroll();
         if (maxScroll > 0) {
-            long currentTime = System.currentTimeMillis();
-            long deltaMs = currentTime - (this.lastRenderTime == 0 ? currentTime : this.lastRenderTime);
-            this.lastRenderTime = currentTime;
-
             int i = this.getScrollbarPositionX();
-
-            boolean isHovering = mouseX >= i - 20 && mouseX <= i + 26 && mouseY >= this.top && mouseY <= this.bottom;
-            boolean isScrolling = Math.abs(this.getScrollAmount() - this.lastScrollAmount) > 0.01;
-
-            if (isHovering || isScrolling) {
-                this.lastInteractionTime = currentTime;
+            int j = (int) ((float) (this.bottom - this.top) * (float) (this.bottom - this.top)
+                    / (float) this.getMaxPosition());
+            j = net.minecraft.util.math.MathHelper.clamp(j, 32, this.bottom - this.top - 8);
+            int k = (int) this.getScrollAmount() * (this.bottom - this.top - j) / maxScroll + this.top;
+            if (k < this.top) {
+                k = this.top;
             }
-            this.lastScrollAmount = this.getScrollAmount();
-
-            long timeSinceLastInteraction = currentTime - this.lastInteractionTime;
-
-            if (timeSinceLastInteraction < 1000) {
-                this.scrollbarAlpha = Math.min(1.0f, this.scrollbarAlpha + deltaMs / 200.0f);
-            } else {
-                this.scrollbarAlpha = Math.max(0.0f, this.scrollbarAlpha - deltaMs / 500.0f);
-            }
-
-            if (this.scrollbarAlpha > 0.0f || EditorStyle.inEditor()) {
-                int j = (int) ((float) (this.bottom - this.top) * (float) (this.bottom - this.top)
-                        / (float) this.getMaxPosition());
-                j = net.minecraft.util.math.MathHelper.clamp(j, 32, this.bottom - this.top - 8);
-                int k = (int) this.getScrollAmount() * (this.bottom - this.top - j) / maxScroll + this.top;
-                if (k < this.top) {
-                    k = this.top;
-                }
-                if (EditorStyle.inEditor()) {
-                    context.fill(i, top, i + 6, bottom, 0xFF474747);
-                    context.fill(i, k, i + 6, k + j, 0xFF222222);
-                    context.fill(i + 1, k + 1, i + 5, k + j - 1, 0xFFEBEBEB);
-                    context.fill(i + 2, k + 2, i + 5, k + j - 1, 0xFF989898);
-                } else this.renderRoundedScrollbar(context, i, k, 6, j, this.scrollbarAlpha);
-            }
+            context.fill(i, top, i + 6, bottom, 0xFF474747);
+            context.fill(i, k, i + 6, k + j, 0xFF222222);
+            context.fill(i + 1, k + 1, i + 5, k + j - 1, 0xFFEBEBEB);
+            context.fill(i + 2, k + 2, i + 5, k + j - 1, 0xFF989898);
         }
     }
 
@@ -319,23 +304,6 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
         public void render(DrawContext context, int index, int y, int x, int entryWidth, int entryHeight, int mouseX,
                 int mouseY, boolean hovered, float tickDelta) {
             position(x, y, entryWidth);
-
-            int widgetTop = y;
-            int widgetBottom = y + this.widget.getHeight();
-
-            int fadeDistance = 15;
-            float alpha = 1.0f;
-
-            if (EditorStyle.inEditor() || widget.getHeight() > parent.itemHeight) {
-                alpha = 1;
-            } else if (widgetTop < this.parent.top) {
-                alpha = Math.max(0.0f, 1.0f - (float) (this.parent.top - widgetTop) / fadeDistance);
-            } else if (widgetBottom > this.parent.bottom) {
-                alpha = Math.max(0.0f, 1.0f - (float) (widgetBottom - this.parent.bottom) / fadeDistance);
-            }
-
-            float finalAlpha = alpha < 0.01f ? 0.0f : alpha;
-            this.widget.setAlpha(finalAlpha);
 
             this.widget.render(context, mouseX, mouseY, tickDelta);
         }

@@ -1,7 +1,10 @@
 package top.elysianherd.magicaland.client.gui;
 
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.Element;
+import net.minecraft.client.gui.ParentElement;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.text.Text;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
 import top.elysianherd.magicaland.client.gui.widget.TabButton;
@@ -196,7 +199,6 @@ public class ConfigScreen extends Screen {
                     if (suppressRightChildren) {
                         continue;
                     } else {
-                        widget.setAlpha(1.0f);
                         widget.render(context, mouseX, mouseY, delta);
                     }
                 }
@@ -222,6 +224,8 @@ public class ConfigScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        TextFieldWidget field = focusedTextField();
+        if (field != null && !field.isMouseOver(mouseX, mouseY)) field.setFocused(false);
         if (ColorPicker.openPicker != null && ColorPicker.openPicker.open) {
             if (ColorPicker.openPicker.isMouseOver(mouseX, mouseY)) {
                 if (ColorPicker.openPicker.mouseClicked(mouseX, mouseY, button)) {
@@ -251,6 +255,10 @@ public class ConfigScreen extends Screen {
             ColorPicker.openPicker = null;
             return true;
         }
+        if (keyCode == 256) {
+            TextFieldWidget field = focusedTextField();
+            if (field != null && field.keyPressed(keyCode, scanCode, modifiers)) return true;
+        }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
@@ -269,14 +277,17 @@ public class ConfigScreen extends Screen {
         return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
     }
 
+    private TextFieldWidget focusedTextField() {
+        Element element = getFocused();
+        while (element instanceof ParentElement parent) element = parent.getFocused();
+        return element instanceof TextFieldWidget field && field.isFocused() ? field : null;
+    }
+
     @Override
     public void tick() {
         super.tick();
-        for (net.minecraft.client.gui.Element element : this.children()) {
-            if (element instanceof net.minecraft.client.gui.widget.TextFieldWidget textField) {
-                textField.tick();
-            }
-        }
+        TextFieldWidget field = focusedTextField();
+        if (field != null) field.tick();
     }
 
     @Override

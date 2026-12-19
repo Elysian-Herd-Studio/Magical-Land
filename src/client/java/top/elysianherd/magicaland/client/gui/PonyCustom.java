@@ -12,7 +12,9 @@ import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.gui.ponycustom.*;
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
+import top.elysianherd.magicaland.client.gui.widget.HorizontalTabBar;
 import top.elysianherd.magicaland.client.gui.widget.Toggle;
+import java.util.Map;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 import top.elysianherd.magicaland.client.gui.widget.ViewCube;
 
@@ -25,6 +27,10 @@ public class PonyCustom implements ViewCube.RotationTarget {
     private SettingsList listWidget;
     private PonyCustomPageContext pageContext;
     private CustomizationLayout layout;
+    private Rect contentBounds;
+    private final HorizontalTabBar categoryBar = new HorizontalTabBar(
+            java.util.Arrays.stream(AppearanceTab.values()).map(AppearanceTab::label).toArray(Text[]::new),
+            AppearanceTab.values().length, 0, 24);
     private int selectedPage = PonyCustomPageContext.Page.BODY.ordinal();
     private boolean refreshRequested;
     private PonyCustomPageContext.Page managementReturnPage = PonyCustomPageContext.Page.BODY;
@@ -42,9 +48,17 @@ public class PonyCustom implements ViewCube.RotationTarget {
     private boolean automaticFocus = true;
     private boolean snapCamera;
     private long lastPreviewFrame;
+    private Map<Toggle.AnimationId, Float> toggleAnimations = Map.of();
+    private float focusToggleAnimation = -1;
+    private Toggle focusToggle;
+    private int builtPage = -1;
 
     public void onEnter() {
         selectedPage = PonyCustomPageContext.Page.BODY.ordinal();
+        toggleAnimations = Map.of();
+        focusToggleAnimation = -1;
+        focusToggle = null;
+        builtPage = -1;
         refreshRequested = false;
         managementReturnPage = PonyCustomPageContext.Page.BODY;
         isDraggingModel = false;
@@ -68,6 +82,7 @@ public class PonyCustom implements ViewCube.RotationTarget {
     }
 
     public boolean mouseClicked(double x, double y, int button) {
+        if (categoryBar.mouseClicked(x, y, button, !currentPage().isEditingPreset(), this::selectCategory)) return true;
         if (currentPage().isEditingPreset() || layout == null || !isPreviewActive()
                 || !layout.model().contains(x, y)) return false;
         if (button == 1) {
@@ -101,6 +116,10 @@ public class PonyCustom implements ViewCube.RotationTarget {
         listWidget = null;
         pageContext = null;
         layout = null;
+        toggleAnimations = Map.of();
+        focusToggleAnimation = -1;
+        focusToggle = null;
+        builtPage = -1;
     }
 
     @Override public float getPreviewYaw() { return previewYaw; }
@@ -113,25 +132,42 @@ public class PonyCustom implements ViewCube.RotationTarget {
     @Override public boolean isPreviewActive() { return ModelManager.getActiveModel() != null; }
 
     public void init(PonyCustomScreen screen, int x, int y, int width, int height) {
+        if (builtPage == selectedPage && listWidget != null) {
+            toggleAnimations = listWidget.captureToggleAnimations();
+            if (focusToggle != null) focusToggleAnimation = focusToggle.animationPosition();
+        } else {
+            toggleAnimations = Map.of();
+        }
+        builtPage = selectedPage;
         isDraggingModel = false;
         layout = CustomizationLayout.of(x, y, width, height);
         initRenderer();
         Rect details = layout.details();
-        pageContext = new PonyCustomPageContext(screen, details.x(), details.y(), details.width(), details.height(),
+        int barX = details.x() + 6;
+        int barWidth = details.width() - 12;
+        var font = MinecraftClient.getInstance().textRenderer;
+        int widestLabel = java.util.Arrays.stream(AppearanceTab.values())
+                .map(AppearanceTab::label).mapToInt(font::getWidth).max().orElse(0);
+        int columns = barWidth / AppearanceTab.values().length >= widestLabel + 12 ? AppearanceTab.values().length : 2;
+        categoryBar.setColumns(columns);
+        categoryBar.setInverted(true);
+        int cellWidth = barWidth / columns;
+        int barY = details.y() + 3;
+        categoryBar.init(barX, barY, cellWidth, categoryIndex());
+        int rows = (AppearanceTab.values().length + columns - 1) / columns;
+        int contentY = barY + rows * 24 + 4;
+        contentBounds = new Rect(details.x() + 4, contentY, details.width() - 8, details.bottom() - 4 - contentY);
+        pageContext = new PonyCustomPageContext(screen, contentBounds.x(), contentBounds.y(),
+                contentBounds.width(), contentBounds.height(),
                 this::switchPage, () -> refreshRequested = true, this::focusPart, () -> {
                     scrollPositions[selectedPage] = 0;
                     if (listWidget != null) listWidget.restoreScrollAmount(0);
                 }, this::focusCutieMark);
-        listWidget = new CustomizationList(MinecraftClient.getInstance(), details);
+        listWidget = new CustomizationList(MinecraftClient.getInstance(), contentBounds);
+        listWidget.setToggleAnimations(toggleAnimations);
         currentPage().build(pageContext, listWidget);
         listWidget.restoreScrollAmount(scrollPositions[selectedPage]);
         screen.addConsoleElement(listWidget);
-        for (AppearanceTab.Icon icon : AppearanceTab.Icon.values()) {
-            AppearanceTab tab = new AppearanceTab(layout.tab(icon.ordinal()), icon,
-                    icon.page.ordinal() == selectedPage, () -> switchPage(icon.page, 0));
-            tab.active = !currentPage().isEditingPreset();
-            screen.addConsoleWidget(tab);
-        }
         buildPreviewControls(screen);
     }
 
@@ -147,6 +183,8 @@ public class PonyCustom implements ViewCube.RotationTarget {
                     snapCamera = !automaticFocus;
                     pageContext.refreshKeepingScroll();
                 });
+        if (focusToggleAnimation >= 0) focus.restoreAnimationPosition(focusToggleAnimation);
+        focusToggle = focus;
         screen.addConsoleWidget(focus);
         if (!automaticFocus && layout.model().width() >= 170 && layout.model().height() >= 140) {
             screen.addConsoleWidget(new ViewCube(layout.model().right() - 46, layout.model().y() + 2, 44, 44, this));
@@ -157,6 +195,8 @@ public class PonyCustom implements ViewCube.RotationTarget {
         if (!refreshRequested) return;
         refreshRequested = false;
         scrollPositions[selectedPage] = listWidget.getScrollAmount();
+        toggleAnimations = listWidget.captureToggleAnimations();
+        if (focusToggle != null) focusToggleAnimation = focusToggle.animationPosition();
         int focusedIndex = listWidget.children().indexOf(listWidget.getFocused());
         pageContext.reinit();
         if (!currentPage().isEditingPreset() && focusedIndex >= 0 && focusedIndex < listWidget.children().size()) {
@@ -175,11 +215,23 @@ public class PonyCustom implements ViewCube.RotationTarget {
         currentPage().onLeave();
         scrollPositions[selectedPage] = listWidget.getScrollAmount();
         selectedPage = page.ordinal();
+        toggleAnimations = Map.of();
         if (page == PonyCustomPageContext.Page.FACE) focusPart(PonyStylePart.EYE);
         else if (page == PonyCustomPageContext.Page.MANE) focusPart(((ManePage) currentPage()).selectedStylePart());
         else focusPart(null);
         refreshRequested = false;
         pageContext.reinit();
+    }
+
+    public int categoryIndex() {
+        AppearanceTab[] tabs = AppearanceTab.values();
+        for (int i = 0; i < tabs.length; i++) if (tabs[i].page.ordinal() == selectedPage) return i;
+        return -1;
+    }
+
+    public void selectCategory(int index) {
+        AppearanceTab[] tabs = AppearanceTab.values();
+        if (index >= 0 && index < tabs.length) switchPage(tabs[index].page, 0);
     }
 
     private PonyCustomPage currentPage() { return pages[selectedPage]; }
@@ -217,7 +269,9 @@ public class PonyCustom implements ViewCube.RotationTarget {
         if (layout == null) return;
         applyPendingRefresh();
         Rect panel = layout.details();
-        EditorStyle.frame(context, panel.x(), panel.y(), panel.width(), panel.height(), 0xFFC6C6C6);
+        EditorStyle.frame(context, panel.x(), panel.y(), panel.width(), panel.height(), EditorStyle.PANEL_COLOR);
+        categoryBar.setSelected(categoryIndex());
+        categoryBar.render(context, mouseX, mouseY, !currentPage().isEditingPreset());
         renderPreview(context, delta, mouseX, mouseY);
         currentPage().render(pageContext, context, mouseX, mouseY, delta, alpha);
         listWidget.render(context, mouseX, mouseY, delta);
