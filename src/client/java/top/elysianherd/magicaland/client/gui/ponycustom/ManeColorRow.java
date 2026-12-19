@@ -29,6 +29,7 @@ final class ManeColorRow extends ClickableWidget {
     private final int thumbnail;
     private final int cellWidth;
     private final ColorPicker[] pickers;
+    private final int[] regions;
     private final Runnable disclosure;
     private final boolean expanded;
     private final IntConsumer preview;
@@ -37,16 +38,16 @@ final class ManeColorRow extends ClickableWidget {
 
     ManeColorRow(int x, int width, PonyCustomPageContext context, ModelConfig config, Part part,
             SettingsList list, boolean expanded, Runnable disclosure) {
-        this(x, width, context, config, part, list, expanded, disclosure, -1, null);
+        this(x, width, context, config, part, list, expanded, disclosure, -1, 1, null);
     }
 
     ManeColorRow(int x, int width, PonyCustomPageContext context, ModelConfig config, Part part, int first,
-            SettingsList list, IntConsumer preview) {
-        this(x, width, context, config, part, list, false, null, first, preview);
+            int columns, SettingsList list, IntConsumer preview) {
+        this(x, width, context, config, part, list, false, null, first, columns, preview);
     }
 
     private ManeColorRow(int x, int width, PonyCustomPageContext context, ModelConfig config, Part part,
-            SettingsList list, boolean expanded, Runnable disclosure, int first, IntConsumer preview) {
+            SettingsList list, boolean expanded, Runnable disclosure, int first, int columns, IntConsumer preview) {
         super(x, 0, width, first < 0 ? BUTTON : 31, ManePartTabs.label(part));
         this.context = context;
         this.config = config;
@@ -56,14 +57,16 @@ final class ManeColorRow extends ClickableWidget {
         this.expanded = expanded;
         this.disclosure = disclosure;
         this.preview = preview;
-        cellWidth = first < 0 ? width - disclosureWidth() : (width - 5) / 2;
+        cellWidth = columns == 1 ? width - disclosureWidth() : (width - 5) / 2;
         thumbnail = first < 0 ? 0 : Math.min(35, cellWidth * 2 / 5);
-        pickers = new ColorPicker[first < 0 ? 1 : 2];
+        pickers = new ColorPicker[columns];
+        regions = new int[columns];
         for (int i = 0; i < pickers.length; i++) {
-            int region = first + i;
+            int region = first < 0 ? -1 : ManeDye.controlRegion(config, part, first + i);
+            regions[i] = region;
             int swatchWidth = cellWidth - thumbnail - (hasLock() ? LOCK + 2 : 0);
             pickers[i] = new PartColorPicker(context, ManePage.stylePart(part), x, 0, swatchWidth, BUTTON,
-                    label(region), BodyPalette.hex(color(region)), value -> {
+                    label(first + i), BodyPalette.hex(color(region)), value -> {
                         if (region < 0) ManePalette.setBase(config, part, value);
                         else ManeDye.setColor(config, part, region, value);
                         ModelManager.requestSaveActiveModel();
@@ -72,9 +75,9 @@ final class ManeColorRow extends ClickableWidget {
         }
     }
 
-    private Text label(int region) {
-        return region < 0 ? ManePartTabs.label(part)
-                : Text.translatable("text.magicaland.config.mane_dye.region", region + 1);
+    private Text label(int index) {
+        return index < 0 ? ManePartTabs.label(part)
+                : Text.translatable("text.magicaland.config.mane_dye.region", index + 1);
     }
 
     private boolean hasLock() { return first >= 0 || part != Part.FRONT; }
@@ -129,7 +132,7 @@ final class ManeColorRow extends ClickableWidget {
         }
         int tip = overArrow ? -2 : -1;
         for (int i = 0; i < pickers.length; i++) {
-            int region = first + i;
+            int region = regions[i];
             int x = left(i);
             int right = x + cellWidth;
             boolean hovered = over && mouseX >= x && mouseX < right;
@@ -151,7 +154,7 @@ final class ManeColorRow extends ClickableWidget {
             Text hint = null;
             if (overArrow) hint = disclosureHint();
             else if (tip >= 0) {
-                String action = !locked(first + tip) ? "lock" : first < 0 ? "unlock" : "unlock_streak";
+                String action = !locked(regions[tip]) ? "lock" : first < 0 ? "unlock" : "unlock_streak";
                 hint = Text.translatable("text.magicaland.customize.styles." + action,
                         ManePartTabs.label(first < 0 ? Part.FRONT : part));
             }
@@ -193,7 +196,7 @@ final class ManeColorRow extends ClickableWidget {
             int right = left(i) + cellWidth;
             if (x < left(i) || x >= right) continue;
             cursor = i;
-            int region = first + i;
+            int region = regions[i];
             if (hasLock() && x >= right - LOCK && y >= top() && y < top() + BUTTON) {
                 toggle(region);
                 return true;
@@ -214,13 +217,13 @@ final class ManeColorRow extends ClickableWidget {
                 if (disclosure == null) return false;
                 if (expanded != (key == 262)) toggleDisclosure();
             } else {
-                cursor = key == 262 ? 1 : 0;
+                cursor = key == 262 ? pickers.length - 1 : 0;
                 setMessage(label(first + cursor));
             }
             return true;
         }
         if (key != 257 && key != 335 && key != 32) return false;
-        if (hasLock() && (key == 32 || locked(first + cursor))) toggle(first + cursor);
+        if (hasLock() && (key == 32 || locked(regions[cursor]))) toggle(regions[cursor]);
         else {
             layout();
             ColorPicker picker = pickers[cursor];

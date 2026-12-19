@@ -7223,6 +7223,9 @@
 				},
 				"Style04Tail02": {
 					"rotation": [5, 0, 0]
+				},
+				"Style09Tail": {
+					"rotation": [135, -85, -25]
 				}
 			}
 		},
@@ -7280,6 +7283,9 @@
 				},
 				"Style04Tail02": {
 					"rotation": [7.5, 0, 0]
+				},
+				"Style09Tail": {
+					"rotation": [135, -85, -25]
 				}
 			}
 		},
@@ -7334,6 +7340,9 @@
 				},
 				"RightItem": {
 					"scale": 0
+				},
+				"Style09Tail": {
+					"rotation": [135, -85, -25]
 				}
 			}
 		},
@@ -7400,6 +7409,9 @@
 				},
 				"Style08Tail": {
 					"rotation": [48, 0, 0]
+				},
+				"Style09Tail": {
+					"rotation": [135, -85, -25]
 				}
 			}
 		},

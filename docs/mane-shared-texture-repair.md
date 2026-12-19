@@ -1,6 +1,6 @@
 # 鬃毛纹理与 UV
 
-01–08 每套共用一张灰度贴图。前发、后发、尾巴独立编号和选择，混搭时各自读取所属贴图。模型统一使用 128×128 逻辑 UV。
+01–09 每套共用一张灰度贴图。前发、后发、尾巴独立编号和选择，混搭时各自读取所属贴图。模型统一使用 128×128 逻辑 UV。
 
 | 贴图 | 所属款式 | 像素尺寸 |
 | --- | --- | --- |
@@ -8,15 +8,16 @@
 | `style_02.png` 至 `style_06.png` | 02–06 套装，依次为 RD、RR、PP、AJ、FS | 64×64 |
 | `style_07.png` | 07 深侧分、侧分短卷、短刺尾 | 128×128 |
 | `style_08.png` | 08 Undercut、丸子头、三束短尾 | 64×32 |
+| `style_09.png` | 09 双卷前发、侧卷后发、三卷尾 | 64×64 |
 
-每个部件款式各有六个独立色区。分区示例见[后发 07 侧分短卷](mane-mask-dye.md#后发-07-侧分短卷)和[尾巴 08 三束短尾](mane-mask-dye.md#尾巴-08-三束短尾)。
+每个部件的遮罩有六个通道。分区示例见[后发 07 侧分短卷](mane-mask-dye.md#后发-07-侧分短卷)、[尾巴 08 三束短尾](mane-mask-dye.md#尾巴-08-三束短尾)和[09 卷发与卷尾](mane-mask-dye.md#09-卷发与卷尾)。
 
 ## 资源对应
 
 - 灰度源图位于 `Resources/Textures/Mane/`，游戏读取 `textures/entity/mane/` 下的同名 PNG。身体使用 `textures/entity/base.png`。
 - 模型：`Resources/Models/Mare.geo.json`、运行时 `geo/mare_geo.json` 与 `Resources/BlockbenchProjects/Mare.bbmodel`，三者 UV 同步。
 - 表面分区：`Resources/ManeDyes/surfaces.json` 与运行时 `mane_dyes/surfaces.json`。
-- 兼容像素遮罩：运行时 `mane_dyes/stripe01.json`、`style02.json` 至 `style08.json`。
+- 游戏从 `mane_dyes/` 读取兼容像素遮罩，包括 `stripe01.json` 和 `style02.json` 至 `style09.json`。
 - 资源包按表中的文件名覆盖对应贴图。使用旧合图 `textures/entity/mane.png`、旧版套装图或部件分图的资源包，需要按当前 UV 重新排列像素，单纯缩放会错位。
 
 在 `Mare.bbmodel` 的纹理列表中选中要画的款式。贴图从上到下依次为前发、后发、尾巴，每个部件单独一层。工程使用 Bedrock 多文件模式按方块的 scope 对应贴图，动画骨骼保持在同一作用域。保存后将合成 PNG 同步到运行时目录。

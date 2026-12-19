@@ -6,7 +6,6 @@ import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
 import net.minecraft.client.gui.widget.PressableWidget;
 import net.minecraft.text.Text;
 import top.elysianherd.magicaland.client.config.ModelConfig;
-import top.elysianherd.magicaland.client.config.RegionColors;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
@@ -50,7 +49,7 @@ public class ManePage implements PonyCustomPage {
         int region = hoveredRegion;
         hoveredRegion = -1;
         if (!streaksExpanded || region < 0 || config == null || ColorPicker.openPicker != null) return config;
-        return ManeDye.previewRegion(config, selectedPart, region, RegionColors.reference(region));
+        return ManeDye.previewRegion(config, selectedPart, region, ManeDye.reference(config, selectedPart, region));
     }
 
     @Override
@@ -118,8 +117,9 @@ public class ManePage implements PonyCustomPage {
                     button -> setDyeEnabled(config, true)), SettingsList.Alignment.RIGHT);
             return;
         }
-        for (int i = 0; i < ManeDye.REGION_COUNT; i += 2) {
-            list.addWidget(new ManeColorRow(x, width, context, config, part, i, list, region -> hoveredRegion = region),
+        int columns = ManeDye.usesWideBands(config, part) ? 1 : 2;
+        for (int i = 0; i < ManeDye.controlCount(config, part); i += columns) {
+            list.addWidget(new ManeColorRow(x, width, context, config, part, i, columns, list, region -> hoveredRegion = region),
                     SettingsList.Alignment.RIGHT);
         }
         if (!saved) return;

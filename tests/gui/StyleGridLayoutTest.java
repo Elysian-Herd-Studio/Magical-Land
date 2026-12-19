@@ -38,6 +38,10 @@ public final class StyleGridLayoutTest {
         var tails = PonyStyleRegistry.stylesFor(PonyStylePart.TAIL);
         check(tails.get(6).id.equals("07"), "short spiky tail retains 07");
         check(tails.get(7).id.equals("08") && "style_08".equals(tails.get(7).maneSheet), "three-lock tail occupies 08");
+        for (var part : new PonyStylePart[] {PonyStylePart.FRONT_MANE, PonyStylePart.BACK_MANE, PonyStylePart.TAIL}) {
+            var curls = PonyStyleRegistry.stylesFor(part).get(8);
+            check("09".equals(curls.id) && "style_09".equals(curls.maneSheet), part + " uses the 09 sheet");
+        }
         check(StyleGridLayout.of(128, 0).move(0, 262) == -1, "empty gallery keyboard safe");
         System.out.println("PASS StyleGridLayoutTest: " + checks + " responsive, hit, visible-only, keyboard and stable-ID checks.");
     }

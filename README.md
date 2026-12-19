@@ -18,7 +18,7 @@ English | [简体中文](README_ZH.md)
 
 - **Styles**: Choose the front mane, back mane, tail, and eye shape separately. Each mane section and the tail can be mirrored independently.
 - **Colors**: Customize the body, mane, and eyes. Body and mane highlights and shadows can be matched automatically or set by hand.
-- **Six-region dyeing**: Color six regions of each front mane, back mane, and tail separately.
+- **Custom streaks** let you dye up to six regions each on the front mane, back mane, and tail.
 - **Custom cutie marks**: Draw on a 12×12 pixel canvas. Share a design between both sides or create one for each side.
 - **Character presets**: Save your favorite looks or duplicate a preset to try something new.
 

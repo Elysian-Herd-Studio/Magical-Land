@@ -28,6 +28,7 @@ public final class PonyStyleRegistry {
         register(PonyStylePart.FRONT_MANE, "06", "style_06", "FS");
         register(PonyStylePart.FRONT_MANE, "07", "style_07");
         register(PonyStylePart.FRONT_MANE, "08", "style_08");
+        register(PonyStylePart.FRONT_MANE, "09", "style_09");
 
         register(PonyStylePart.BACK_MANE, "01", "style_01", "TS");
         register(PonyStylePart.BACK_MANE, "02", "style_02", "RD");
@@ -37,6 +38,7 @@ public final class PonyStyleRegistry {
         register(PonyStylePart.BACK_MANE, "06", "style_06", "FS");
         register(PonyStylePart.BACK_MANE, "07", "style_07");
         register(PonyStylePart.BACK_MANE, "08", "style_08");
+        register(PonyStylePart.BACK_MANE, "09", "style_09");
 
         register(PonyStylePart.TAIL, "01", "style_01", "TS");
         register(PonyStylePart.TAIL, "02", "style_02", "RD");
@@ -46,6 +48,7 @@ public final class PonyStyleRegistry {
         register(PonyStylePart.TAIL, "06", "style_06", "FS");
         register(PonyStylePart.TAIL, "07", "style_07");
         register(PonyStylePart.TAIL, "08", "style_08");
+        register(PonyStylePart.TAIL, "09", "style_09");
 
         register(PonyStylePart.EYE, "01", null, "TS");
         register(PonyStylePart.EYE, "02", null, "RR");

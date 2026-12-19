@@ -35,7 +35,6 @@ import org.slf4j.LoggerFactory;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.core.animation.AnimatableManager;
 import top.elysianherd.magicaland.client.config.ModelConfig;
-import top.elysianherd.magicaland.client.config.RegionColors;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.client.render.PonyRenderer;
@@ -90,7 +89,7 @@ public final class PonyStyleThumbnails {
                 ModelConfig preview = previewConfig(active, part, styleId);
                 if (region >= 0) {
                     preview.frontManeColor = preview.backManeColor = preview.tailColor = "#282A36";
-                    preview = ManeDye.previewRegion(preview, dyePart, region, RegionColors.reference(region));
+                    preview = ManeDye.previewRegion(preview, dyePart, region, ManeDye.reference(preview, dyePart, region));
                 }
                 tile = create(preview, part, region, size.width(), size.height());
                 cache(key, tile);
@@ -214,7 +213,7 @@ public final class PonyStyleThumbnails {
                     // 从分色所在的一侧取景，让背面的窄色带也能看清。
                     yaw = switch (part) {
                         case FRONT_MANE -> region < 3 ? 145 : -75;
-                        case BACK_MANE -> region < 3 ? 110 : 35;
+                        case BACK_MANE -> ManeDye.usesWideBands(config, Part.BACK) ? 0 : region < 3 ? 110 : 35;
                         case TAIL -> switch (region) {
                             case 0, 1 -> 115;
                             case 2 -> -15;

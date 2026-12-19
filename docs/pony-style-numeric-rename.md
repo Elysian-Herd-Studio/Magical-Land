@@ -12,7 +12,7 @@
 - **骨骼名**：前缀为 `"Style" + id`，如 `Style01FrontMane`、`Style03Tail02`；其中 `03` 是款式，`Tail02` 表示尾巴第 2 节。
 - **RD/AJ 独立前发**：RD 保留 `Style02FrontMane`；AJ 新增 `Style05FrontMane`，保持原共用造型，仅轻微回收四处发束末端，沿用鬃毛贴图。FS 前发顺延为 `06`，使前六款的前发、后发、尾巴编号重新对应。
 - **原创款式**包括深侧分前发 `Style07FrontMane*`、背头 `Style08FrontMane`、侧分短卷后发 `Style07BackMane`、丸子头 `Style08BackMane`、短刺尾 `Style07Tail*` 和三束短尾 `Style08Tail`。各部件可独立混搭。
-- **显示实际 id**。前发、后发和尾巴的编号范围均为 `01–08`。界面使用款式编号生成名称，列表位置单独处理。
+- **显示实际 id**。前发、后发和尾巴的编号范围均为 `01–09`。界面使用款式编号生成名称，列表位置单独处理。
 
 ### 旧 6 个风格的完整对照表
 
@@ -33,7 +33,7 @@
 - `PonyStyleDefinition.java`：单个部位款式的不可变数据（part、部位内 id）
 - `PonyStyleRegistry.java`：按部位保存候选集和旧缩写映射；核心方法 `stylesFor(part)`、`byId(part, id)`、`legacyCodeToId(part, legacyCode)`、`isValidStyleId(part, id)`、`displayOrdinal(part, id)`、`DEFAULT_ID`
 
-前发、后发和尾巴各自从 `09` 继续编号，眼型下一个编号为 `04`。
+09 的前发、后发和尾巴分别使用 `Style09FrontMane`、`Style09BackMane` 和 `Style09Tail`。这三个部位各自从 `10` 继续编号，眼型下一个编号为 `04`。
 
 ## 4. 迁移涉及的文件
 

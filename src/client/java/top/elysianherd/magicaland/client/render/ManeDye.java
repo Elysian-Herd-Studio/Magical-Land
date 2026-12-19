@@ -9,6 +9,10 @@ import top.elysianherd.magicaland.client.config.style.PonyStyleRegistry;
 
 public final class ManeDye {
     public static final int REGION_COUNT = 6;
+    // 09 后发共用三条宽带的主槽，保留其他款式使用的独立色槽。
+    private static final int[] BACK_09_BANDS = {0, 0, 1, 2, 2, 1};
+    private static final int[] BACK_09_SLOTS = {0, 2, 3};
+
     private ManeDye() {}
 
     private static String[] regionColors(ModelConfig config, ManePalette.Part part) {
@@ -19,20 +23,41 @@ public final class ManeDye {
         };
     }
 
-    private static void validRegion(int region) {
+    public static boolean usesWideBands(ModelConfig config, ManePalette.Part part) {
+        return part == ManePalette.Part.BACK && "09".equals(config.backManeStyle);
+    }
+
+    public static int controlCount(ModelConfig config, ManePalette.Part part) {
+        return usesWideBands(config, part) ? BACK_09_SLOTS.length : REGION_COUNT;
+    }
+
+    public static int controlRegion(ModelConfig config, ManePalette.Part part, int index) {
+        return usesWideBands(config, part) ? BACK_09_SLOTS[index] : index;
+    }
+
+    private static int colorSlot(ModelConfig config, ManePalette.Part part, int region) {
         if (region < 0 || region >= REGION_COUNT) throw new IllegalArgumentException("Invalid mane region");
+        return usesWideBands(config, part) ? BACK_09_SLOTS[BACK_09_BANDS[region]] : region;
+    }
+
+    public static String reference(ModelConfig config, ManePalette.Part part, int region) {
+        return RegionColors.reference(usesWideBands(config, part) ? 2 * BACK_09_BANDS[region] : region);
+    }
+
+    private static String savedColor(ModelConfig config, ManePalette.Part part, int region) {
+        int slot = colorSlot(config, part, region);
+        String[] colors = regionColors(config, part);
+        return colors == null || slot >= colors.length ? null : colors[slot];
     }
 
     public static boolean linked(ModelConfig config, ManePalette.Part part, int region) {
-        validRegion(region);
-        String[] colors = regionColors(config, part);
-        return colors == null || region >= colors.length || colors[region] == null;
+        return savedColor(config, part, region) == null;
     }
 
     public static ManePalette.Colors colors(ModelConfig config, ManePalette.Part part, int region) {
-        validRegion(region);
-        if (linked(config, part, region)) return ManePalette.colors(config, part);
-        int color = BodyColorRamp.rgb(regionColors(config, part)[region]);
+        String saved = savedColor(config, part, region);
+        if (saved == null) return ManePalette.colors(config, part);
+        int color = BodyColorRamp.rgb(saved);
         // 相同主色复用整个色阶，手动阴影下也不留下隐形分区边界。
         if (color == ManePalette.base(config, part)) return ManePalette.colors(config, part);
         return new ManePalette.Colors(color, BodyColorRamp.automaticShadow(color), BodyColorRamp.automaticHighlight(color));
@@ -40,24 +65,26 @@ public final class ManeDye {
 
     public static void setLinked(ModelConfig config, ManePalette.Part part, int region, boolean linked) {
         ModelConfig.sanitize(config);
-        validRegion(region);
+        int slot = colorSlot(config, part, region);
         String[] colors = regionColors(config, part);
-        if (linked) colors[region] = null;
-        else if (colors[region] == null) colors[region] = BodyPalette.hex(ManePalette.base(config, part));
+        if (linked) colors[slot] = null;
+        else if (colors[slot] == null) colors[slot] = BodyPalette.hex(ManePalette.base(config, part));
     }
 
     public static void setColor(ModelConfig config, ManePalette.Part part, int region, String color) {
         ModelConfig.sanitize(config);
-        validRegion(region);
-        if (!linked(config, part, region)) {
-            regionColors(config, part)[region] = color;
+        int slot = colorSlot(config, part, region);
+        String[] colors = regionColors(config, part);
+        if (colors[slot] != null) {
+            colors[slot] = color;
             ModelConfig.sanitize(config);
         }
     }
 
     public static void resetRegions(ModelConfig config, ManePalette.Part part) {
         ModelConfig.sanitize(config);
-        java.util.Arrays.fill(regionColors(config, part), null);
+        String[] colors = regionColors(config, part);
+        for (int i = 0; i < controlCount(config, part); i++) colors[controlRegion(config, part, i)] = null;
     }
 
     // 旧配置自动填入的粉紫色与玩家主动隐藏的配色分开处理。
@@ -81,15 +108,17 @@ public final class ManeDye {
         if (!config.maneDyeEnabled && !hasSavedColors(config)) clearColors(config);
         config.maneDyeEnabled = true;
         ModelConfig.sanitize(config);
-        if (linked(config, part, region)) regionColors(config, part)[region] = RegionColors.reference(region);
+        int slot = colorSlot(config, part, region);
+        String[] colors = regionColors(config, part);
+        if (colors[slot] == null) colors[slot] = reference(config, part, region);
     }
 
     public static ModelConfig previewRegion(ModelConfig config, ManePalette.Part part, int region, String color) {
-        validRegion(region);
+        int slot = colorSlot(config, part, region);
         ModelConfig preview = config.copyForDisplay();
         if (!preview.maneDyeEnabled) clearColors(preview);
         preview.maneDyeEnabled = true;
-        regionColors(preview, part)[region] = color;
+        regionColors(preview, part)[slot] = color;
         return preview;
     }
 
