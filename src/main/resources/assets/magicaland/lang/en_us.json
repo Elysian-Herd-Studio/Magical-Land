@@ -51,7 +51,6 @@
   "text.magicaland.customize.styles.follow_front": "= Front",
   "text.magicaland.customize.styles.restore_streaks": "Show all streaks",
   "text.magicaland.customize.styles.hide_streaks": "Hide all streaks",
-  "text.magicaland.customize.styles.unlock_streak": "Follows %s. Unlock to use the color shown in the thumbnail.",
   "text.magicaland.customize.styles.unlock": "Unlock to edit this color. It currently follows %s.",
   "text.magicaland.customize.styles.lock": "Lock to match %s",
   "text.magicaland.customize.styles.mirror_short": "Mirror",

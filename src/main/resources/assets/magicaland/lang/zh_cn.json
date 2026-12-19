@@ -51,7 +51,6 @@
   "text.magicaland.customize.styles.follow_front": "跟随前发",
   "text.magicaland.customize.styles.restore_streaks": "恢复全部挑染",
   "text.magicaland.customize.styles.hide_streaks": "隐藏全部挑染",
-  "text.magicaland.customize.styles.unlock_streak": "当前跟随%s，解锁后使用小图中的颜色",
   "text.magicaland.customize.styles.unlock": "解锁后可单独调色，当前跟随%s",
   "text.magicaland.customize.styles.lock": "锁定并跟随%s颜色",
   "text.magicaland.customize.styles.mirror_short": "镜像",

@@ -19,6 +19,7 @@ import top.elysianherd.magicaland.client.render.ManePalette;
 import top.elysianherd.magicaland.client.render.ManePalette.Part;
 
 public class ManePage implements PonyCustomPage {
+    private static final String HOVER_GOLD = "#FFD234";
     private final HorizontalTabBar partTabs = createPartTabs();
     private Part selectedPart = Part.FRONT;
     private boolean streaksExpanded;
@@ -49,7 +50,7 @@ public class ManePage implements PonyCustomPage {
         int region = hoveredRegion;
         hoveredRegion = -1;
         if (!streaksExpanded || region < 0 || config == null || ColorPicker.openPicker != null) return config;
-        return ManeDye.previewRegion(config, selectedPart, region, ManeDye.reference(config, selectedPart, region));
+        return ManeDye.previewRegion(config, selectedPart, region, HOVER_GOLD);
     }
 
     @Override
@@ -117,9 +118,8 @@ public class ManePage implements PonyCustomPage {
                     button -> setDyeEnabled(config, true)), SettingsList.Alignment.RIGHT);
             return;
         }
-        int columns = ManeDye.usesWideBands(config, part) ? 1 : 2;
-        for (int i = 0; i < ManeDye.controlCount(config, part); i += columns) {
-            list.addWidget(new ManeColorRow(x, width, context, config, part, i, columns, list, region -> hoveredRegion = region),
+        for (int row = 0; row < ManeColorRow.ROWS; row++) {
+            list.addWidget(new ManeColorRow(x, width, context, config, part, row, list, region -> hoveredRegion = region),
                     SettingsList.Alignment.RIGHT);
         }
         if (!saved) return;

@@ -3,7 +3,6 @@ package top.elysianherd.magicaland.client.render;
 import java.util.ArrayList;
 import java.util.List;
 import top.elysianherd.magicaland.client.config.ModelConfig;
-import top.elysianherd.magicaland.client.config.RegionColors;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.config.style.PonyStyleRegistry;
 
@@ -38,10 +37,6 @@ public final class ManeDye {
     private static int colorSlot(ModelConfig config, ManePalette.Part part, int region) {
         if (region < 0 || region >= REGION_COUNT) throw new IllegalArgumentException("Invalid mane region");
         return usesWideBands(config, part) ? BACK_09_SLOTS[BACK_09_BANDS[region]] : region;
-    }
-
-    public static String reference(ModelConfig config, ManePalette.Part part, int region) {
-        return RegionColors.reference(usesWideBands(config, part) ? 2 * BACK_09_BANDS[region] : region);
     }
 
     private static String savedColor(ModelConfig config, ManePalette.Part part, int region) {
@@ -107,10 +102,7 @@ public final class ManeDye {
     public static void unlockRegion(ModelConfig config, ManePalette.Part part, int region) {
         if (!config.maneDyeEnabled && !hasSavedColors(config)) clearColors(config);
         config.maneDyeEnabled = true;
-        ModelConfig.sanitize(config);
-        int slot = colorSlot(config, part, region);
-        String[] colors = regionColors(config, part);
-        if (colors[slot] == null) colors[slot] = reference(config, part, region);
+        setLinked(config, part, region, false);
     }
 
     public static ModelConfig previewRegion(ModelConfig config, ManePalette.Part part, int region, String color) {

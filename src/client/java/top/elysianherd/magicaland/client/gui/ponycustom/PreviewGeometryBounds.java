@@ -48,12 +48,8 @@ public final class PreviewGeometryBounds {
     }
 
     public static Bounds bounds(ModelConfig config, PonyStylePart part) {
-        return bounds(config, part, false);
-    }
-
-    static Bounds bounds(ModelConfig config, PonyStylePart part, boolean maneOnly) {
         ModelConfig selected = config == null ? new ModelConfig() : config;
-        String key = part + ":" + maneOnly + ":" + selected.frontManeStyle + ":" + selected.backManeStyle + ":" + selected.tailStyle
+        String key = part + ":" + selected.frontManeStyle + ":" + selected.backManeStyle + ":" + selected.tailStyle
                 + ":" + selected.eyeStyle + ":" + selected.showHorn + ":" + selected.showWings
                 + ":" + selected.frontManeMirrored + ":" + selected.backManeMirrored + ":" + selected.tailMirrored;
         BakedGeoModel source = model();
@@ -61,7 +57,7 @@ public final class PreviewGeometryBounds {
         if (cached != null) return cached;
         Accumulator found = new Accumulator();
         MatrixStack stack = new MatrixStack();
-        Predicate<GeoBone> included = bone -> visible(bone, selected, part, maneOnly);
+        Predicate<GeoBone> included = bone -> visible(bone, selected, part);
         for (GeoBone bone : source.topLevelBones()) collect(bone, stack, selected, included, found);
         Bounds result = found.result();
         if (CACHED.size() >= 64) CACHED.remove(CACHED.keySet().iterator().next());
@@ -114,10 +110,6 @@ public final class PreviewGeometryBounds {
     }
 
     static boolean visible(GeoBone bone, ModelConfig config, PonyStylePart part) {
-        return visible(bone, config, part, false);
-    }
-
-    static boolean visible(GeoBone bone, ModelConfig config, PonyStylePart part, boolean maneOnly) {
         for (GeoBone ancestor = bone; ancestor != null; ancestor = ancestor.getParent()) {
             if (HIDDEN.contains(ancestor.getName()) || ManeDye.retiredOverlay(ancestor.getName())) return false;
         }
@@ -127,7 +119,6 @@ public final class PreviewGeometryBounds {
                 && underPrefix(bone, "Style" + config.backManeStyle + "BackMane");
         if (under(bone, "Tail")) return (part == null || part == PonyStylePart.TAIL)
                 && underPrefix(bone, "Style" + config.tailStyle + "Tail");
-        if (maneOnly) return false;
         if (under(bone, "Emotions")) {
             if (part == PonyStylePart.TAIL) return false;
             var styles = PonyExpressions.eyeStyles();

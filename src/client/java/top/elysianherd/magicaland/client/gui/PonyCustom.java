@@ -272,9 +272,12 @@ public class PonyCustom implements ViewCube.RotationTarget {
         EditorStyle.frame(context, panel.x(), panel.y(), panel.width(), panel.height(), EditorStyle.PANEL_COLOR);
         categoryBar.setSelected(categoryIndex());
         categoryBar.render(context, mouseX, mouseY, !currentPage().isEditingPreset());
-        renderPreview(context, delta, mouseX, mouseY);
+        // 挑染预览使用列表滚动后这一帧悬停的编号。
+        boolean mane = currentPage() instanceof ManePage;
+        if (!mane) renderPreview(context, delta, mouseX, mouseY);
         currentPage().render(pageContext, context, mouseX, mouseY, delta, alpha);
-        listWidget.render(context, mouseX, mouseY, delta);
+        listWidget.render(context, mane && controls.isOpen() ? -1 : mouseX, mouseY, delta);
+        if (mane) renderPreview(context, delta, mouseX, mouseY);
         scrollPositions[selectedPage] = listWidget.getScrollAmount();
     }
 

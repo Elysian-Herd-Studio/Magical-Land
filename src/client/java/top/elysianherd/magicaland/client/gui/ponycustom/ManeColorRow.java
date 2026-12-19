@@ -19,14 +19,16 @@ import top.elysianherd.magicaland.client.render.ManePalette;
 import top.elysianherd.magicaland.client.render.ManePalette.Part;
 
 final class ManeColorRow extends ClickableWidget {
+    static final int ROWS = 3;
+    private static final int NUMBER_WIDTH = 18;
     private static final int LOCK = 20;
     private static final int BUTTON = 20;
     private final ModelConfig config;
     private final Part part;
     private final PonyCustomPageContext context;
     private final SettingsList list;
-    private final int first;
-    private final int thumbnail;
+    private final int row;
+    private final int numberWidth;
     private final int cellWidth;
     private final ColorPicker[] pickers;
     private final int[] regions;
@@ -38,49 +40,54 @@ final class ManeColorRow extends ClickableWidget {
 
     ManeColorRow(int x, int width, PonyCustomPageContext context, ModelConfig config, Part part,
             SettingsList list, boolean expanded, Runnable disclosure) {
-        this(x, width, context, config, part, list, expanded, disclosure, -1, 1, null);
+        this(x, width, context, config, part, list, expanded, disclosure, -1, null);
     }
 
-    ManeColorRow(int x, int width, PonyCustomPageContext context, ModelConfig config, Part part, int first,
-            int columns, SettingsList list, IntConsumer preview) {
-        this(x, width, context, config, part, list, false, null, first, columns, preview);
+    ManeColorRow(int x, int width, PonyCustomPageContext context, ModelConfig config, Part part, int row,
+            SettingsList list, IntConsumer preview) {
+        this(x, width, context, config, part, list, false, null, row, preview);
     }
 
     private ManeColorRow(int x, int width, PonyCustomPageContext context, ModelConfig config, Part part,
-            SettingsList list, boolean expanded, Runnable disclosure, int first, int columns, IntConsumer preview) {
-        super(x, 0, width, first < 0 ? BUTTON : 31, ManePartTabs.label(part));
+            SettingsList list, boolean expanded, Runnable disclosure, int row, IntConsumer preview) {
+        super(x, 0, width, BUTTON, ManePartTabs.label(part));
         this.context = context;
         this.config = config;
         this.part = part;
-        this.first = first;
+        this.row = row;
         this.list = list;
         this.expanded = expanded;
         this.disclosure = disclosure;
         this.preview = preview;
+        int columns = row < 0 ? 1 : ManeDye.controlCount(config, part) / ROWS;
         cellWidth = columns == 1 ? width - disclosureWidth() : (width - 5) / 2;
-        thumbnail = first < 0 ? 0 : Math.min(35, cellWidth * 2 / 5);
+        numberWidth = row < 0 ? 0 : NUMBER_WIDTH;
         pickers = new ColorPicker[columns];
         regions = new int[columns];
         for (int i = 0; i < pickers.length; i++) {
-            int region = first < 0 ? -1 : ManeDye.controlRegion(config, part, first + i);
+            int index = controlIndex(i);
+            int region = row < 0 ? -1 : ManeDye.controlRegion(config, part, index);
             regions[i] = region;
-            int swatchWidth = cellWidth - thumbnail - (hasLock() ? LOCK + 2 : 0);
+            int swatchWidth = cellWidth - numberWidth - (hasLock() ? LOCK + 2 : 0);
             pickers[i] = new PartColorPicker(context, ManePage.stylePart(part), x, 0, swatchWidth, BUTTON,
-                    label(first + i), BodyPalette.hex(color(region)), value -> {
+                    label(index), BodyPalette.hex(color(region)), value -> {
                         if (region < 0) ManePalette.setBase(config, part, value);
                         else ManeDye.setColor(config, part, region, value);
                         ModelManager.requestSaveActiveModel();
                     });
             pickers[i].setExternalOverlay(true);
         }
+        setMessage(pickers[0].getMessage());
     }
+
+    private int controlIndex(int column) { return row + column * ROWS; }
 
     private Text label(int index) {
         return index < 0 ? ManePartTabs.label(part)
                 : Text.translatable("text.magicaland.config.mane_dye.region", index + 1);
     }
 
-    private boolean hasLock() { return first >= 0 || part != Part.FRONT; }
+    private boolean hasLock() { return row >= 0 || part != Part.FRONT; }
 
     private boolean locked(int region) {
         return region < 0 ? ManePalette.linked(config, part)
@@ -108,7 +115,7 @@ final class ManeColorRow extends ClickableWidget {
 
     private void layout() {
         for (int i = 0; i < pickers.length; i++) {
-            pickers[i].setX(left(i) + thumbnail);
+            pickers[i].setX(left(i) + numberWidth);
             pickers[i].setY(top());
         }
     }
@@ -138,12 +145,13 @@ final class ManeColorRow extends ClickableWidget {
             boolean hovered = over && mouseX >= x && mouseX < right;
             boolean linked = locked(region);
             boolean overLock = hovered && hasLock() && mouseX >= right - LOCK;
+            boolean overNumber = hovered && mouseX < x + numberWidth;
             if (region >= 0) {
-                PonyStyleThumbnails.renderRegion(draw, config, part, region, x, getY(), thumbnail - 1, height);
-                if (hovered && mouseX < x + thumbnail) preview.accept(region);
+                drawNumber(draw, x, controlIndex(i) + 1, overNumber);
+                if (overNumber) preview.accept(region);
             }
-            if (hovered && mouseX >= x + thumbnail && hasLock() && (linked || overLock)) tip = i;
-            drawSwatch(draw, pickers[i], region, linked, hovered && !overLock);
+            if (hovered && !overNumber && hasLock() && (linked || overLock)) tip = i;
+            drawSwatch(draw, pickers[i], region, linked, hovered && !overNumber && !overLock);
             if (hasLock()) {
                 EditorStyle.button(draw, right - LOCK, top(), LOCK, BUTTON, true, overLock, !linked);
                 EditorStyle.lock(draw, right - LOCK / 2, top() + BUTTON / 2, linked);
@@ -154,15 +162,22 @@ final class ManeColorRow extends ClickableWidget {
             Text hint = null;
             if (overArrow) hint = disclosureHint();
             else if (tip >= 0) {
-                String action = !locked(regions[tip]) ? "lock" : first < 0 ? "unlock" : "unlock_streak";
+                String action = locked(regions[tip]) ? "unlock" : "lock";
                 hint = Text.translatable("text.magicaland.customize.styles." + action,
-                        ManePartTabs.label(first < 0 ? Part.FRONT : part));
+                        ManePartTabs.label(row < 0 ? Part.FRONT : part));
             }
             setTooltip(hint == null ? null : Tooltip.of(hint));
         }
         if (isFocused()) {
             draw.drawBorder(left(cursor) - 1, top() - 1, cellWidth + 2, BUTTON + 2, 0xFFFFFFFF);
         }
+    }
+
+    private void drawNumber(DrawContext draw, int x, int number, boolean hovered) {
+        var font = MinecraftClient.getInstance().textRenderer;
+        String text = Integer.toString(number);
+        if (hovered) draw.fill(x, top() + 2, x + NUMBER_WIDTH - 2, top() + BUTTON - 2, 0xFFFFD234);
+        draw.drawText(font, text, x + (NUMBER_WIDTH - 2 - font.getWidth(text)) / 2, top() + 6, 0xFF27252B, false);
     }
 
     private void drawSwatch(DrawContext draw, ColorPicker picker, int region, boolean locked, boolean hovered) {
@@ -196,7 +211,9 @@ final class ManeColorRow extends ClickableWidget {
             int right = left(i) + cellWidth;
             if (x < left(i) || x >= right) continue;
             cursor = i;
+            setMessage(pickers[i].getMessage());
             int region = regions[i];
+            if (x < left(i) + numberWidth) return true;
             if (hasLock() && x >= right - LOCK && y >= top() && y < top() + BUTTON) {
                 toggle(region);
                 return true;
@@ -213,12 +230,12 @@ final class ManeColorRow extends ClickableWidget {
         for (var picker : pickers) if (picker.open) return picker.keyPressed(key, scanCode, modifiers);
         if (!isFocused()) return false;
         if (key == 262 || key == 263) {
-            if (first < 0) {
+            if (row < 0) {
                 if (disclosure == null) return false;
                 if (expanded != (key == 262)) toggleDisclosure();
             } else {
                 cursor = key == 262 ? pickers.length - 1 : 0;
-                setMessage(label(first + cursor));
+                setMessage(pickers[cursor].getMessage());
             }
             return true;
         }
