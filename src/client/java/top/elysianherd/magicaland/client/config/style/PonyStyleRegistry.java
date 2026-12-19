@@ -26,8 +26,8 @@ public final class PonyStyleRegistry {
         register(PonyStylePart.FRONT_MANE, "04", "style_04", "PP");
         register(PonyStylePart.FRONT_MANE, "05", "style_05", "AJ");
         register(PonyStylePart.FRONT_MANE, "06", "style_06", "FS");
-        register(PonyStylePart.FRONT_MANE, "07", "deep_side_part");
-        register(PonyStylePart.FRONT_MANE, "08", "undercut");
+        register(PonyStylePart.FRONT_MANE, "07", "style_07");
+        register(PonyStylePart.FRONT_MANE, "08", "style_08");
 
         register(PonyStylePart.BACK_MANE, "01", "style_01", "TS");
         register(PonyStylePart.BACK_MANE, "02", "style_02", "RD");
@@ -35,8 +35,8 @@ public final class PonyStyleRegistry {
         register(PonyStylePart.BACK_MANE, "04", "style_04", "PP");
         register(PonyStylePart.BACK_MANE, "05", "style_05", "AJ");
         register(PonyStylePart.BACK_MANE, "06", "style_06", "FS");
-        register(PonyStylePart.BACK_MANE, "07", "side_turn");
-        register(PonyStylePart.BACK_MANE, "08", "bun");
+        register(PonyStylePart.BACK_MANE, "07", "style_07");
+        register(PonyStylePart.BACK_MANE, "08", "style_08");
 
         register(PonyStylePart.TAIL, "01", "style_01", "TS");
         register(PonyStylePart.TAIL, "02", "style_02", "RD");
@@ -44,8 +44,8 @@ public final class PonyStyleRegistry {
         register(PonyStylePart.TAIL, "04", "style_04", "PP");
         register(PonyStylePart.TAIL, "05", "style_05", "AJ");
         register(PonyStylePart.TAIL, "06", "style_06", "FS");
-        register(PonyStylePart.TAIL, "07", "short_spiky_tail");
-        register(PonyStylePart.TAIL, "08", "three_locks");
+        register(PonyStylePart.TAIL, "07", "style_07");
+        register(PonyStylePart.TAIL, "08", "style_08");
 
         register(PonyStylePart.EYE, "01", null, "TS");
         register(PonyStylePart.EYE, "02", null, "RR");

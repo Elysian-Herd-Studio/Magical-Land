@@ -23,7 +23,6 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.resource.ResourceManager;
-import net.minecraft.resource.ResourcePack;
 import net.minecraft.resource.ResourceType;
 import net.minecraft.util.Identifier;
 import org.slf4j.Logger;
@@ -35,8 +34,6 @@ import top.elysianherd.magicaland.client.render.ManeDye.TextureKey;
 
 public final class ManeTintTextures {
     private static final Identifier LEGACY_SHEET = new Identifier("magicaland", "textures/entity/mane.png");
-    private static final Set<String> LEGACY_LAYOUT = Set.of("style_01", "style_02", "style_03", "style_04",
-            "style_05", "style_06", "deep_side_part", "undercut", "bun", "short_spiky_tail");
     private static final Map<String, Identifier> SHEETS = new HashMap<>();
     private static final Logger LOGGER = LoggerFactory.getLogger("magicaland/mane-shading");
     private static final int MAX_ENTRIES = 128;
@@ -90,22 +87,7 @@ public final class ManeTintTextures {
         var style = PonyStyleRegistry.byId(stylePart, name.substring(5, suffix));
         if (style == null) return LEGACY_SHEET;
         return SHEETS.computeIfAbsent(style.maneSheet,
-                key -> resolveSheet(MinecraftClient.getInstance().getResourceManager(), key));
-    }
-
-    static Identifier resolveSheet(ResourceManager resources, String key) {
-        Identifier sheet = new Identifier("magicaland", "textures/entity/mane/" + key + ".png");
-        if (!LEGACY_LAYOUT.contains(key)) return sheet;
-        var separate = resources.getResource(sheet);
-        if (separate.isEmpty()) return LEGACY_SHEET;
-        var shared = resources.getResource(LEGACY_SHEET);
-        if (shared.isEmpty() || shared.get().getPack() == separate.get().getPack()) return sheet;
-        // 同一资源包优先使用分图。高优先级的旧资源包仍可覆盖整张图。
-        try (var packs = resources.streamResourcePacks()) {
-            ResourcePack highest = packs.filter(p -> p == separate.get().getPack() || p == shared.get().getPack())
-                    .reduce((lower, higher) -> higher).orElse(separate.get().getPack());
-            return highest == shared.get().getPack() ? LEGACY_SHEET : sheet;
-        }
+                key -> new Identifier("magicaland", "textures/entity/mane/" + key + ".png"));
     }
 
     public static Identifier get(ModelConfig config, ManePalette.Part part, Identifier sheet) {

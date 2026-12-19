@@ -71,7 +71,9 @@
 
 读取时校验编号、坐标、覆盖面积，以及当前模型的方块数量和各面 UV。资源包中无法匹配的骨骼使用像素遮罩。原模型只渲染一次，分色边界保持在原表面上。
 
-兼容像素遮罩使用 version 3、256×256 像素坐标，尺寸字段为 `texture_width` / `texture_height`。每个 region 包含 `part`、`channel`、`runs`。`part` 为 FRONT / BACK / TAIL；`channel` 为 1–6；每条 run 为 `[y,x0,x1]`，终点 x1 不包含。遮罩外为主色。
+兼容像素遮罩使用 version 3，`texture_width` 和 `texture_height` 与对应的[套装贴图](mane-shared-texture-repair.md)宽高一致。遮罩按像素中心确定色区，游戏中的表面分色边界可以穿过一个像素。
+
+每个 region 包含 `part`、`channel`、`runs`。`part` 为 FRONT / BACK / TAIL，`channel` 为 1–6。每条 run 为 `[y,x0,x1]`，终点 x1 不包含。遮罩外为主色。
 
 `stripe01.json` 的 `preset` 为 `stripe01`，其他文件依次为 `style02` … `style08`。每份文件包含对应编号的前发、后发和尾巴各 6 个色区。读取时按注册表校验款式和部件。缺少合法遮罩的部件回退到普通发色。
 

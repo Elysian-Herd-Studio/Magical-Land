@@ -37,7 +37,7 @@ public final class StyleGridLayoutTest {
         check(backs.get(7).id.equals("08"), "bun retains back 08");
         var tails = PonyStyleRegistry.stylesFor(PonyStylePart.TAIL);
         check(tails.get(6).id.equals("07"), "short spiky tail retains 07");
-        check(tails.get(7).id.equals("08") && "three_locks".equals(tails.get(7).maneSheet), "three-lock tail occupies 08");
+        check(tails.get(7).id.equals("08") && "style_08".equals(tails.get(7).maneSheet), "three-lock tail occupies 08");
         check(StyleGridLayout.of(128, 0).move(0, 262) == -1, "empty gallery keyboard safe");
         System.out.println("PASS StyleGridLayoutTest: " + checks + " responsive, hit, visible-only, keyboard and stable-ID checks.");
     }
