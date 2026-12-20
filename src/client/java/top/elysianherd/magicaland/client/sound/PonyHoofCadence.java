@@ -16,8 +16,13 @@ public final class PonyHoofCadence {
     public record Impact(int hoofMask, boolean landing) {}
 
     private static final List<Profile> PROFILES = List.of(
-            new Profile("walk", .6667, true, List.of(new Contact(LEFT_HIND, 0), new Contact(LEFT_FRONT, .25),
-                    new Contact(RIGHT_HIND, .2917), new Contact(RIGHT_FRONT, .625))),
+            new Profile("walk", .6667, true, List.of(new Contact(RIGHT_FRONT | LEFT_HIND, 0),
+                    new Contact(LEFT_FRONT | RIGHT_HIND, .3333))),
+            fourBeat("slow_walk", .75),
+            fourBeat("slow_walk_earsdown", .75),
+            fourBeat("weary_walk", .6),
+            fourBeat("slowed_walk", .6),
+            fourBeat("slowed_walk_earsdown", .6),
             new Profile("run", .375, true, List.of(new Contact(RIGHT_HIND, 0), new Contact(RIGHT_FRONT, .0417),
                     new Contact(LEFT_FRONT | LEFT_HIND, .25))),
             new Profile("backward_walk", 1, true, List.of(new Contact(LEFT_HIND, .1944),
@@ -26,8 +31,6 @@ public final class PonyHoofCadence {
                     new Contact(LEFT_FRONT, .75), new Contact(RIGHT_HIND, .9167))),
             new Profile("land", .5, false, List.of(new Contact(ALL, 0))),
             new Profile("larger_land", 1, false, List.of(new Contact(ALL, 0))));
-    private static final List<Contact> WALK_IMPACTS = List.of(new Contact(RIGHT_FRONT | LEFT_HIND, 0),
-            new Contact(LEFT_FRONT | RIGHT_HIND, .2917));
     private static final List<Contact> RUN_IMPACTS = List.of(new Contact(RIGHT_FRONT | RIGHT_HIND, .0417),
             new Contact(LEFT_FRONT | LEFT_HIND, .25));
 
@@ -37,6 +40,11 @@ public final class PonyHoofCadence {
     private final double[] lastHoofTick = new double[4], lastHoofPhase = new double[4];
 
     public PonyHoofCadence() { reset(); }
+    private static Profile fourBeat(String action, double length) {
+        return new Profile(action, length, true, List.of(new Contact(RIGHT_FRONT, 0),
+                new Contact(LEFT_HIND, length / 4), new Contact(LEFT_FRONT, length / 2),
+                new Contact(RIGHT_HIND, length * 3 / 4)));
+    }
     public static List<Profile> profiles() { return PROFILES; }
     public static Profile profile(String action) {
         for (var profile : PROFILES) if (profile.action().equals(action)) return profile;
@@ -62,6 +70,7 @@ public final class PonyHoofCadence {
     List<Impact> updateAtRate(String action, double gameTick, double rate, boolean onGround,
                               boolean moving, double controllerPhaseTicks) {
         if (!Double.isFinite(gameTick)) { reset(); return List.of(); }
+        if (!Double.isFinite(rate) || rate <= 0) { rate = 0; moving = false; }
         var next = profile(action);
         if (!Double.isFinite(previousTick) || gameTick < previousTick) {
             reset(); baseline(next, gameTick, rate, onGround, moving, controllerPhaseTicks); return List.of();
@@ -112,7 +121,8 @@ public final class PonyHoofCadence {
             for (long cycle = first; cycle <= first + 1; cycle++) {
                 double crossing = cycle * length + time;
                 if (crossing > after + EPSILON) break;
-                if (crossing <= 0 || crossing <= before + EPSILON) continue;
+                // 普通走路起步时对角双蹄已着地，四拍步态从右前蹄落地开始。
+                if (crossing <= before + EPSILON || crossing == 0 && "walk".equals(action)) continue;
                 for (int hoof = 0; hoof < 4; hoof++) if ((contact.hoofMask() & (1 << hoof)) != 0
                         && crossing > lastHoofPhase[hoof] + EPSILON) {
                     lastHoofPhase[hoof] = crossing;
@@ -135,11 +145,7 @@ public final class PonyHoofCadence {
     private static boolean validPhase(double phase) { return Double.isFinite(phase) && phase >= 0 && phase < 1e9; }
     private static double wrap(double value, double length) { return value - Math.floor(value / length) * length; }
     private static List<Contact> mergedContacts(Profile profile) {
-        // 相隔约一个 24 fps 作者帧的接触归到较晚帧；跨 loop 的一对也只发一次。
-        return switch (profile.action()) {
-            case "walk" -> WALK_IMPACTS;
-            case "run" -> RUN_IMPACTS;
-            default -> profile.contacts();
-        };
+        // 疾跑时相隔一帧的两次落蹄合并到较晚一帧。
+        return "run".equals(profile.action()) ? RUN_IMPACTS : profile.contacts();
     }
 }

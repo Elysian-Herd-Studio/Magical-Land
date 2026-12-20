@@ -17,6 +17,7 @@ import top.elysianherd.magicaland.client.animation.PonyIdleEars;
 import top.elysianherd.magicaland.client.animation.PonyIdleEarAnimations;
 import top.elysianherd.magicaland.client.animation.PonyFlightAnimations;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
+import top.elysianherd.magicaland.client.animation.PonyGroundGait;
 import top.elysianherd.magicaland.client.animation.PonyJumpAnimation;
 import top.elysianherd.magicaland.client.animation.PonyLandingAnimation;
 import top.elysianherd.magicaland.client.animation.PonySneakController;
@@ -52,6 +53,11 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     private static final RawAnimation RUN_ANIM = RawAnimation.begin().thenLoop("run");
     private static final RawAnimation BACKWARD_WALK_ANIM = RawAnimation.begin().thenLoop("backward_walk");
     private static final RawAnimation WALK_ANIM = RawAnimation.begin().thenLoop("walk");
+    private static final RawAnimation SLOW_WALK_ANIM = RawAnimation.begin().thenLoop("slow_walk");
+    private static final RawAnimation SLOW_WALK_EARSDOWN_ANIM = RawAnimation.begin().thenLoop("slow_walk_earsdown");
+    private static final RawAnimation WEARY_WALK_ANIM = RawAnimation.begin().thenLoop("weary_walk");
+    private static final RawAnimation SLOWED_WALK_ANIM = RawAnimation.begin().thenLoop("slowed_walk");
+    private static final RawAnimation SLOWED_WALK_EARSDOWN_ANIM = RawAnimation.begin().thenLoop("slowed_walk_earsdown");
     private static final RawAnimation IDLE_ANIM = RawAnimation.begin().thenLoop("idle");
     private static final RawAnimation BLINK_ANIM = RawAnimation.begin().thenLoop("blink_parallel");
     private static final RawAnimation TAIL_ANIM = RawAnimation.begin().thenLoop("tail_parallel");
@@ -392,13 +398,8 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
                     : new AnimationSelection("sneaking", SNEAKING_ANIM);
         }
 
-        if (player.isSprinting())
-            return new AnimationSelection("run", RUN_ANIM);
-        if (player.forwardSpeed < 0)
-            return new AnimationSelection("backward_walk", BACKWARD_WALK_ANIM);
-        if (moving)
-            return new AnimationSelection("walk", WALK_ANIM);
-        return new AnimationSelection("idle", IDLE_ANIM);
+        String action = moving ? PonyGroundGait.select(player) : "idle";
+        return new AnimationSelection(action, getAnimation("controller", action));
     }
 
     private PlayState applyRemoteAnimation(AnimationState<GeckoPlayerAnimatable> state) {
@@ -450,6 +451,11 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             case "run" -> RUN_ANIM;
             case "backward_walk" -> BACKWARD_WALK_ANIM;
             case "walk" -> WALK_ANIM;
+            case "slow_walk" -> SLOW_WALK_ANIM;
+            case "slow_walk_earsdown" -> SLOW_WALK_EARSDOWN_ANIM;
+            case "weary_walk" -> WEARY_WALK_ANIM;
+            case "slowed_walk" -> SLOWED_WALK_ANIM;
+            case "slowed_walk_earsdown" -> SLOWED_WALK_EARSDOWN_ANIM;
             case "idle" -> IDLE_ANIM;
             case "attacked" -> ATTACKED_ANIM;
             case "jump1" -> JUMP_ANIM;

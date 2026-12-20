@@ -37,7 +37,8 @@ public class NetworkHandler {
     private static final Map<UUID, Long> lastTransformations = new ConcurrentHashMap<>();
     private static final Map<String, Set<String>> ALLOWED_ANIMATIONS = Map.of(
             "controller", Set.of("fly", "elytra_fly", "swim", "swim_hold", "sneak", "sneaking", "run",
-                    "backward_walk", "walk", "idle", "attacked", "jump1", "sleep", "boat", "ride",
+                    "backward_walk", "walk", "slow_walk", "slow_walk_earsdown", "weary_walk",
+                    "slowed_walk", "slowed_walk_earsdown", "idle", "attacked", "jump1", "sleep", "boat", "ride",
                     "ride_pig", "sit", "fall_transfer", "land", "larger_land"),
             "blink_controller", Set.of("blink_parallel"),
             "ear_controller", Set.of("ear_parallel"),
