@@ -9,8 +9,10 @@
     "InventoryScreenMixin",
     "LivingEntityRendererAccessor",
     "PlayerEntityRendererMixin",
+    "PonyBlockPlacementMixin",
     "PonyHoofSoundNetworkMixin",
     "PonyHoofLocalSoundMixin",
+    "PonyPlacementSoundMixin",
     "ScreenAccessor",
     "TitleScreenMixin"
   ],

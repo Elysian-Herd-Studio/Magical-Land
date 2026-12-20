@@ -116,6 +116,8 @@ public abstract class PlayerEntityRendererMixin
         }
 
         matrixStack.push();
+        // 原版玩家渲染先下移两像素，小马的蹲姿已在动作中完成。
+        if (player.isInSneakingPose() && PonyBodyYaw.worldPose()) matrixStack.translate(0, .125, 0);
 
         org.joml.Matrix4f gazeFrame = new org.joml.Matrix4f(matrixStack.peek().getPositionMatrix());
 

@@ -20,6 +20,7 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 import top.elysianherd.magicaland.client.render.*;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
+import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.sound.MagicHeldItemSounds;
 import top.elysianherd.magicaland.client.sound.PonyHoofSounds;
@@ -55,6 +56,8 @@ public class Client implements ClientModInitializer {
         });
         ModelManager.init();
         MagicHeldItemSounds.init();
+        PonyHeldItems.register();
+        PonyDirectionalGait.register();
         PonyHoofSounds.init();
 
         // 注册客户端网络处理

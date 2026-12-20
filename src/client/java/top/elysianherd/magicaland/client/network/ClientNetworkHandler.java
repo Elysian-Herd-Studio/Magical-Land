@@ -266,9 +266,7 @@ public class ClientNetworkHandler {
                 case "animation_update" -> {
                     UUID uuid = readUuid(msg, "uuid");
                     String controller = readString(msg, "controller", 32);
-                    String animation = msg.has("animation")
-                            ? readString(msg, "animation", NetworkHandler.MAX_ANIMATION_LENGTH)
-                            : "";
+                    String animation = NetworkHandler.readAnimation(msg);
                     if (uuid != null && NetworkHandler.isAllowedAnimation(controller, animation)) {
                         remoteAnimations.computeIfAbsent(uuid, ignored -> new ConcurrentHashMap<>())
                                 .put(controller, animation);
@@ -394,10 +392,7 @@ public class ClientNetworkHandler {
         Map.Entry<String, String> entry = pendingAnimations.entrySet().iterator().next();
         String controller = entry.getKey();
         String animation = entry.getValue();
-        JsonObject msg = new JsonObject();
-        msg.addProperty("type", "animation_update");
-        msg.addProperty("controller", controller);
-        msg.addProperty("animation", animation);
+        JsonObject msg = NetworkHandler.animationMessage(controller, animation);
 
         try {
             ClientPlayNetworking.send(NetworkHandler.CHANNEL,

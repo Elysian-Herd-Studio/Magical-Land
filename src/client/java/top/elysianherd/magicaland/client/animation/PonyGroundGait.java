@@ -9,7 +9,7 @@ import net.minecraft.entity.player.PlayerEntity;
 
 public final class PonyGroundGait {
     private static final double ITEM_USE = .2, SPRINT = 1.3;
-    private static final double SHORT_STRIDE = .2, MEDIUM_STRIDE = .6;
+    private static final double SHORT_STRIDE = .2, MEDIUM_STRIDE = .6, SLOWED_BACKWARD = .4;
 
     private PonyGroundGait() {}
 
@@ -22,7 +22,18 @@ public final class PonyGroundGait {
         if (speed <= .30) return tired ? "slow_walk_earsdown" : "slow_walk";
         if (speed <= .60) return tired ? "slowed_walk_earsdown" : "slowed_walk";
         if (player.isSprinting()) return "run";
-        return tired ? "weary_walk" : "walk";
+        if (tired) return "weary_walk";
+        if (player.forwardSpeed == 0 && player.sidewaysSpeed != 0)
+            return player.sidewaysSpeed > 0 ? "walk_left" : "walk_right";
+        return "walk";
+    }
+
+    // 只看缓慢本身的倍率。缓慢 II 为 70%，III 为 55%，取两者之间的阈值。
+    public static String playbackClip(String action, LivingEntity player) {
+        if (!"backward_walk".equals(action) || player == null) return action;
+        var movement = player.getAttributeInstance(EntityAttributes.GENERIC_MOVEMENT_SPEED);
+        return movement != null && modifier(movement, StatusEffects.SLOWNESS) <= .60
+                ? "slowed_backward_walk" : action;
     }
 
     // 每段动作按原速播放时对应的地速，以普通步行为 1。
@@ -31,7 +42,8 @@ public final class PonyGroundGait {
         return switch (action) {
             case "slow_walk", "slow_walk_earsdown" -> SHORT_STRIDE;
             case "slowed_walk", "slowed_walk_earsdown" -> MEDIUM_STRIDE;
-            case "walk", "weary_walk" -> 1;
+            case "slowed_backward_walk" -> SLOWED_BACKWARD;
+            case "walk", "walk_left", "walk_right", "weary_walk", "backward_walk" -> 1;
             case "run" -> SPRINT;
             default -> 0;
         };

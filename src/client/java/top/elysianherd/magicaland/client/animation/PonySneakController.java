@@ -1,7 +1,9 @@
 package top.elysianherd.magicaland.client.animation;
 
 import java.util.Map;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.entity.LivingEntity;
+import top.elysianherd.magicaland.client.sound.PonyHoofCadence;
 import software.bernie.geckolib.core.animatable.GeoAnimatable;
 import software.bernie.geckolib.core.animatable.model.CoreGeoBone;
 import software.bernie.geckolib.core.animatable.model.CoreGeoModel;
@@ -11,7 +13,8 @@ import software.bernie.geckolib.cache.object.GeoBone;
 
 /** 仅主动作使用连续的局部时钟；Gecko 的直接倍率会重新缩放已播放时间。 */
 public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnimationController<T> {
-    private static final double NORMAL_SNEAK_LIMB_SPEED = .26, MIN_SPEED = .25;
+    private final PonyGaitTurn turn = new PonyGaitTurn();
+    private PonyDirectionalGait.Motion motion;
     private double previousTick = Double.NaN, playbackTick, playbackSpeed = 1;
     private PhaseObserver phaseObserver;
     private Map<String, CoreGeoBone> processingBones;
@@ -32,14 +35,27 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
     }
 
     public static double speed(String action, double limbSpeed) {
-        if (!"sneak".equals(action) || !Double.isFinite(limbSpeed)) return 1;
-        return Math.max(MIN_SPEED, Math.min(1, limbSpeed / NORMAL_SNEAK_LIMB_SPEED));
+        return PonyHoofCadence.speed(action, limbSpeed);
     }
 
     public static double speed(String action, double limbSpeed, LivingEntity player) {
+        action = PonyGroundGait.playbackClip(action, player);
+        if (player != null && PonyDirectionalGait.moving(action)) {
+            var m = player instanceof AbstractClientPlayerEntity client ? PonyDirectionalGait.motion(client, action) : null;
+            if (m != null) return m.step;
+            if (PonyDirectionalGait.sneaking(action)) return PonyDirectionalGait.speed(player, action);
+        }
         double reference = PonyGroundGait.referenceSpeed(action);
         if (player == null || reference == 0) return speed(action, limbSpeed);
         return PonyGroundGait.walkSpeed(player) / reference;
+    }
+
+    public void followGait(AbstractClientPlayerEntity player, String action, float partial) {
+        motion = PonyDirectionalGait.motion(player, action);
+        if (motion == null) return;
+        // 相位由位移时钟提供。即使顶墙停步，Gecko 也需要推进以切换动作。
+        setPlaybackSpeed(1);
+        seekAnimation(motion.phase(partial));
     }
 
     public void setPlaybackSpeed(double speed) {
@@ -84,6 +100,7 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
     @Override
     public void process(CoreGeoModel<T> model, AnimationState<T> state, Map<String, CoreGeoBone> bones,
                         Map<String, BoneSnapshot> snapshots, double tick, boolean crashOnMissingBone) {
+        motion = null;
         if (Double.isFinite(tick) && (!Double.isFinite(previousTick) || tick > previousTick)) {
             if (!Double.isFinite(previousTick)) playbackTick = tick;
             else playbackTick += (tick - previousTick) * playbackSpeed;
@@ -91,7 +108,8 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
         }
         // 跨过循环末端时保留余时，避免步频受帧率影响。
         if (animationState == State.RUNNING && !shouldResetTick && currentAnimation != null
-                && PonyGroundGait.referenceSpeed(currentAnimation.animation().name()) > 0) {
+                && (PonyGroundGait.referenceSpeed(currentAnimation.animation().name()) > 0
+                    || PonyDirectionalGait.moving(currentAnimation.animation().name()))) {
             double length = currentAnimation.animation().length();
             double elapsed = playbackTick - tickOffset;
             if (length > 0 && elapsed >= length) tickOffset += Math.floor(elapsed / length) * length;
@@ -107,6 +125,12 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
             processingBones = previousBones;
             processingSnapshots = previousSnapshots;
         }
+        if (motion != null && animationState == State.RUNNING && currentAnimation != null
+                && motion.action.equals(currentAnimation.animation().name()) && Double.isFinite(motion.phase(state.getPartialTick()))) {
+            turn.apply(motion, state.getPartialTick(),
+                    motion.previous == null ? null : model.getAnimation(animatable, motion.previous),
+                    currentAnimation.animation(), boneAnimationQueues);
+        } else turn.reset();
         if (phaseObserver != null && animationState == State.RUNNING && currentAnimation != null) {
             phaseObserver.accept(currentAnimation.animation().name(),
                     Math.max(0, playbackTick - tickOffset) * getAnimationSpeed(), state.getPartialTick());

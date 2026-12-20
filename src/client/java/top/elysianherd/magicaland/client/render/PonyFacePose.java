@@ -1,10 +1,12 @@
 package top.elysianherd.magicaland.client.render;
 
 import software.bernie.geckolib.cache.object.GeoBone;
+import software.bernie.geckolib.cache.object.GeoCube;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
 
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** 适配表情轨道与眼仁注视；所有临时修改在本次面部渲染后恢复。 */
@@ -12,6 +14,7 @@ final class PonyFacePose implements AutoCloseable {
     private static final float INWARD_LIMIT = .15f;
     private final Map<String, GeoBone> bones = new HashMap<>();
     private final Map<GeoBone, SavedPose> saved = new IdentityHashMap<>();
+    private Map<GeoBone, List<GeoCube>> scopeEyes;
 
     private PonyFacePose(GeoBone root) {
         collect(root);
@@ -36,6 +39,39 @@ final class PonyFacePose implements AutoCloseable {
         return PonyExpressions.shouldRender(boneName, eyeStyle);
     }
 
+    static List<GeoCube> eyeCubes(PonyFacePose face, GeoBone bone) {
+        return face == null || face.scopeEyes == null ? bone.getCubes()
+                : face.scopeEyes.getOrDefault(bone, bone.getCubes());
+    }
+
+    boolean scope(String styleId, float lift, boolean left) {
+        float wink = PonyCarryMotion.smooth(lift, .82f, .995f);
+        if (!(wink > 0)) return false;
+        var styles = PonyExpressions.eyeStyles();
+        var style = (styleId == null ? styles.get("01") : styles.getOrDefault(styleId, styles.get("01"))).bones();
+        GeoBone normal = bones.get(style.get("normal")), closed = bones.get(style.get("closed"));
+        GeoBone looking = pupil(styleId, left), blinking = pupil(styleId, !left);
+        if (normal == null || closed == null || looking == null || blinking == null) return false;
+        float travel = "Style02CommonFace".equals(normal.getName()) ? 2.22f : 3.19f;
+        float offset = travel * (1 - wink);
+        scopeEyes = PonyScopeEye.split(normal, closed, blinking, left, offset, wink);
+        if (scopeEyes == null) return false;
+
+        // 镜筒贴眼时锁定视线，暂时覆盖冲刺表情和双眼眨眼。
+        scale("emot", 1);
+        scale("shut", 0);
+        for (String role : List.of("angry", "happy", "scrunched")) scale(style.get(role), 0);
+        scale(normal.getName(), 1);
+        scale(closed.getName(), 1);
+        closed.updatePosition(0, offset, 0);
+        for (GeoBone eye : List.of(looking, blinking)) {
+            save(eye);
+            eye.updateScale(1, 1, 1);
+            eye.updatePosition(0, 0, 0);
+        }
+        return true;
+    }
+
     boolean allowsGaze() {
         return isVisible("CommonFace") && !isVisible("Smeile") && !isVisible("close")
                 && !isVisible("ScrunchedEyes") && !isVisible("Angry");
@@ -45,6 +81,20 @@ final class PonyFacePose implements AutoCloseable {
         var styles = PonyExpressions.eyeStyles();
         var style = styleId == null ? styles.get("01") : styles.getOrDefault(styleId, styles.get("01"));
         return bones.get(style.bones().get(left ? "left_pupil" : "right_pupil"));
+    }
+
+    void lookBack(String styleId, float offset) {
+        if (!allowsGaze()) return;
+        var limits = PonyExpressions.gazeLimits(styleId);
+        // 覆盖表情动画原有的单侧偏移，换边时两眼先回到中间。
+        for (boolean left : new boolean[] { true, false }) {
+            GeoBone eye = pupil(styleId, left);
+            if (eye == null) continue;
+            float limit = limits.eye(left).outward();
+            float dx = left ? Math.min(limit, Math.max(0, -offset)) : Math.max(-limit, Math.min(0, -offset));
+            save(eye);
+            eye.updatePosition(dx, eye.getPosY(), eye.getPosZ());
+        }
     }
 
     void gaze(String styleId, float x, float y) {

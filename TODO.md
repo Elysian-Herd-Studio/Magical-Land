@@ -2,7 +2,7 @@
 
 ## 功能与维护
 
-- [ ] 为[嘴咬与蹄托持物](docs/guides/nonmagical-held-items.md)补充弓弩动作及异形物品适配。
+- [ ] 为[嘴叼、蹄托与夹翼持物](docs/guides/nonmagical-held-items.md)补充弓弩动作及异形物品适配。
 - [ ] 评估[独立外观同步服务](docs/appearance-sync-future.md)方案。
 - [ ] 分开处理首次外观同步与“广播自身外观”开关，减少重复发送完整外观配置。
 - [ ] 补齐[魔法音效](docs/magic-sounds.md)的原始来源链接、作者、授权与署名记录。

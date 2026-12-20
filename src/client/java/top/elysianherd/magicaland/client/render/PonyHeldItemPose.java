@@ -1,11 +1,14 @@
 package top.elysianherd.magicaland.client.render;
 
+import net.minecraft.client.util.math.MatrixStack;
+import org.joml.Matrix4f;
 import software.bernie.geckolib.cache.object.GeoBone;
 import top.elysianherd.magicaland.client.animation.PonyFlightAnimations;
 
 final class PonyHeldItemPose implements AutoCloseable {
     private final GeoBone bone;
-    private final float rx, ry, rz, px, py, pz;
+    private final float rx, ry, rz, px, py, pz, sx, sy, sz;
+    private MatrixStack stack;
     private final boolean rotationChanged, positionChanged, scaleChanged;
 
     static PonyHeldItemPose apply(GeoBone bone, PonyHeldItems.Frame frame, Weights weights, boolean reRender) {
@@ -69,13 +72,30 @@ final class PonyHeldItemPose implements AutoCloseable {
         return new PonyFlightAnimations.Limb(rx, ry, rz, source.x() * factor, source.y() * factor, source.z() * factor);
     }
 
+    static PonyHeldItemPose place(MatrixStack stack, GeoBone bone, Matrix4f body, Matrix4f local) {
+        var saved = new PonyHeldItemPose(bone);
+        saved.stack = stack;
+        stack.push();
+        stack.peek().getPositionMatrix().set(body);
+        PonyCarryPose.multiply(stack, local);
+        bone.updateRotation(0, 0, 0);
+        bone.updatePosition(0, 0, 0);
+        bone.updateScale(1, 1, 1);
+        return saved;
+    }
+
     private PonyHeldItemPose(GeoBone bone) {
         this.bone = bone;
         rx = bone.getRotX(); ry = bone.getRotY(); rz = bone.getRotZ();
         px = bone.getPosX(); py = bone.getPosY(); pz = bone.getPosZ();
+        sx = bone.getScaleX(); sy = bone.getScaleY(); sz = bone.getScaleZ();
         rotationChanged = bone.hasRotationChanged(); positionChanged = bone.hasPositionChanged(); scaleChanged = bone.hasScaleChanged();
     }
     @Override public void close() {
+        if (stack != null) {
+            stack.pop();
+            bone.updateScale(sx, sy, sz);
+        }
         bone.updateRotation(rx, ry, rz); bone.updatePosition(px, py, pz); bone.resetStateChanges();
         if (rotationChanged) bone.markRotationAsChanged();
         if (positionChanged) bone.markPositionAsChanged();
@@ -91,12 +111,12 @@ final class PonyHeldItemPose implements AutoCloseable {
         private PonyTridentMotion.Pose trident = PonyTridentMotion.Pose.NONE;
         private double previous = Double.NaN;
         void update(double tick, PonyHeldItems.Frame frame) {
-            update(tick, frame.raises(true), frame.raises(false), frame.consumingPitch(true), frame.consumingPitch(false));
+            update(tick, frame.supports(true), frame.supports(false), frame.consumingPitch(true), frame.consumingPitch(false));
             trident = PonyTridentVisuals.sample(frame.player(), tick);
             Object main = frame.main().isEmpty() ? null : frame.main().getItem();
             Object off = frame.off().isEmpty() ? null : frame.off().getItem();
-            cue = cues.sample(tick, frame.raises(true) ? (frame.mainLeft() ? main : off) : null,
-                    frame.raises(false) ? (frame.mainLeft() ? off : main) : null,
+            cue = cues.sample(tick, frame.supports(true) ? (frame.mainLeft() ? main : off) : null,
+                    frame.supports(false) ? (frame.mainLeft() ? off : main) : null,
                     frame.mainGrip() == PonyHeldItems.Grip.MOUTH ? main : frame.offGrip() == PonyHeldItems.Grip.MOUTH ? off : null);
         }
         void update(double tick, boolean raiseLeft, boolean raiseRight) {

@@ -37,7 +37,8 @@ public class NetworkHandler {
     private static final Map<UUID, Long> lastTransformations = new ConcurrentHashMap<>();
     private static final Map<String, Set<String>> ALLOWED_ANIMATIONS = Map.of(
             "controller", Set.of("fly", "elytra_fly", "swim", "swim_hold", "sneak", "sneaking", "run",
-                    "backward_walk", "walk", "slow_walk", "slow_walk_earsdown", "weary_walk",
+                    "sneak_back", "sneak_left", "sneak_right",
+                    "backward_walk", "walk", "walk_left", "walk_right", "slow_walk", "slow_walk_earsdown", "weary_walk",
                     "slowed_walk", "slowed_walk_earsdown", "idle", "attacked", "jump1", "sleep", "boat", "ride",
                     "ride_pig", "sit", "fall_transfer", "land", "larger_land"),
             "blink_controller", Set.of("blink_parallel"),
@@ -118,6 +119,25 @@ public class NetworkHandler {
         return allowedAnimations != null && (animation.isEmpty() || allowedAnimations.contains(animation));
     }
 
+    // 旧端只读 animation。方向在收发时单独编码，队列和去重仍用完整动作名。
+    public static JsonObject animationMessage(String controller, String animation) {
+        JsonObject message = new JsonObject();
+        message.addProperty("type", "animation_update");
+        message.addProperty("controller", controller);
+        String base = animation.startsWith("sneak_") ? "sneak"
+                : animation.startsWith("walk_") ? "walk" : animation;
+        message.addProperty("animation", base);
+        if (!base.equals(animation)) message.addProperty(base + "_direction", animation);
+        return message;
+    }
+
+    public static String readAnimation(JsonObject message) {
+        String animation = message.has("animation") ? readString(message, "animation", MAX_ANIMATION_LENGTH) : "";
+        if (!"sneak".equals(animation) && !"walk".equals(animation)) return animation;
+        String direction = readString(message, animation + "_direction", MAX_ANIMATION_LENGTH);
+        return direction != null && direction.startsWith(animation + "_") ? direction : animation;
+    }
+
     private static void handleMessage(MinecraftServer server, ServerPlayerEntity player, String json) {
         try {
             if (server.getPlayerManager().getPlayer(player.getUuid()) != player) return;
@@ -160,7 +180,7 @@ public class NetworkHandler {
                 }
             } else if ("animation_update".equals(type)) {
                 String controller = readString(msg, "controller", 32);
-                String animation = msg.has("animation") ? readString(msg, "animation", MAX_ANIMATION_LENGTH) : "";
+                String animation = readAnimation(msg);
                 if (!playerModels.containsKey(uuid) || !isAllowedAnimation(controller, animation)) {
                     return;
                 }
@@ -258,11 +278,8 @@ public class NetworkHandler {
     }
 
     private static void sendAnimationState(ServerPlayerEntity player, UUID uuid, String controller, String animation) {
-        JsonObject message = new JsonObject();
-        message.addProperty("type", "animation_update");
+        JsonObject message = animationMessage(controller, animation);
         message.addProperty("uuid", uuid.toString());
-        message.addProperty("controller", controller);
-        message.addProperty("animation", animation);
         send(player, GSON.toJson(message));
     }
 

@@ -16,7 +16,7 @@ Magical Land 的玩家指南、开发资料与历史记录。安装与版本信�
 | 眼神、转头与耳动 | [自动注视](automatic-gaze.md)、[头部朝向](head-look.md)、[待机耳动](idle-ears.md) |
 | 拍翼、无翼悬浮与独角兽包身光 | [飞行姿态](flight-visuals.md) |
 | 落蹄声音与联机去重 | [马蹄声](guides/hoof-sounds.md) |
-| 陆马与天马拿东西 | [嘴咬与蹄托持物](guides/nonmagical-held-items.md) |
+| 陆马与天马拿东西 | [嘴叼、蹄托与夹翼持物](guides/nonmagical-held-items.md) |
 | 魔法外观和声音 | [魔法光效](magic-glow.md)、[手持物光晕](held-item-aura.md)、[收放物品](魔法收放物品.md)、[惯性与拖尾](魔法手持物惯性与拖尾.md)、[手持物音效](magic-sounds.md) |
 | 种族能力与玩法扩展 | [谐律文档](https://github.com/Elysian-Herd-Studio/Magical-Land-Gameplay/blob/1.20.1-Fabric/docs/README.md) |
 

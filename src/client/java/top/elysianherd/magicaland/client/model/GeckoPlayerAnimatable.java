@@ -21,6 +21,7 @@ import top.elysianherd.magicaland.client.animation.PonyGroundGait;
 import top.elysianherd.magicaland.client.animation.PonyJumpAnimation;
 import top.elysianherd.magicaland.client.animation.PonyLandingAnimation;
 import top.elysianherd.magicaland.client.animation.PonySneakController;
+import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.animation.PonyTimedAnimationController;
 import top.elysianherd.magicaland.client.animation.PonyEmoteAnimations;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
@@ -49,9 +50,15 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     private static final RawAnimation SWIM_ANIM = RawAnimation.begin().thenLoop("swim");
     private static final RawAnimation SWIM_HOLD_ANIM = RawAnimation.begin().thenLoop("swim_hold");
     private static final RawAnimation SNEAK_ANIM = RawAnimation.begin().thenLoop("sneak");
+    private static final RawAnimation SNEAK_BACK_ANIM = RawAnimation.begin().thenLoop("sneak_back");
+    private static final RawAnimation SNEAK_LEFT_ANIM = RawAnimation.begin().thenLoop("sneak_left");
+    private static final RawAnimation SNEAK_RIGHT_ANIM = RawAnimation.begin().thenLoop("sneak_right");
     private static final RawAnimation SNEAKING_ANIM = RawAnimation.begin().thenLoop("sneaking");
     private static final RawAnimation RUN_ANIM = RawAnimation.begin().thenLoop("run");
     private static final RawAnimation BACKWARD_WALK_ANIM = RawAnimation.begin().thenLoop("backward_walk");
+    private static final RawAnimation SLOWED_BACKWARD_WALK_ANIM = RawAnimation.begin().thenLoop("slowed_backward_walk");
+    private static final RawAnimation WALK_LEFT_ANIM = RawAnimation.begin().thenLoop("walk_left");
+    private static final RawAnimation WALK_RIGHT_ANIM = RawAnimation.begin().thenLoop("walk_right");
     private static final RawAnimation WALK_ANIM = RawAnimation.begin().thenLoop("walk");
     private static final RawAnimation SLOW_WALK_ANIM = RawAnimation.begin().thenLoop("slow_walk");
     private static final RawAnimation SLOW_WALK_EARSDOWN_ANIM = RawAnimation.begin().thenLoop("slow_walk_earsdown");
@@ -119,10 +126,10 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         if (isPlayingEmote()) return EmoteDefinitions.animation(EmoteClient.action(player));
         if (!isLocalPlayer() && ClientNetworkHandler.hasRemoteAnimation(player.getUuid(), "controller")) {
             String action = ClientNetworkHandler.getRemoteAnimation(player.getUuid(), "controller");
-            return action == null ? "" : action;
+            return action == null ? "" : PonyGroundGait.playbackClip(action, player);
         }
         AnimationSelection selection = resolveMainAnimation();
-        return selection == null ? "" : selection.name();
+        return selection == null ? "" : PonyGroundGait.playbackClip(selection.name(), player);
     }
 
     public boolean allowsAutomaticGaze() {
@@ -138,11 +145,13 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     public boolean isPlayingEmote() { return !EmoteClient.action(player).isEmpty(); }
 
     public PonyBackwardLook.Frame backwardLook(float partialTick) {
-        return backwardLook.sample(player == null ? 0 : player.age + Math.max(0, Math.min(1, partialTick)));
+        return backwardLook.sample(player == null ? 0 : (double) player.age + Math.max(0, Math.min(1, partialTick)));
     }
 
     private String effectiveExpressionAction() {
         String action = mainAnimationName == null ? "idle" : mainAnimationName;
+        if (PonyDirectionalGait.sneaking(action)) return "sneak";
+        if ("walk_left".equals(action) || "walk_right".equals(action)) return "walk";
         return backwardLook.expressionAction(action, player == null ? 0 : player.age);
     }
 
@@ -392,13 +401,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
                     ? new AnimationSelection("larger_land", LARGER_LAND_ONLY_ANIM)
                     : new AnimationSelection("land", LAND_ONLY_ANIM);
 
-        if (player.isSneaking()) {
-            return moving
-                    ? new AnimationSelection("sneak", SNEAK_ANIM)
-                    : new AnimationSelection("sneaking", SNEAKING_ANIM);
-        }
-
-        String action = moving ? PonyGroundGait.select(player) : "idle";
+        String action = PonyDirectionalGait.select(player);
         return new AnimationSelection(action, getAnimation("controller", action));
     }
 
@@ -442,15 +445,21 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         if (!"controller".equals(controller))
             return null;
 
-        return switch (name) {
+        return switch (PonyGroundGait.playbackClip(name, player)) {
             case "fly", "elytra_fly" -> flightAnimation(name);
             case "swim" -> SWIM_ANIM;
             case "swim_hold" -> SWIM_HOLD_ANIM;
             case "sneak" -> SNEAK_ANIM;
+            case "sneak_back" -> SNEAK_BACK_ANIM;
+            case "sneak_left" -> SNEAK_LEFT_ANIM;
+            case "sneak_right" -> SNEAK_RIGHT_ANIM;
             case "sneaking" -> SNEAKING_ANIM;
             case "run" -> RUN_ANIM;
             case "backward_walk" -> BACKWARD_WALK_ANIM;
+            case "slowed_backward_walk" -> SLOWED_BACKWARD_WALK_ANIM;
             case "walk" -> WALK_ANIM;
+            case "walk_left" -> WALK_LEFT_ANIM;
+            case "walk_right" -> WALK_RIGHT_ANIM;
             case "slow_walk" -> SLOW_WALK_ANIM;
             case "slow_walk_earsdown" -> SLOW_WALK_EARSDOWN_ANIM;
             case "weary_walk" -> WEARY_WALK_ANIM;
@@ -501,6 +510,8 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             controller.transitionLength(PonyFlightAnimations.transitionTicks(controller.getCurrentRawAnimation(), animation));
         }
         controller.setAnimation(animation);
+        if (controller instanceof PonySneakController<?> locomotion && PonyDirectionalGait.moving(mainAnimationName))
+            locomotion.followGait(player, PonyGroundGait.playbackClip(mainAnimationName, player), state.getPartialTick());
     }
 
     private PlayState stopAnimation(AnimationState<GeckoPlayerAnimatable> state) {

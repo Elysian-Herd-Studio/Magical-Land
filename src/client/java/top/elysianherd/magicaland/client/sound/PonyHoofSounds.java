@@ -27,6 +27,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.animation.PonySneakController;
+import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.api.AppearanceAnatomy;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.config.ModelManager;
@@ -116,10 +117,16 @@ public final class PonyHoofSounds {
                 track.cadence.reset();
                 track.observedTick = Double.NEGATIVE_INFINITY;
             }
-            double elapsed = player.age - track.observedTick;
-            double phase = action.equals(track.observedAction) && elapsed >= 0 && elapsed <= 3
-                    ? track.observedPhase + elapsed * rate : Double.NaN;
             boolean moving = distance > 1e-8 && distance < 4;
+            double phase = Double.NaN;
+            if (PonyDirectionalGait.moving(action)) {
+                phase = PonyDirectionalGait.phase(player, action, 0);
+                moving &= Double.isFinite(phase);
+            } else {
+                double elapsed = player.age - track.observedTick;
+                if (action.equals(track.observedAction) && elapsed >= 0 && elapsed <= 3)
+                    phase = track.observedPhase + elapsed * rate;
+            }
             track.position = player.getPos();
             // 停住、顶墙或传送都不补播积压的落蹄声。
             var impacts = track.cadence.updateAtRate(action, player.age, rate, player.isOnGround(), moving, phase);

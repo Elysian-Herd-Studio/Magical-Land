@@ -1,76 +1,176 @@
 package top.elysianherd.magicaland.client.render;
 
+import org.joml.Matrix3f;
 import org.joml.Quaternionf;
 import software.bernie.geckolib.cache.object.GeoBone;
 import top.elysianherd.magicaland.client.animation.PonyBackwardLook;
+import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 
 final class PonyBackwardHeadPose {
+    private static final float DEG = (float) (Math.PI / 180);
+    private static final double LAG = 1.8, CONFIRM = 3.1, SWAP = 12.6;
+    // 作者回望第一帧决定头颈合计的转向上限。
+    private static final Rotation NECK = degrees(-12.49105f, 42.50216f, .01324f);
+    private static final Rotation HEAD = degrees(97.27481f, 69.8507f, 96.83392f);
+    private static final float LIMIT = yaw(new Matrix3f().set(NECK.quat().mul(HEAD.quat())));
+
     record Rotation(float x, float y, float z) {
-        Rotation add(float x, float y, float z) { return new Rotation(this.x + x, this.y + y, this.z + z); }
-    }
-    record Rotations(Rotation neck, Rotation head) {}
-    // 保留 backward_walk 第 0 帧作者定下的回头造型，不再播放其中头颈的周期摆动。
-    static final Rotation NECK = degrees(-12.49105f, 42.50216f, .01324f);
-    static final Rotation HEAD = degrees(97.27481f, 69.8507f, 96.83392f);
-    private Object owner;
-    private PonyBackwardLook.Phase previousPhase = PonyBackwardLook.Phase.NORMAL;
-    private Rotations lastOutput, entry, returningFrom;
-
-    Rotations sample(Object owner, GeoBone neck, GeoBone head, PonyBackwardLook.Frame frame,
-            PonyHeadLookMath.Rotation view) {
-        if (owner != this.owner) {
-            this.owner = owner;
-            previousPhase = PonyBackwardLook.Phase.NORMAL;
-            lastOutput = entry = returningFrom = null;
+        Quaternionf quat() { return new Quaternionf().rotationZYX(z, y, x); }
+        Rotation add(Rotation r) { return new Rotation(x + r.x, y + r.y, z + r.z); }
+        Rotation view(PonyHeadLookMath.Rotation view) { return new Rotation(x + view.pitch(), y + view.yaw(), z); }
+        Rotation turn(float side, float factor, float dip) {
+            var q = new Quaternionf().slerp(new Quaternionf().rotationZYX(z * side, y * side, x), factor);
+            return angles(q.rotateX(-dip * DEG));
         }
-        Rotations current = new Rotations(current(neck), current(head).add(view.pitch(), view.yaw(), 0));
-        Rotations forward = new Rotations(initial(neck), initial(head).add(view.pitch(), view.yaw(), 0));
-        Rotations locked = new Rotations(add(initial(neck), NECK), add(initial(head), HEAD));
-        // 前 3 tick 的主控制器仍可能混有旧回头关键帧，不能把它们再加回退场目标。
-        Rotations returnTarget = blend(forward, current,
-                smooth((frame.progress() * (float) PonyBackwardLook.TURN_TICKS - 3)
-                        / (float) (PonyBackwardLook.TURN_TICKS - 3)));
-        if (frame.phase() == PonyBackwardLook.Phase.WAITING && previousPhase != frame.phase())
-            entry = lastOutput == null ? forward : lastOutput;
-        if (frame.phase() == PonyBackwardLook.Phase.RETURNING && previousPhase != frame.phase())
-            returningFrom = lastOutput == null ? locked : lastOutput;
-        previousPhase = frame.phase();
-        lastOutput = switch (frame.phase()) {
-            case NORMAL -> current;
-            case WAITING -> blend(entry, forward, smooth(frame.progress() * 5));
-            case TURNING -> blend(forward, locked, smooth(frame.progress()));
-            case HOLDING -> locked;
-            case RETURNING -> blend(returningFrom, returnTarget, smooth(frame.progress()));
-        };
-        return frame.active() ? lastOutput : null;
     }
 
-    static Rotation current(GeoBone bone) { return new Rotation(bone.getRotX(), bone.getRotY(), bone.getRotZ()); }
-    static Rotation initial(GeoBone bone) {
+    record Rotations(Rotation neck, Rotation head) {}
+    record Pose(Rotations rotations, float neckX, float neckZ, float eyes) {}
+    private Object owner;
+    private double lastTick = Double.NaN, swappedAt;
+    private float previousYaw, filtered, side;
+    private Rotations entry;
+
+    Pose sample(Object player, GeoBone neck, GeoBone head, PonyBackwardLook.Frame frame,
+                PonyHeadLookMath.Rotation view, PonyDirectionalGait.Turn turn, double ticks) {
+        if (player != owner || ticks < lastTick) entry = null;
+        boolean fresh = player != owner || !Double.isFinite(lastTick) || ticks < lastTick;
+        owner = player;
+        var current = new Rotations(current(neck), current(head).view(view));
+        if (!frame.active()) {
+            entry = current;
+            lastTick = Double.NaN;
+            return null;
+        }
+        if (fresh) {
+            filtered = turn.yaw();
+            side = 1;
+            swappedAt = Double.NEGATIVE_INFINITY;
+        } else if (ticks > lastTick) {
+            double rate = (ticks - lastTick) / LAG;
+            double decay = Math.exp(-rate);
+            filtered = (float) (turn.yaw() + (filtered - previousYaw) * decay
+                    - (turn.yaw() - previousYaw) * (1 - decay) / rate);
+        }
+        previousYaw = turn.yaw();
+        lastTick = ticks;
+        boolean returning = frame.phase() == PonyBackwardLook.Phase.RETURNING;
+        if (!returning && turn.target() * side < 0) {
+            double start = Math.max(Math.max(turn.since(), ticks - frame.elapsed()), swappedAt + SWAP);
+            if (ticks >= start + CONFIRM) {
+                swappedAt = start + CONFIRM;
+                side = -side;
+            }
+        }
+
+        var rest = new Rotations(initial(neck), initial(head).view(view));
+        Rotations base = rest;
+        // 步态混合已剔除旧回头轨道。其余退场先避开主控制器的 3 tick 过渡。
+        if (turn.blended()) base = current;
+        else if (returning) base = blend(rest, current, smooth((frame.elapsed() - 3) / 2.5));
+        else if (frame.phase() == PonyBackwardLook.Phase.WAITING && entry != null)
+            base = blend(entry, rest, smooth(frame.elapsed() / 4));
+        if (returning) entry = base;
+        if (frame.amount() == 0) return new Pose(base, 0, 0, Float.NaN);
+
+        float swap = smooth((ticks - swappedAt) / SWAP);
+        float relative = side * (2 * swap - 1);
+        float sign = relative < 0 ? -1 : 1;
+        float aligned = smooth(sign * filtered / 45);
+        float lag = clamp(sign * (filtered - turn.yaw()), -35, 20);
+        float factor = clamp((lerp(120, LIMIT, aligned) + lag) / LIMIT, 0, 1) * Math.abs(relative);
+        float dip = (float) Math.sin(swap * Math.PI);
+        dip *= dip;
+        var target = new Rotations(rest.neck.add(NECK.turn(sign, factor, 3 * dip)),
+                initial(head).add(HEAD.turn(sign, factor, 4 * dip)));
+        float amount = frame.amount();
+        var result = balance(blend(base, target, amount), amount, dip);
+        return seat(neck, result, amount, amount * relative * (1 - aligned));
+    }
+
+    private static Rotations balance(Rotations pose, float amount, float dip) {
+        var face = new Matrix3f().set(pose.neck.quat().mul(pose.head.quat()));
+        float yaw = yaw(face);
+        float weight = smooth(amount) * lerp(smooth((Math.abs(yaw) - 5) / 82), 1, smooth(dip / .28));
+        if (weight < 1e-7f) return pose;
+        float reach = yaw / LIMIT;
+        var neck = blend(pose.neck, degrees(2.5f * dip + 7 * reach * reach, 47 * reach, 0), weight);
+        float down = (float) Math.asin(clamp(face.m21(), -1, 1));
+        float roll = (float) Math.atan2(face.m01(), face.m11());
+        // 先定整张脸的朝向，再扣除脖子的旋转。
+        var head = neck.quat().conjugate().rotateY(-yaw * DEG)
+                .rotateX(-lerp(down, (2.3f + 4.7f * dip) * DEG, weight))
+                .rotateZ(lerp(roll, 3.5f * reach * DEG, weight));
+        return new Rotations(neck, angles(head));
+    }
+
+    private static Pose seat(GeoBone neck, Rotations pose, float amount, float eyes) {
+        var r = new Matrix3f().set(pose.neck.quat());
+        if (r.m11() < .5f) return new Pose(pose, 0, 0, eyes);
+        float lo = Float.POSITIVE_INFINITY, hi = Float.NEGATIVE_INFINITY, front = Float.POSITIVE_INFINITY;
+        // 检查颈根四角和它们与肩面相交的位置。模型局部 X 与 Gecko 的 X 相反。
+        for (int i = 0; i < 4; i++) {
+            float x = ((i & 1) == 0 ? -3 : 3) * neck.getScaleX();
+            float z = ((i & 2) == 0 ? -3.8f : 1.2f) * neck.getScaleZ();
+            float px = -(r.m00() * x + r.m20() * z);
+            float py = r.m01() * x + r.m21() * z;
+            float pz = r.m02() * x + r.m22() * z;
+            float rise = Math.max(0, (1 - neck.getPosY() - py) / r.m11());
+            lo = Math.min(lo, px + Math.min(0, -r.m10() * rise));
+            hi = Math.max(hi, px + Math.max(0, -r.m10() * rise));
+            front = Math.min(front, pz + Math.min(0, r.m12() * rise));
+        }
+        float pad = Math.min(.04f, (8 - hi + lo) * .48f);
+        float min = -4 - lo - neck.getPosX() + pad, max = 4 - hi - neck.getPosX() - pad;
+        float fade = smooth(amount / .08);
+        float dx = clamp(ease(min) - ease(-max), min, max);
+        return new Pose(pose, fade * dx, fade * ease(-3.96f - front - neck.getPosZ()), eyes);
+    }
+
+    private static float ease(float v) {
+        return v < -.19f ? 0 : v > .19f ? v : (v + .19f) * (v + .19f) / .76f;
+    }
+
+    private static float yaw(Matrix3f rotation) {
+        return (float) Math.atan2(-rotation.m20(), rotation.m22()) / DEG;
+    }
+
+    private static Rotation current(GeoBone bone) {
+        return new Rotation(bone.getRotX(), bone.getRotY(), bone.getRotZ());
+    }
+
+    private static Rotation initial(GeoBone bone) {
         var snapshot = bone.getInitialSnapshot();
         return snapshot == null ? new Rotation(0, 0, 0)
                 : new Rotation(snapshot.getRotX(), snapshot.getRotY(), snapshot.getRotZ());
     }
-    private static Rotation add(Rotation first, Rotation second) { return first.add(second.x, second.y, second.z); }
+
     private static Rotation degrees(float x, float y, float z) {
-        return new Rotation((float) Math.toRadians(-x), (float) Math.toRadians(-y), (float) Math.toRadians(z));
+        return new Rotation(-x * DEG, -y * DEG, z * DEG);
     }
-    static Rotations blend(Rotations from, Rotations to, float amount) {
+
+    private static Rotations blend(Rotations from, Rotations to, float amount) {
         return new Rotations(blend(from.neck, to.neck, amount), blend(from.head, to.head, amount));
     }
-    static Rotation blend(Rotation from, Rotation to, float amount) {
+
+    private static Rotation blend(Rotation from, Rotation to, float amount) {
         if (amount <= 0) return from;
         if (amount >= 1) return to;
-        Quaternionf first = new Quaternionf().rotationZYX(from.z, from.y, from.x);
-        Quaternionf second = new Quaternionf().rotationZYX(to.z, to.y, to.x);
-        Quaternionf q = first.slerp(second, amount).normalize();
-        // 显式分解 ZYX，避开 JOML 1.10.5 的 X 分量分母符号问题。
-        return new Rotation((float) Math.atan2(2d * (q.w * q.x + q.y * q.z), 1 - 2d * (q.x * q.x + q.y * q.y)),
-                (float) Math.asin(Math.max(-1, Math.min(1, 2d * (q.w * q.y - q.z * q.x)))),
-                (float) Math.atan2(2d * (q.w * q.z + q.x * q.y), 1 - 2d * (q.y * q.y + q.z * q.z)));
+        return angles(from.quat().slerp(to.quat(), amount));
     }
-    private static float smooth(float amount) {
-        float t = Math.max(0, Math.min(1, amount));
-        return t * t * (3 - 2 * t);
+
+    private static Rotation angles(Quaternionf q) {
+        var r = new Matrix3f().set(q.normalize());
+        return new Rotation((float) Math.atan2(r.m12(), r.m22()),
+                (float) Math.atan2(-r.m02(), Math.hypot(r.m00(), r.m01())),
+                (float) Math.atan2(r.m01(), r.m00()));
     }
+
+    private static float smooth(double amount) {
+        double t = Math.max(0, Math.min(1, amount));
+        return (float) (t * t * (3 - 2 * t));
+    }
+
+    private static float lerp(float a, float b, float t) { return a + (b - a) * t; }
+    private static float clamp(float v, float min, float max) { return Math.max(min, Math.min(max, v)); }
 }

@@ -1,0 +1,207 @@
+package top.elysianherd.magicaland.client.render;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.model.json.ModelTransformationMode;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.util.Hand;
+import net.minecraft.util.UseAction;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import software.bernie.geckolib.cache.object.GeoBone;
+import software.bernie.geckolib.model.GeoModel;
+import software.bernie.geckolib.util.RenderUtils;
+import top.elysianherd.magicaland.client.render.PonyHeldItems.Grip;
+
+/** 先在 Body 空间求出嘴和蹄的位置，翅膀和物品共用同一帧的结果。 */
+final class PonyCarryPose {
+    private static final float DEG = (float) (Math.PI / 180);
+    private final Matrix4f body, neck, head;
+    private final PonyCarryLeg leg;
+    private final PonyFlightCarry air;
+    private final Matrix4f main, off;
+    private PonyCarryWing leftWing, rightWing;
+
+    PonyCarryPose(MatrixStack stack, GeoBone root, GeoModel<?> model, GeoBone n, GeoBone h,
+                  PonyHeldItems.Frame frame, PonyCarryMotion.Meal meal, float flightPitch, float nod, double tick) {
+        stack.push();
+        try {
+            RenderUtils.prepMatrixForBone(stack, root);
+            body = new Matrix4f(stack.peek().getPositionMatrix());
+        } finally { stack.pop(); }
+        var motion = PonyHeldItems.motion(frame);
+        float pass = motion == null || meal.hand() != null || !frame.off().isEmpty() || frame.main().isEmpty()
+                ? Float.POSITIVE_INFINITY : motion.passTime(tick, frame.main().getItem());
+        if (frame.flying() || Float.isFinite(pass)) {
+            float wave = frame.wings() ? model.getBone("RForeLeg")
+                    .map(b -> Math.max(-7.5f, Math.min(4.4f, 90 - b.getRotX() / DEG))).orElse(0f) : 0;
+            leg = null;
+            var stackItem = frame.airItem();
+            boolean flat = meal.hand() != null || stackItem.isEmpty() || stackItem.isOf(Items.SPYGLASS)
+                    || PonyHeldItems.flat(stackItem, frame.player());
+            air = new PonyFlightCarry(frame, meal, n, h, flightPitch, wave, nod, tick, pass,
+                    motion == null ? 0 : motion.scopeAmount(tick), flat);
+            neck = air.neck;
+            head = air.head;
+            if (frame.mainGrip() == Grip.WING) {
+                var folded = new PonyCarryWing(frame.mainLeft(), null, 0, 0);
+                if (frame.mainLeft()) leftWing = folded;
+                else rightWing = folded;
+            }
+            main = frame.airHand() == Hand.MAIN_HAND ? air.item : null;
+            off = frame.airHand() == Hand.OFF_HAND ? air.item : null;
+            return;
+        }
+        air = null;
+        var transfer = frame.transfer();
+        boolean left = meal.hand() == Hand.MAIN_HAND ? frame.mainLeft() : !frame.mainLeft();
+        boolean feedingWing = frame.wings() && (meal.hand() == Hand.MAIN_HAND ? frame.mainGrip() : frame.offGrip()) != Grip.FOOD;
+        var eating = meal.hand() != null ? new PonyMealPose(meal, left, feedingWing) : null;
+        float dip = transfer.dip(), sign = transfer.left() ? 1 : -1;
+        var neckRotation = rotation(n).lerp(new Vector3f(-8, sign * 9, 0).mul(DEG), dip);
+        var headRotation = rotation(h).lerp(new Vector3f(-3, sign * 9, -sign).mul(DEG), dip);
+        if (eating != null) {
+            neckRotation.x += eating.neckPitch;
+            headRotation.add(eating.headPitch, eating.yaw, eating.roll);
+        }
+        neck = bone(new Matrix4f(), n, neckRotation, 0, eating == null ? 0 : eating.neckZ);
+        head = bone(neck, h, headRotation, eating == null ? 0 : eating.headY, 0);
+        if (nod != 0) head.translate(0, 22.5f, -4.5f).rotateX(-nod * DEG).translate(0, -22.5f, 4.5f);
+        Vector3f bite = head.transformPosition(new Vector3f(0, 20.52f, -12.52f));
+        leg = transfer.lock() > 0 ? raiseLeg(model, transfer, bite) : null;
+        main = hand(frame.player(), frame.main(), frame.mainGrip(), frame.mainLeft(), transfer,
+                meal.hand() == Hand.MAIN_HAND ? eating : null, meal, feedingWing);
+        off = hand(frame.player(), frame.off(), frame.offGrip(), !frame.mainLeft(), transfer,
+                meal.hand() == Hand.OFF_HAND ? eating : null, meal, feedingWing);
+    }
+
+    static Vector3f rotation(GeoBone bone) {
+        return new Vector3f(bone.getRotX(), bone.getRotY(), bone.getRotZ());
+    }
+
+    static Matrix4f bone(Matrix4f parent, GeoBone bone, Vector3f rotation, float dy, float dz) {
+        float px = bone.getPivotX(), py = bone.getPivotY(), pz = bone.getPivotZ();
+        return new Matrix4f(parent).translate(px - bone.getPosX(), py + bone.getPosY() + dy, pz + bone.getPosZ() + dz)
+                .rotateZYX(rotation.z, rotation.y, rotation.x)
+                .scale(bone.getScaleX(), bone.getScaleY(), bone.getScaleZ()).translate(-px, -py, -pz);
+    }
+
+    private static PonyCarryLeg raiseLeg(GeoModel<?> model, PonyCarryMotion.Transfer t, Vector3f bite) {
+        String side = t.left() ? "L" : "R";
+        GeoBone upper = model.getBone(side + "ForeLeg").orElse(null);
+        GeoBone calf = model.getBone(side + "FrontCalf").orElse(null);
+        GeoBone hoof = model.getBone(side + "FrontHoof").orElse(null);
+        if (upper == null || calf == null || hoof == null) return null;
+        Matrix4f a = bone(new Matrix4f(), upper, rotation(upper), 0, 0);
+        Matrix4f b = bone(a, calf, rotation(calf), 0, 0);
+        Matrix4f c = bone(b, hoof, rotation(hoof), 0, 0);
+        return new PonyCarryLeg(t.left(), a, b, c, bite, t.raise(), t.dip(), t.lock(), t.release());
+    }
+
+    private Matrix4f hand(AbstractClientPlayerEntity player, ItemStack stack, Grip grip, boolean left, PonyCarryMotion.Transfer transfer,
+                          PonyMealPose eating, PonyCarryMotion.Meal meal, boolean wings) {
+        boolean wing = grip == Grip.WING || eating != null && wings;
+        if (!wing && grip != Grip.CARRY && grip != Grip.FOOD && eating == null) return null;
+        float side = left ? -1 : 1;
+        Matrix4f rest;
+        if (wing) {
+            rest = wingItem(stack, side);
+        } else {
+            boolean flat = !stack.isEmpty() && PonyHeldItems.flat(stack, player);
+            rest = mouthItem(head, side, flat);
+            if (leg != null && transfer.weight() > 0)
+                rest = blend(rest, hoofItem(leg, side, flat), transfer.weight());
+        }
+        if (eating != null) eating.locate(head, rest, !stack.isEmpty());
+        if (wing) {
+            var held = new PonyCarryWing(left, eating == null ? null : eating.tip, meal.reach(), meal.open());
+            if (left) leftWing = held;
+            else rightWing = held;
+        }
+        if (stack.isEmpty()) return null;
+        return eating == null ? rest : eating.item;
+    }
+
+    static Matrix4f mouthItem(Matrix4f head, float side, boolean flat) {
+        return new Matrix4f(head).translate(0, 20.52f, -12.52f)
+                .rotateY(side * (flat ? -28 : 7) * DEG).rotateX(6 * DEG).scale(flat ? .42f : .26f);
+    }
+
+    static Matrix4f hoofItem(PonyCarryLeg leg, float side, boolean flat) {
+        return new Matrix4f().translation(leg.item()).rotateY(side * (flat ? -42 : -7) * DEG).scale(flat ? .42f : .26f);
+    }
+
+    static Matrix4f wingItem(ItemStack stack, float side) {
+        boolean bottle = stack.isOf(Items.GLASS_BOTTLE) || stack.getUseAction() == UseAction.DRINK;
+        if (bottle) return new Matrix4f().translation(side * 4.25f, 16.95f, -3.52f)
+                .rotateY(-side * 90 * DEG).scale(.38f);
+        if (stack.isOf(Items.TORCH) || stack.isOf(Items.SOUL_TORCH) || stack.isOf(Items.REDSTONE_TORCH))
+            return new Matrix4f().translation(side * 4.30f, 18.05f, -3.05f)
+                    .rotateZ(-side * .65f * DEG).rotateX(9 * DEG).rotateY(-side * 90 * DEG).scale(.48f);
+        return new Matrix4f().translation(side * 4.29f, 16.58f, -4.16f)
+                .rotateY(-side * 1.1f * DEG).rotateX(-11 * DEG).rotateY(-side * 90 * DEG).scale(.41f);
+    }
+
+    static Matrix4f blend(Matrix4f a, Matrix4f b, float t) {
+        if (t <= 0) return new Matrix4f(a);
+        if (t >= 1) return new Matrix4f(b);
+        return new Matrix4f().translationRotateScale(
+                a.getTranslation(new Vector3f()).lerp(b.getTranslation(new Vector3f()), t),
+                a.getUnnormalizedRotation(new Quaternionf()).normalize().slerp(b.getUnnormalizedRotation(new Quaternionf()).normalize(), t),
+                a.getScale(new Vector3f()).lerp(b.getScale(new Vector3f()), t));
+    }
+
+    boolean scope(PonyFacePose face, String style) {
+        return air != null && air.scope > 0 && face.scope(style, air.scope, air.left);
+    }
+
+    PonyCarryWing wing(String name) {
+        return switch (name) {
+            case "LClosedWing", "LOpendWing", "LOpendWing01" -> leftWing;
+            case "RClosedWing", "ROpendWing", "ROpendWing01" -> rightWing;
+            default -> null;
+        };
+    }
+
+    PonyHeldItemPose apply(MatrixStack stack, GeoBone bone) {
+        String name = bone.getName();
+        PonyCarryWing wing = wing(name);
+        Matrix4f pose = switch (name) {
+            case "Neck" -> neck;
+            case "Head" -> head;
+            default -> wing != null ? wing.transform(name) : air != null ? air.transform(name)
+                    : leg != null ? leg.transform(name) : null;
+        };
+        return pose == null ? null : PonyHeldItemPose.place(stack, bone, body, pose);
+    }
+
+    static void multiply(MatrixStack stack, Matrix4f pixels) {
+        var entry = stack.peek();
+        entry.getPositionMatrix().scale(1f / 16).mul(pixels).scale(16);
+        var position = entry.getPositionMatrix();
+        float determinant = Math.abs(position.determinant3x3());
+        if (determinant > 1e-12f) position.normal(entry.getNormalMatrix()).scale((float) Math.cbrt(determinant));
+    }
+
+    void render(MatrixStack stack, VertexConsumerProvider buffers, PonyHeldItems.Frame frame, int light, int overlay) {
+        if (main != null) render(stack, buffers, frame, main, true, light, overlay);
+        if (off != null) render(stack, buffers, frame, off, false, light, overlay);
+    }
+
+    private void render(MatrixStack stack, VertexConsumerProvider buffers, PonyHeldItems.Frame frame,
+                        Matrix4f matrix, boolean primary, int light, int overlay) {
+        stack.push();
+        try {
+            stack.peek().getPositionMatrix().set(body);
+            multiply(stack, matrix);
+            var player = frame.player();
+            MinecraftClient.getInstance().getItemRenderer().renderItem(player, primary ? frame.main() : frame.off(),
+                    ModelTransformationMode.NONE, primary == frame.mainLeft(), stack, buffers, player.getWorld(),
+                    light, overlay, player.getId() * 2 + (primary ? 0 : 1));
+        } finally { stack.pop(); }
+    }
+}
