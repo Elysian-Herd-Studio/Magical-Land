@@ -20,6 +20,12 @@ public final class PonyEmoteAnimations {
     private static final Animation OPEN_EYE_ANIMATION = new Animation(OPEN_EYES, 1, Animation.LoopType.LOOP,
             new BoneAnimation[] {scale("emot", 1), scale("shut", 0), scale("leye", 1), scale("reye", 1)},
             new Animation.Keyframes(new SoundKeyframeData[0], new ParticleKeyframeData[0], new CustomInstructionKeyframeData[0]));
+    public static final String PUPIL_TRACK = "internal.emote.pupils";
+    private static final Animation PUPILS = new Animation(PUPIL_TRACK, 1, Animation.LoopType.LOOP,
+            new BoneAnimation[] {scale("emot", 1), scale("shut", 0)}, OPEN_EYE_ANIMATION.keyFrames());
+
+    public static Animation pupils() { return PUPILS; }
+
     private static Animation cachedSource, cachedBallet;
 
     private PonyEmoteAnimations() {}

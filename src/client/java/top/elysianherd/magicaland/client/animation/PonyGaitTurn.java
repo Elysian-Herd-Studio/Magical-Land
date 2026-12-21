@@ -100,7 +100,7 @@ final class PonyGaitTurn {
         return true;
     }
 
-    private static float value(AnimationPointQueue queue) {
+    static float value(AnimationPointQueue queue) {
         return (float) EasingType.lerpWithOverride(queue.peek(), null);
     }
 
@@ -110,7 +110,7 @@ final class PonyGaitTurn {
         set(q.rotationZQueue(), p[2]);
     }
 
-    private static void write(Map<String, float[]> pose, Map<String, BoneAnimationQueue> queues) {
+    static void write(Map<String, float[]> pose, Map<String, BoneAnimationQueue> queues) {
         pose.forEach((name, p) -> {
             var q = queues.get(name);
             if (q == null) return;
@@ -124,15 +124,16 @@ final class PonyGaitTurn {
         });
     }
 
-    private static void set(AnimationPointQueue queue, float value) {
+    static void set(AnimationPointQueue queue, float value) {
         queue.clear();
         queue.add(new AnimationPoint(null, 0, 1, value, value));
     }
 
-    private static Map<String, float[]> blend(Map<String, float[]> from, Map<String, float[]> to, float weight) {
+    static Map<String, float[]> blend(Map<String, float[]> from, Map<String, float[]> to, float weight) {
         var pose = new HashMap<String, float[]>();
         from.forEach((name, a) -> {
             var b = to.get(name);
+            if (b == null) return;
             var p = new float[9];
             for (int i = 0; i < p.length; i++) p[i] = a[i] + (b[i] - a[i]) * weight;
             pose.put(name, p);
@@ -155,7 +156,7 @@ final class PonyGaitTurn {
         return pose;
     }
 
-    private static void sample(float[] pose, int offset, KeyframeStack<Keyframe<IValue>> keys, double tick) {
+    static void sample(float[] pose, int offset, KeyframeStack<Keyframe<IValue>> keys, double tick) {
         float rest = offset == 6 ? 1 : 0;
         pose[offset] = axis(keys.xKeyframes(), tick, rest);
         pose[offset + 1] = axis(keys.yKeyframes(), tick, rest);

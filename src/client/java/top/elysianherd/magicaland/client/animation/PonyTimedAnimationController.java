@@ -1,6 +1,7 @@
 package top.elysianherd.magicaland.client.animation;
 
 import java.util.Map;
+import top.elysianherd.magicaland.client.emote.EmoteMotion;
 import software.bernie.geckolib.core.animatable.GeoAnimatable;
 import software.bernie.geckolib.core.animatable.model.CoreGeoBone;
 import software.bernie.geckolib.core.animatable.model.CoreGeoModel;
@@ -14,6 +15,13 @@ public class PonyTimedAnimationController<T extends GeoAnimatable> extends Anima
     private double requestedTick = Double.NaN;
     private boolean processing, replaying, predicateCanSeek;
     private PlayState predicateResult;
+    private EmoteMotion.Frame reaction, release;
+
+    public void reaction(EmoteMotion.Frame frame, EmoteMotion.Frame before) {
+        reaction = frame;
+        release = before;
+        seekAnimation(frame.time());
+    }
 
     public PonyTimedAnimationController(T animatable, String name, int transitionTicks, AnimationStateHandler<T> handler) {
         super(animatable, name, transitionTicks, handler);
@@ -35,6 +43,7 @@ public class PonyTimedAnimationController<T extends GeoAnimatable> extends Anima
     @Override
     public void process(CoreGeoModel<T> model, AnimationState<T> state, Map<String, CoreGeoBone> bones,
                         Map<String, BoneSnapshot> snapshots, double tick, boolean crashOnMissingBone) {
+        reaction = release = null;
         processing = true;
         requestedTick = Double.NaN;
         try {
@@ -47,7 +56,10 @@ public class PonyTimedAnimationController<T extends GeoAnimatable> extends Anima
             double offset = tick - requestedTick / speed;
             if (!Double.isFinite(offset)) return;
             if (animationState == State.RUNNING && !shouldResetTick
-                    && Math.abs((tick - tickOffset) * speed - requestedTick) < .0001) return;
+                    && Math.abs((tick - tickOffset) * speed - requestedTick) < .0001) {
+                applyReaction(model);
+                return;
+            }
             // 首遍只负责初始化；重新采样会替换骨骼队列，不再执行动作选择回调。
             tickOffset = offset;
             shouldResetTick = justStartedTransition = isJustStarting = false;
@@ -58,6 +70,14 @@ public class PonyTimedAnimationController<T extends GeoAnimatable> extends Anima
             processing = replaying = predicateCanSeek = false;
             requestedTick = Double.NaN;
             predicateResult = null;
+        }
+        applyReaction(model);
+    }
+
+    private void applyReaction(CoreGeoModel<T> model) {
+        if (reaction != null && currentAnimation != null && reaction.time() < currentAnimation.animation().length()) {
+            PonyReactionPose.apply(reaction, release, "expression_controller".equals(getName()),
+                    name -> model.getAnimation(animatable, name), boneAnimationQueues);
         }
     }
 }

@@ -56,15 +56,31 @@ public final class PonyDirectionalGait {
                 action = player.hurtTime > 0 ? null : PonyGroundGait.playbackClip(action, player);
                 if (!moving(action) && m == null) continue;
                 if (!PonyFlightVisuals.eligible(player) || player.getAbilities().flying || PonyFlightVisuals.flying(player)
-                        || !player.isOnGround() || !EmoteClient.action(player).isEmpty()) {
+                        || !player.isOnGround()) {
                     MOTIONS.remove(player);
                     continue;
                 }
-                if (m == null || player.age != m.age + 1) {
+                double dx = player.getX() - player.prevX, dz = player.getZ() - player.prevZ;
+                if (m != null && player.age != m.age + 1) m = null;
+                if (m != null && Float.isFinite(m.heldYaw)) {
+                    if (dx * dx + dz * dz < 1e-6 && player.hurtTime == 0 && !player.isSneaking()
+                            && !player.isUsingItem() && !player.handSwinging) {
+                        m.age = player.age;
+                        continue;
+                    }
+                    // 迈步时再把落蹄的世界朝向换算成相对视角的偏转。
+                    m.startYaw = m.targetYaw = MathHelper.wrapDegrees(m.heldYaw - player.prevHeadYaw);
+                    m.heldYaw = Float.NaN;
+                    if ("idle".equals(action)) action = null;
+                }
+                if (!EmoteClient.action(player).isEmpty()) {
+                    MOTIONS.remove(player);
+                    continue;
+                }
+                if (m == null) {
                     m = new Motion();
                     MOTIONS.put(player, m);
                 }
-                double dx = player.getX() - player.prevX, dz = player.getZ() - player.prevZ;
                 double angle = Math.toRadians(player.headYaw);
                 double left = dx * Math.cos(angle) + dz * Math.sin(angle);
                 double front = dz * Math.cos(angle) - dx * Math.sin(angle);
@@ -84,9 +100,24 @@ public final class PonyDirectionalGait {
         });
     }
 
+    // 结束动作后保留最后一次落蹄朝向，接入静立或下一步。
+    public static void resumeFromEmote(AbstractClientPlayerEntity player, float facing) {
+        var m = new Motion();
+        m.age = player.age;
+        m.action = "idle";
+        m.heldYaw = facing;
+        MOTIONS.put(player, m);
+    }
+
+    public static boolean holdingOrTurning(AbstractClientPlayerEntity player) {
+        var m = MOTIONS.get(player);
+        return m != null && m.age == player.age && (Float.isFinite(m.heldYaw) || m.progress(0) < 1);
+    }
+
     public static float bodyYaw(AbstractClientPlayerEntity player, float partial, float vanilla) {
         var m = MOTIONS.get(player);
         if (m == null || m.age != player.age) return vanilla;
+        if (Float.isFinite(m.heldYaw)) return m.heldYaw;
         float head = MathHelper.lerpAngleDegrees(partial, player.prevHeadYaw, player.headYaw);
         if (m.action != null) return head + m.angle(partial);
         return MathHelper.lerpAngleDegrees(smooth(m.progress(partial)), head + m.startYaw, vanilla);
@@ -121,6 +152,7 @@ public final class PonyDirectionalGait {
     static final class Motion {
         int age, started, changed;
         String action, previous;
+        float heldYaw = Float.NaN;
         float startYaw, targetYaw, stoppedHead, duration = 5;
         double length, offset, step, sourceOffset, sourceLength, stepX, stepZ, x, z;
 
@@ -140,7 +172,7 @@ public final class PonyDirectionalGait {
                 String resting = hold || "sneaking".equals(next) ? next : null;
                 if (!java.util.Objects.equals(action, resting)) {
                     changed = tick;
-                    startYaw = yaw;
+                    startYaw = MathHelper.wrapDegrees(yaw);
                     targetYaw = 0;
                     duration = 5;
                 }
@@ -150,9 +182,9 @@ public final class PonyDirectionalGait {
             }
             if (!next.equals(action) || target != targetYaw) {
                 changed = tick;
-                startYaw = yaw;
+                startYaw = target + MathHelper.wrapDegrees(yaw - target);
                 targetYaw = target;
-                duration = 5 * Math.max(1, Math.abs(target - yaw) / 55);
+                duration = 5 * Math.max(1, Math.abs(target - startYaw) / 55);
                 if (!continuing) started = tick;
                 previous = continuing && tick - started >= PonyHoofCadence.TRANSITION_TICKS ? action : null;
                 sourceLength = length;

@@ -185,6 +185,60 @@ final class PonyGaitFeet {
         return calfAxis;
     }
 
+    // 提前收势时，右前蹄留在原位，后蹄从实际滑到的位置收回。
+    static void recover(Map<String, float[]> from, Map<String, float[]> mixed, Map<String, float[]> goal,
+                        Map<String, float[]> base, float weight) {
+        var body = new Matrix4d();
+        if (!mixed.containsKey("Body")) return;
+        joint(body, mixed.get("Body"), 0, 14, 0);
+        for (int i = 1; i < LEGS.length; i++) {
+            var leg = LEGS[i];
+            if (!mixed.containsKey(leg.upper) || !mixed.containsKey(leg.calf) || !mixed.containsKey(leg.hoof)
+                    || !base.keySet().containsAll(mixed.keySet())) continue;
+            var parent = new Matrix4d(body);
+            int side = leg.side;
+            joint(parent, mixed.get(leg.upper), 3 * side, 13, leg.front ? -4 : side > 0 ? 6 : 5.5f);
+            var chain = new Matrix4d(parent);
+            Vector3d shift = new Vector3d();
+            if (leg.front) {
+                joint(chain, mixed.get(leg.calf), -2.5f, 8, -4);
+                joint(chain, mixed.get(leg.hoof), -2.5f, 3, -5.5f);
+                chain.transformPosition(shift.set(-2.5, 0, -3.5));
+                shift.set(0, -shift.y, -3.5 - shift.z);
+                parent.set(body);
+            } else {
+                joint(chain, mixed.get(leg.calf), 3 * side, 10, 7);
+                double y = bottom(chain, 2.9 * side, 5.5, 4.5);
+                joint(chain, mixed.get(leg.hoof), 3 * side, 2, 8);
+                y = Math.min(y, bottom(chain, 2.9 * side, 1.5, 1.5));
+                double start = hindZ(from, leg), reference = hindZ(base, leg), target = hindZ(goal, leg);
+                double retract = Math.min(1, Math.max(0, (target - reference) / Math.max(.001, 7.5 - reference)));
+                double z = start > reference ? start + (7.5 - start) * retract : start + weight * (target - start);
+                shift.set(0, -y, z - chain.transformPosition(new Vector3d(2.9 * side, 1.5, 7.5)).z);
+            }
+            parent.invertAffine().transformDirection(shift);
+            var p = mixed.get(leg.front ? leg.upper : leg.calf);
+            p[3] += shift.x;
+            p[4] += shift.y;
+            p[5] += shift.z;
+        }
+    }
+
+    private static double bottom(Matrix4d chain, double x, double y, double halfHeight) {
+        return chain.transformPosition(new Vector3d(x, y, 7.5)).y - halfHeight * Math.abs(chain.m11())
+                - 2 * (Math.abs(chain.m01()) + Math.abs(chain.m21()));
+    }
+
+    private static double hindZ(Map<String, float[]> pose, Leg leg) {
+        var chain = new Matrix4d();
+        int side = leg.side;
+        joint(chain, pose.get("Body"), 0, 14, 0);
+        joint(chain, pose.get(leg.upper), 3 * side, 13, side > 0 ? 6 : 5.5f);
+        joint(chain, pose.get(leg.calf), 3 * side, 10, 7);
+        joint(chain, pose.get(leg.hoof), 3 * side, 2, 8);
+        return chain.transformPosition(new Vector3d(2.9 * side, 1.5, 7.5)).z;
+    }
+
     private static float smooth(float t) {
         t = Math.max(0, Math.min(1, t));
         return t * t * (3 - 2 * t);

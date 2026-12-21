@@ -69,6 +69,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
     private final PonyHeldItemPose.Weights heldWeights = new PonyHeldItemPose.Weights();
     private PonyCarryPose carry;
     private PonyFacePose currentFace;
+    private PonyEmoteMark emoteMark;
     private Matrix4f magicMouthFrame;
     private final PonyMagicConsumption magicConsumption = new PonyMagicConsumption();
 
@@ -252,6 +253,8 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         boolean body = "Body".equals(bone.getName());
         var previousCarry = carry;
         var previousFace = currentFace;
+        boolean markHead = emote && !isReRender && "Head".equals(bone.getName()) && !bone.isHidden()
+                && bodyVisibility == PonyVisibility.VISIBLE && worldFlightRender();
         if (body) carry = null;
         var heldWing = carry == null ? null : carry.wing(bone.getName());
         if (heldWing != null && heldWing.transform(bone.getName()) == null) return;
@@ -269,6 +272,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 PonyFacePose face = "Emotions".equals(bone.getName())
                 ? PonyFacePose.apply(bone) : null) {
             if (mirror != null) mirroredMane = !previousMirror;
+            if (markHead) emoteMark = PonyEmoteMark.begin(animatable.getPlayer(), partialTick);
             if (face != null) {
                 String style = config == null ? "01" : config.eyeStyle;
                 currentFace = face;
@@ -334,6 +338,8 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                         PonySatchel.render(this, poseStack, bone, bufferSource, config, heldItems,
                                 mount, packedLight, packedOverlay);
                 }
+                if (markHead && emoteMark != null && magicMouthFrame != null)
+                    emoteMark.draw(animatable.getPlayer(), magicMouthFrame, gazeFrame, bufferSource);
                 if (!isReRender && bodyAuraCapture != null && "Body".equals(bone.getName()) && !bone.isHidden()) {
                     var player = animatable.getPlayer();
                     MatrixStack auraPose = new MatrixStack();
@@ -355,6 +361,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
             }
         } finally {
             mirroredMane = previousMirror;
+            if (markHead) emoteMark = null;
             carry = previousCarry;
             currentFace = previousFace;
         }
@@ -383,6 +390,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
     @Override
     public void createVerticesOfQuad(GeoQuad quad, Matrix4f matrix, Vector3f normal, VertexConsumer buffer,
             int light, int overlay, float red, float green, float blue, float alpha) {
+        if (emoteMark != null) emoteMark.include(quad, matrix);
         if (paintBone != null) {
             BodyPaintSurface surface = paintLayout.faces.get(quad);
             if (paintObserver != null) paintObserver.face(paintBone, quad, matrix, surface);
@@ -419,7 +427,9 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                         || (config != null && config.showWings && player.getAbilities().flying && player.isSprinting())
                         ? PonyHeadLookMath.Pose.FLYING
                 : player.isSwimming() || player.getLeaningPitch(gazePartialTick) > .01f
-                        ? PonyHeadLookMath.Pose.SWIMMING : PonyHeadLookMath.Pose.NORMAL;
+                        ? PonyHeadLookMath.Pose.SWIMMING
+                : PonyDirectionalGait.holdingOrTurning(player)
+                        ? PonyHeadLookMath.Pose.GROUND_TURN : PonyHeadLookMath.Pose.NORMAL;
         float bodyYaw = PonyBodyYaw.sample(player, gazePartialTick);
         var rotation = PonyHeadLookMath.sample(bodyYaw, bodyYaw, player.prevHeadYaw, player.headYaw,
                 player.prevPitch, player.getPitch(), gazePartialTick, pose);
@@ -428,6 +438,8 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
             rotation = PonyHeadLookMath.flight(PonyWingFlightMath.rotation(wingFlightPose),
                     (float) look.x, (float) look.y, (float) look.z, 1 - PonyWingFlightMath.curl(wingFlightPose));
         }
+        float weight = EmoteClient.viewWeight(player, gazePartialTick);
+        if (weight < 1) rotation = new PonyHeadLookMath.Rotation(rotation.pitch() * weight, rotation.yaw() * weight);
         if (neck) {
             GeoBone head = bone.getChildBones().stream().filter(child -> "Head".equals(child.getName())).findFirst().orElse(null);
             if (head == null) return null;

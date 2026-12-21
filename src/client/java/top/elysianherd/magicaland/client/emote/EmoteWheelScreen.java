@@ -198,9 +198,9 @@ public final class EmoteWheelScreen extends Screen {
                 || keyCode == GLFW.GLFW_KEY_RIGHT || keyCode == GLFW.GLFW_KEY_DOWN || keyCode == GLFW.GLFW_KEY_TAB) {
             selected = switch (keyCode) {
                 case GLFW.GLFW_KEY_LEFT -> 0;
-                case GLFW.GLFW_KEY_UP -> 1;
-                case GLFW.GLFW_KEY_RIGHT -> 2;
-                case GLFW.GLFW_KEY_DOWN -> 3;
+                case GLFW.GLFW_KEY_UP -> selected == 2 || selected == 3 || selected == 4 ? 2 : 1;
+                case GLFW.GLFW_KEY_RIGHT -> 3;
+                case GLFW.GLFW_KEY_DOWN -> selected == 2 || selected == 3 || selected == 4 ? 4 : 5;
                 default -> selected < 0 ? 0 : Math.floorMod(selected + (hasShiftDown() ? -1 : 1), EmoteWheelLayout.ENTRIES + 1);
             };
             keyboardSelection = true;

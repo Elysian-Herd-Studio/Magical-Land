@@ -29,6 +29,7 @@ public class GeckoPlayerModel extends GeoModel<GeckoPlayerAnimatable> {
 
     @Override
     public Animation getAnimation(GeckoPlayerAnimatable object, String name) {
+        if (PonyEmoteAnimations.PUPIL_TRACK.equals(name)) return PonyEmoteAnimations.pupils();
         if (PonyEmoteAnimations.OPEN_EYES.equals(name)) return PonyEmoteAnimations.openEyes();
         if ("attacked".equals(name))
             return PonyHealthEars.hitBody(super.getAnimation(object, name));

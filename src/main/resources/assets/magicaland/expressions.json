@@ -12,6 +12,8 @@
     "wave": {"name": "挥手表情演出", "animation": "face.wave", "gaze": "locked"},
     "nod": {"name": "点头笑眼", "animation": "face.nod", "gaze": "locked"},
     "shake": {"name": "摇头闭眼", "animation": "face.shake", "gaze": "locked"},
+    "curious": {"name": "疑惑", "animation": "face.curious", "gaze": "locked"},
+    "surprise": {"name": "惊讶", "animation": "face.surprise", "gaze": "locked"},
     "ballet": {"name": "芭蕾表情演出", "animation": "face.ballet", "gaze": "locked"}
   },
   "actions": {
@@ -42,6 +44,8 @@
     "wave_hand": "wave",
     "nod": "nod",
     "shake": "shake",
+    "curious": "curious",
+    "surprise": "surprise",
     "jump1": "neutral",
     "jump2": "neutral",
     "fall_transfer": {"expression": "fall_transition", "then_loop": "neutral"},

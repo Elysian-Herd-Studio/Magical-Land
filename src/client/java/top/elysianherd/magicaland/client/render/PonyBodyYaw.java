@@ -5,6 +5,7 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.UseAction;
 import net.minecraft.util.math.MathHelper;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
+import top.elysianherd.magicaland.client.emote.EmoteClient;
 
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -90,7 +91,7 @@ public final class PonyBodyYaw {
             if (worldPose() && rider instanceof AbstractClientPlayerEntity player) {
                 var follow = FOLLOW.get(player);
                 if (follow != null && follow.last == player.age) own += follow.sample(partialTick);
-                return PonyDirectionalGait.bodyYaw(player, partialTick, own);
+                return EmoteClient.bodyYaw(player, partialTick, PonyDirectionalGait.bodyYaw(player, partialTick, own));
             }
             return own;
         }

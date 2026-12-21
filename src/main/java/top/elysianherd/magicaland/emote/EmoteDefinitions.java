@@ -8,7 +8,7 @@ public final class EmoteDefinitions {
     private static final Set<String> EXPRESSIONS = Set.of(
             "auto", "neutral", "happy", "angry", "closed", "scrunched");
     public static final int TRANSITION_TICKS = 3;
-    public static final List<String> ACTIONS = List.of("wave", "nod", "ballet", "shake");
+    public static final List<String> ACTIONS = List.of("wave", "nod", "ballet", "shake", "curious", "surprise");
 
     private EmoteDefinitions() {}
 
@@ -17,12 +17,15 @@ public final class EmoteDefinitions {
     }
 
     public static boolean isAction(String action) {
-        return action != null && (action.isEmpty() || ACTIONS.contains(action));
+        return action != null && (action.isEmpty() || ACTIONS.contains(action) || recovering(action));
     }
 
     public static String animation(String action) {
         if ("wave".equals(action)) return "wave_hand";
         if ("ballet".equals(action)) return "Ballet";
+        if ("curious_out".equals(action)) return "curious_exit";
+        if ("surprise_out".equals(action)) return "surprise_exit";
+        if ("surprise_quick".equals(action)) return "surprise_short";
         return isAction(action) && !action.isEmpty() ? action : null;
     }
 
@@ -31,15 +34,37 @@ public final class EmoteDefinitions {
         if ("ballet".equals(action)) return TRANSITION_TICKS + 160;
         if ("nod".equals(action)) return TRANSITION_TICKS + 24;
         if ("shake".equals(action)) return TRANSITION_TICKS + 28;
+        if ("curious_out".equals(action)) return 18;
+        if ("surprise_out".equals(action)) return 62;
+        if ("surprise_quick".equals(action)) return 20;
         return 0;
     }
 
-    public static boolean looping(String action) { return "ballet".equals(action); }
+    public static boolean sustained(String action) {
+        return "curious".equals(action) || "surprise".equals(action);
+    }
+
+    public static boolean recovering(String action) {
+        return "curious_out".equals(action) || "surprise_out".equals(action) || "surprise_quick".equals(action);
+    }
+
+    public static boolean reaction(String action) { return sustained(action) || recovering(action); }
+
+    public static boolean looping(String action) { return "ballet".equals(action) || sustained(action); }
 
     public static int snapshotElapsed(String action, long elapsedTicks) {
         if (!looping(action)) return 0;
         long elapsed = Math.max(0, elapsedTicks);
-        return (int) (elapsed < TRANSITION_TICKS ? elapsed
-                : TRANSITION_TICKS + (elapsed - TRANSITION_TICKS) % 160);
+        int intro = switch (action) {
+            case "curious" -> 16;
+            case "surprise" -> 62;
+            default -> TRANSITION_TICKS;
+        };
+        int loop = switch (action) {
+            case "curious" -> 40;
+            case "surprise" -> 60;
+            default -> 160;
+        };
+        return (int) (elapsed < intro ? elapsed : intro + (elapsed - intro) % loop);
     }
 }

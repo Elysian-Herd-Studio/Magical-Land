@@ -27,6 +27,7 @@ import top.elysianherd.magicaland.client.animation.PonyTimedAnimationController;
 import top.elysianherd.magicaland.client.animation.PonyEmoteAnimations;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 import top.elysianherd.magicaland.client.emote.EmoteClient;
+import top.elysianherd.magicaland.client.emote.EmoteMotion;
 import top.elysianherd.magicaland.emote.EmoteDefinitions;
 import top.elysianherd.magicaland.client.sound.PonyHoofSounds;
 
@@ -90,6 +91,12 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
 
     private static final Map<String, Emote> EMOTES = EmoteDefinitions.ACTIONS.stream()
             .collect(Collectors.toUnmodifiableMap(id -> id, Emote::create));
+    private static final Map<String, Emote> REACTIONS = java.util.stream.Stream.of(
+            "curious", "curious_loop", "curious_left", "curious_right", "curious_exit",
+            "surprise", "surprise_loop", "surprise_exit", "surprise_short")
+            .collect(Collectors.toUnmodifiableMap(id -> id, id -> new Emote(
+                    RawAnimation.begin().thenLoop(id), RawAnimation.begin().thenLoop("face." + id))));
+    private static final RawAnimation EMOTE_PUPILS = RawAnimation.begin().thenLoop(PonyEmoteAnimations.PUPIL_TRACK);
     private static final RawAnimation EMOTE_OPEN_EYES = RawAnimation.begin().thenLoop(PonyEmoteAnimations.OPEN_EYES);
 
     private static final RawAnimation FALL_TRANSFER_ANIM = RawAnimation.begin().thenPlay("fall_transfer")
@@ -237,6 +244,8 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         if (player == null)
             return stopAnimation(state);
         // 停止眨眼会让 shut 恢复模型默认缩放，必须显式保持睁眼底层。
+        if (EmoteClient.action(player).startsWith("surprise"))
+            return playAnimation(state, new AnimationSelection(PonyEmoteAnimations.PUPIL_TRACK, EMOTE_PUPILS));
         if (isPlayingEmote()) return playAnimation(state, new AnimationSelection(PonyEmoteAnimations.OPEN_EYES, EMOTE_OPEN_EYES));
 
         PlayState remoteState = applyRemoteAnimation(state);
@@ -255,6 +264,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             state.getController().forceAnimationReset();
             expressionAction = key;
         }
+        if (EmoteDefinitions.reaction(emote)) return reaction(state, emote, true);
         state.getController().setAnimation(!emote.isEmpty() ? EMOTES.get(emote).face()
                 : !"auto".equals(manual) ? PonyExpressions.forExpression(manual) : PonyExpressions.forAction(action));
         if (!emote.isEmpty()) seekEmote(state);
@@ -316,6 +326,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             bodyEmoteGeneration = generation;
         }
         if (!emote.isEmpty()) {
+            if (EmoteDefinitions.reaction(emote)) return reaction(state, emote, false);
             setMainAnimation(EmoteDefinitions.animation(emote));
             applyAnimation(state, EMOTES.get(emote).body());
             seekEmote(state);
@@ -327,6 +338,23 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             return remoteState;
 
         return selection == null ? stopAnimation(state) : playAnimation(state, selection);
+    }
+
+    private PlayState reaction(AnimationState<GeckoPlayerAnimatable> state, String action, boolean face) {
+        EmoteMotion motion = EmoteClient.motion(player);
+        if (motion == null) return PlayState.STOP;
+        float partial = state.getPartialTick();
+        var frame = motion.frame(action, EmoteClient.elapsedTicks(player, partial), partial);
+        var pair = REACTIONS.get(frame.clip());
+        var controller = state.getController();
+        if (!face) {
+            setMainAnimation(frame.clip());
+            if (controller instanceof PonySneakController<?> main) main.setPlaybackSpeed(1);
+        }
+        controller.transitionLength(0);
+        controller.setAnimation(face ? pair.face() : pair.body());
+        if (controller instanceof PonyTimedAnimationController<?> timed) timed.reaction(frame, motion.release());
+        return PlayState.CONTINUE;
     }
 
     private void seekEmote(AnimationState<GeckoPlayerAnimatable> state) {

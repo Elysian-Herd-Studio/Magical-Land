@@ -161,6 +161,8 @@
   "text.magicaland.emote.nod": "Nod",
   "text.magicaland.emote.shake": "Shake Head",
   "text.magicaland.emote.ballet": "Ballet",
+  "text.magicaland.emote.curious": "Curious",
+  "text.magicaland.emote.surprise": "Surprise",
   "text.magicaland.emote.stop": "Stop",
   "text.magicaland.emote.hint": "Release to select · Esc to cancel",
   "text.magicaland.emote.unavailable": "This emote is unavailable right now",

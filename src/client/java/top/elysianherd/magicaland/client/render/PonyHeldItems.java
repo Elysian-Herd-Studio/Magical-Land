@@ -18,6 +18,7 @@ import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.emote.EmoteClient;
+import top.elysianherd.magicaland.emote.EmoteDefinitions;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 
 import java.util.Map;
@@ -216,8 +217,8 @@ public final class PonyHeldItems {
                     wings && primary == Grip.HOOF && flat(main, player), use.hand() == Hand.MAIN_HAND);
             if (secondary == Grip.WING && use.hand() == Hand.OFF_HAND && primary == Grip.CARRY)
                 primary = Grip.HOOF;
-        } else if ("nod".equals(emote) || "shake".equals(emote)) {
-            // 四蹄贴地时保留嘴里的工具与挎包，暂停蹄托持物。
+        } else if ("nod".equals(emote) || "shake".equals(emote) || EmoteDefinitions.reaction(emote)) {
+            // 动作占用前蹄时保留嘴里的工具与挎包，暂停蹄托持物。
             if (hoof(primary)) primary = Grip.NONE;
             if (!config.showWings && stowable(off)) secondary = Grip.SATCHEL;
             else if (hoof(secondary)) secondary = Grip.NONE;

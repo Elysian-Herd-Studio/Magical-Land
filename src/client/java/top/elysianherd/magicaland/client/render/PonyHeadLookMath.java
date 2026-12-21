@@ -1,7 +1,7 @@
 package top.elysianherd.magicaland.client.render;
 
 final class PonyHeadLookMath {
-    enum Pose { NORMAL, SWIMMING, FLYING, SLEEPING }
+    enum Pose { NORMAL, GROUND_TURN, SWIMMING, FLYING, SLEEPING }
     record Rotation(float pitch, float yaw) {
         static final Rotation ZERO = new Rotation(0, 0);
     }
@@ -33,7 +33,10 @@ final class PonyHeadLookMath {
         pitch = clamp(pitch, -90, 90);
         float pitchDegrees = previousPitch + (pitch - previousPitch) * tick;
         float yawLimit = 70, pitchLimit = 45;
-        if (pose == Pose.SWIMMING) {
+        if (pose == Pose.GROUND_TURN) {
+            // 蹄子固定时，视线扫过正后方要先回中再换侧。
+            yawLimit = Math.min(yawLimit, 180 - Math.abs(yawDegrees));
+        } else if (pose == Pose.SWIMMING) {
             yawDegrees *= .65f;
             pitchDegrees *= .5f;
             yawLimit = 40;
