@@ -5,6 +5,7 @@ import net.minecraft.item.Items;
 import net.minecraft.util.Hand;
 import net.minecraft.util.UseAction;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.GeoBone;
 
@@ -24,7 +25,8 @@ final class PonyFlightCarry {
     private final boolean spareOccupied;
 
     PonyFlightCarry(PonyHeldItems.Frame frame, PonyCarryMotion.Meal meal, GeoBone n, GeoBone h,
-                    float flightPitch, float wave, float nod, double tick, float v, float lift, boolean flat) {
+                    float flightPitch, float wave, float nod, double tick, float v, float lift, boolean flat,
+                    PonySprintCarry.Pose sprint) {
         var stack = frame.airItem();
         left = (frame.airHand() == Hand.MAIN_HAND) == frame.mainLeft();
         spareOccupied = frame.mainGrip() != PonyHeldItems.Grip.NONE && frame.offGrip() != PonyHeldItems.Grip.NONE;
@@ -57,9 +59,19 @@ final class PonyFlightCarry {
         float catchAt = smooth(v, .43f, .75f) * (1 - smooth(v, .83f, 1.22f));
         float reach = smooth(v, .34f, .575f);
         float u = feeding ? meal.flightLift() : smooth(v, .37f, .735f) * (1 - smooth(v, .84f, 1.28f));
-        float align = feeding ? u : catchAt;
+        float weight = sprint.weight(), dash = sprint.dash();
+        float align = (feeding ? u : catchAt) * (1 - weight);
+        u += (sprint.lift() - u) * weight;
         var nr = rotation(n).lerp(new Vector3f(8.06f * DEG, 0, 0), align);
         var hr = rotation(h).lerp(new Vector3f(-11.02f * DEG, 0, 0), align);
+        // 交接时将嘴对准蹄间，咬稳后再跟随视线。
+        if (sprint.nod() > 0) {
+            float neckAngle = 4.56f * (1 - dash) - 16 * dash;
+            float headAngle = -9.12f * (1 - dash) + .5f * dash;
+            nr.lerp(new Vector3f(neckAngle * DEG, 0, 0), sprint.nod());
+            hr.lerp(new Vector3f(headAngle * DEG, 0, 0), sprint.nod());
+        }
+        hr.x += 3 * dash * weight * DEG;
         float dip = frame.transfer().dip(), side = frame.transfer().left() ? 1 : -1;
         if (dip > 0) {
             nr.lerp(new Vector3f(-8, side * 9, 0).mul(DEG), dip);
@@ -78,7 +90,7 @@ final class PonyFlightCarry {
         float half = flat ? .225f : 1.25f;
         if (stack.isEmpty()) half += (.562f - half) * (1 - u); // 吃完后收回到原肩宽。
         legs = new PonyFlightLegs(frame.wings(), wave, u, half, 0,
-                tilt + .044f * shake, reach, drink ? lip.x * smooth(u, .75f, 1) : 0, 1.12f * catchAt);
+                tilt + .044f * shake, reach, drink ? lip.x * smooth(u, .75f, 1) : 0, 1.12f * catchAt * (1 - weight), sprint);
         var transfer = frame.transfer();
         if (transfer.lock() > 0) {
             String arm = transfer.left() ? "L" : "R";
@@ -89,11 +101,16 @@ final class PonyFlightCarry {
         } else releasing = null;
         if (stack.isEmpty()) {
             item = null;
-        } else if (v < 1.28f) {
+            return;
+        }
+        if (weight == 1) {
+            item = sprintItem(stack, flat, sprint, u);
+            return;
+        }
+        Matrix4f heldItem;
+        if (v < 1.28f) {
             Vector3f mouth = head.transformPosition(new Vector3f(0, 21.23f, flat ? -12.43f : -11.79f));
-            var rest = new Vector3f(legs.center()).add(0, flat ? -1.95f + 4.995f * u : -1.42f + 3.67f * u,
-                    flat ? -.95f + 1.24f * u : -.54f + .26f * u);
-            var center = mouth.lerp(rest, smooth(v, .764f, .873f));
+            var center = mouth.lerp(gripCenter(flat, u), smooth(v, .764f, .873f));
             var held = flat ? sprite(stack, center, 10 * u, FLAT) : block(center);
             float sign = left ? -1 : 1;
             boolean wing = flat && frame.wings();
@@ -101,28 +118,53 @@ final class PonyFlightCarry {
             if (releasing != null && frame.transfer().weight() > 0)
                 origin = PonyCarryPose.blend(origin, PonyCarryPose.hoofItem(releasing, sign, flat), frame.transfer().weight());
             float progress = smooth(v, .34f, wing ? .61f : .59f);
-            item = PonyCarryPose.blend(origin, held, progress);
+            heldItem = PonyCarryPose.blend(origin, held, progress);
             if (wing) {
                 float arc = (float) Math.sin(Math.PI * progress);
-                item.translateLocal(sign * 3.9f * arc, 1.4f * arc, -3.65f * arc);
+                heldItem.translateLocal(sign * 3.9f * arc, 1.4f * arc, -3.65f * arc);
             }
         } else if (!flat) {
-            item = block(new Vector3f(legs.center()).add(0, -1.42f, -.54f));
+            heldItem = block(new Vector3f(legs.center()).add(0, -1.42f, -.54f));
         } else {
             var center = new Vector3f(legs.center()).add(0, -1.95f + 3.89f * u, -.95f + .85f * u);
             if (drink) {
                 float angle = u * (16 + 76 * tilt + 2.3f * shake);
                 var rim = new Vector3f(0, (bottle(stack) ? 9 : 6) * FLAT - .12f, 0).rotateX(angle * DEG);
                 center.lerp(lip.sub(rim), smooth(u, .80f, 1));
-                item = sprite(stack, center, angle, FLAT);
+                heldItem = sprite(stack, center, angle, FLAT);
             } else {
                 float bite = feeding ? eating.bite * eating.ease : 0;
                 center.add(0, 1.105f * u - .21f * bite, .39f * u + .065f * bite);
                 float size = 1 - (feeding ? smooth(meal.ticks(), meal.duration() - 1.74f, meal.duration())
                         * (1 - smooth(meal.finish(), .38f, .58f)) : 0);
-                item = size < .01f ? null : sprite(stack, center, 10 * u, FLAT * size);
+                heldItem = size < .01f ? null : sprite(stack, center, 10 * u, FLAT * size);
             }
         }
+        item = weight > 0 && heldItem != null
+                ? PonyCarryPose.blend(heldItem, sprintItem(stack, flat, sprint, u), weight) : heldItem;
+    }
+
+    private Vector3f gripCenter(boolean flat, float u) {
+        return new Vector3f(legs.center()).add(0, flat ? -1.95f + 4.995f * u : -1.42f + 3.67f * u,
+                flat ? -.95f + 1.24f * u : -.54f + .26f * u);
+    }
+
+    private Matrix4f sprintItem(ItemStack stack, boolean flat, PonySprintCarry.Pose sprint, float u) {
+        float bite = sprint.bite(), turn = sprint.turn();
+        float scale = flat ? FLAT - .03f * turn : (2.5f + .95f * turn) / 16;
+        var center = gripCenter(flat, u);
+        var rotation = new Quaternionf().rotationX(flat ? 10 * u * DEG : 0);
+        if (bite > 0) rotation.slerp(head.getUnnormalizedRotation(new Quaternionf()).normalize(), bite);
+        var pose = new Matrix4f().rotation(rotation)
+                .rotateY((flat ? 90 + 62 * turn : -7 * turn) * DEG)
+                .rotateX((flat ? -3 : 3) * turn * DEG).scale(scale);
+        if (bite > 0) {
+            var lip = head.transformPosition(new Vector3f(0, 22.26f, -10.64f));
+            var contact = flat ? new Vector3f(-2.76f, 3.88f, 0) : new Vector3f(0, .46f * 16, .36f * 16);
+            center.lerp(lip.sub(pose.transformDirection(contact)), bite);
+        }
+        pose.setTranslation(center);
+        return flat ? offsetSprite(stack, pose) : pose;
     }
 
     private static boolean bottle(ItemStack stack) {
@@ -131,6 +173,10 @@ final class PonyFlightCarry {
 
     private static Matrix4f sprite(ItemStack stack, Vector3f center, float angle, float scale) {
         var pose = new Matrix4f().translation(center).rotateX(angle * DEG).rotateY(90 * DEG).scale(scale);
+        return offsetSprite(stack, pose);
+    }
+
+    private static Matrix4f offsetSprite(ItemStack stack, Matrix4f pose) {
         if (bottle(stack)) pose.translate(-.5f, 3, 0);
         if (stack.isOf(Items.MILK_BUCKET) || stack.isOf(Items.BUCKET)) pose.translate(0, -1, 0);
         if (stack.isOf(Items.APPLE) || stack.isOf(Items.GOLDEN_APPLE) || stack.isOf(Items.ENCHANTED_GOLDEN_APPLE))

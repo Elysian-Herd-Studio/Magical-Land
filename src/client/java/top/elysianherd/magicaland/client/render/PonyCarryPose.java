@@ -34,8 +34,8 @@ final class PonyCarryPose {
             body = new Matrix4f(stack.peek().getPositionMatrix());
         } finally { stack.pop(); }
         var motion = PonyHeldItems.motion(frame);
-        float pass = motion == null || meal.hand() != null || !frame.off().isEmpty() || frame.main().isEmpty()
-                ? Float.POSITIVE_INFINITY : motion.passTime(tick, frame.main().getItem());
+        var item = frame.singleItem();
+        float pass = motion == null || meal.hand() != null ? Float.POSITIVE_INFINITY : motion.passTime(tick, item);
         if (frame.flying() || Float.isFinite(pass)) {
             float wave = frame.wings() ? model.getBone("RForeLeg")
                     .map(b -> Math.max(-7.5f, Math.min(4.4f, 90 - b.getRotX() / DEG))).orElse(0f) : 0;
@@ -44,12 +44,13 @@ final class PonyCarryPose {
             boolean flat = meal.hand() != null || stackItem.isEmpty() || stackItem.isOf(Items.SPYGLASS)
                     || PonyHeldItems.flat(stackItem, frame.player());
             air = new PonyFlightCarry(frame, meal, n, h, flightPitch, wave, nod, tick, pass,
-                    motion == null ? 0 : motion.scopeAmount(tick), flat);
+                    motion == null ? 0 : motion.scopeAmount(tick), flat,
+                    motion == null || !frame.wings() ? PonySprintCarry.Pose.NONE : motion.sprint.sample(tick, item));
             neck = air.neck;
             head = air.head;
-            if (frame.mainGrip() == Grip.WING) {
-                var folded = new PonyCarryWing(frame.mainLeft(), null, 0, 0);
-                if (frame.mainLeft()) leftWing = folded;
+            if (frame.mainGrip() == Grip.WING || frame.offGrip() == Grip.WING) {
+                var folded = new PonyCarryWing(air.left, null, 0, 0);
+                if (air.left) leftWing = folded;
                 else rightWing = folded;
             }
             main = frame.airHand() == Hand.MAIN_HAND ? air.item : null;

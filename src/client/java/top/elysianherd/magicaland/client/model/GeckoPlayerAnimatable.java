@@ -11,7 +11,6 @@ import software.bernie.geckolib.core.animation.AnimationState;
 import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.core.object.PlayState;
 import software.bernie.geckolib.util.GeckoLibUtil;
-import top.elysianherd.magicaland.api.client.FlightPose;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
 import top.elysianherd.magicaland.client.animation.PonyBackwardLook;
 import top.elysianherd.magicaland.client.animation.PonyIdleEars;
@@ -388,11 +387,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         var flightConfig = PonyFlightVisuals.config(player);
         boolean authoredFlight = player.getAbilities().flying && (flightConfig == null || flightConfig.showWings);
         if (authoredFlight || PonyFlightVisuals.flying(player)) {
-            var pose = PonyFlightVisuals.wingPose(player);
-            boolean glide = pose == null ? player.isSprinting()
-                    : pose.mode() == FlightPose.Mode.GLIDE
-                    || pose.mode() == FlightPose.Mode.BOOST;
-            String action = glide ? "elytra_fly" : "fly";
+            String action = PonyFlightVisuals.sprinting(player) ? "elytra_fly" : "fly";
             return new AnimationSelection(action, flightAnimation(action));
         }
 

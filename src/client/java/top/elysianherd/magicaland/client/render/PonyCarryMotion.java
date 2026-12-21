@@ -55,6 +55,7 @@ final class PonyCarryMotion {
     private Transfer departure = Transfer.NONE;
     private Meal lastMeal = Meal.NONE;
 
+    final PonySprintCarry sprint = new PonySprintCarry();
     private boolean flying, scope;
     private double changeTick, scopeTick;
     private float scopeStart, passStart;
@@ -81,6 +82,8 @@ final class PonyCarryMotion {
             beforeFlight = air && passing != null ? transfer(tick) : Transfer.NONE;
             changeTick = tick;
             passStart = Float.isFinite(last) ? last : air ? .34f : 1.28f;
+            // 已经叼住时直接从嘴边接入落地动作，跳过重复举蹄。
+            if (!air && !fresh && !Float.isFinite(last)) passStart -= .44f * sprint.sample(tick, passing).bite();
             flying = air;
         }
         previousItem = glass == null ? item : null;

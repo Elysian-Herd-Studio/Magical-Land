@@ -77,6 +77,8 @@ public final class PonyFlightVisuals {
 
     public static boolean sprinting(AbstractClientPlayerEntity player) {
         if (player == null) return false;
+        var pose = wingPose(player);
+        if (pose != null) return pose.mode() == FlightPose.Mode.GLIDE || pose.mode() == FlightPose.Mode.BOOST;
         if (player != MinecraftClient.getInstance().player
                 && ClientNetworkHandler.hasRemoteAnimation(player.getUuid(), "controller"))
             return "elytra_fly".equals(ClientNetworkHandler.getRemoteAnimation(player.getUuid(), "controller"));

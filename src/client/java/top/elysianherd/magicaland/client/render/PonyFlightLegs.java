@@ -12,10 +12,10 @@ final class PonyFlightLegs {
     private record Arm(Matrix4f upper, Matrix4f calf, Matrix4f hoof, Vector3f palm) {}
 
     PonyFlightLegs(boolean wings, float wave, float u, float half, float free, float up,
-                   float reach, float dx, float dy) {
+                   float reach, float dx, float dy, PonySprintCarry.Pose sprint) {
         var pose = new Grip(wings, wave, u, half, free, up, reach, dx, dy);
-        left = pose.arm(true);
-        right = pose.arm(false);
+        left = pose.arm(true, sprint);
+        right = pose.arm(false, sprint);
         center = new Vector3f(left.palm).lerp(right.palm, .5f);
     }
 
@@ -27,7 +27,7 @@ final class PonyFlightLegs {
 
     private record Grip(boolean wings, float wave, float u, float half, float free, float up,
                         float reach, float dx, float dy) {
-        Arm arm(boolean left) {
+        Arm arm(boolean left, PonySprintCarry.Pose sprint) {
             float swing = wings ? wave : 0;
             float bend = (float) Math.sin(u * Math.PI);
             float a0 = (wings ? -68 : -53) - (left ? 4 : 0) + .57f * swing;
@@ -42,7 +42,55 @@ final class PonyFlightLegs {
             float y = lerp(13, 12.09f + .91f * u + 1.08f * bend, reach);
             float z = -3.5f - reach * (1.23f + .32f * bend + .08f * up);
             var shoulder = new Vector3f((left ? -x : x) + dx, y + dy, z);
-            return solve(left ? -2.5f : 2.5f, shoulder, a, b, c, upper, lower);
+            float side = left ? -1 : 1;
+            if (sprint.weight() == 0) return solve(side * 2.5f, shoulder, a, b, c, upper, lower);
+            float high = smooth(u, .56f, 1) * sprint.dash() * sprint.weight();
+            boolean block = half > 1;
+            shoulder.y += (block ? .82f * smooth(u, .72f, 1) * sprint.weight() : 0) - .66f * high;
+            a += 4.5f * high;
+            b += 10.4f * high;
+            c += 9 * high;
+            lower -= .60f * high;
+            if (sprint.release() <= 0) return solve(side * 2.5f, shoulder, a, b, c, upper, lower);
+
+            var target = left ? LEFT : RIGHT;
+            float extend = sprint.extend(), flare = sprint.release() * (1 - extend);
+            shoulder.lerp(target.shoulder, extend).add(side * flare * (block ? .38f : .45f), 0, 0);
+            var arm = solve(side * 2.5f, shoulder, lerp(a, target.a, extend), lerp(b, target.b, extend),
+                    lerp(c, target.c, extend), lerp(upper, left ? 5.30f : 5.17f, extend), lerp(lower, 4.84f, extend));
+            var turn = new Matrix4f().translation(shoulder).rotateZ(target.roll * extend * DEG)
+                    .rotateY((-target.yaw * extend - side * flare * (block ? 5.1f : 6.8f)) * DEG)
+                    .translate(-shoulder.x, -shoulder.y, -shoulder.z);
+            float finish = smooth(extend, .57f, 1);
+            arm.upper.mulLocal(turn).lerp(target.upper, finish);
+            arm.calf.mulLocal(turn).lerp(target.calf, finish);
+            arm.hoof.mulLocal(turn).lerp(target.hoof, finish);
+            return arm;
+        }
+    }
+
+    // elytra_fly 的固定前腿姿势。蹄块绕自身中心翻半圈，避免交接时反向扭转。
+    private static final Extended LEFT = new Extended(-1, -94.93623f, -8.55346f, -16.81028f, 10, -2.5f);
+    private static final Extended RIGHT = new Extended(1, -90, 7.5f, 15, 5, 0);
+
+    private static final class Extended {
+        final float a, b, c, yaw, roll;
+        final Vector3f shoulder;
+        final Matrix4f upper, calf, hoof;
+
+        Extended(float side, float pitch, float yaw, float roll, float knee, float ankle) {
+            this.yaw = yaw;
+            this.roll = roll;
+            a = pitch;
+            b = pitch + knee;
+            c = b + ankle + 180;
+            float x = side * 2.5f;
+            upper = new Matrix4f().translation(side * 3, 13, -4).rotateZYX(roll * DEG, -yaw * DEG, -pitch * DEG)
+                    .translate(-side * 3, -13, 4);
+            shoulder = upper.transformPosition(new Vector3f(x, 13, -3.5f));
+            calf = new Matrix4f(upper).translate(x, 8, -4).rotateX(-knee * DEG).translate(-x, -8, 4);
+            hoof = new Matrix4f(calf).translate(x, 3, -5.5f).rotateX(-ankle * DEG).translate(-x, -3, 5.5f)
+                    .translate(0, 3, -7).scale(1, -1, -1);
         }
     }
 
@@ -97,7 +145,7 @@ final class PonyFlightLegs {
         var calf = new Matrix4f(lift).mul(section(elbow.fma(-2, normal(b)), x, 8, b, 1, 1));
         var hoof = new Matrix4f(lift).translate(corner.add(0, 0, 2)).rotateX((float) Math.PI).translate(-x, -3, 3.5f);
         var item = lift.transformPosition(edge).sub(contact(side, u, nod, scale));
-        var spare = new Grip(wings, wave, 0, .225f, 1, 0, 1, 0, 0).arm(!left);
+        var spare = new Grip(wings, wave, 0, .225f, 1, 0, 1, 0, 0).arm(!left, PonySprintCarry.Pose.NONE);
         return new PonyFlightLegs(left, new Arm(upper, calf, hoof, item), spare);
     }
 

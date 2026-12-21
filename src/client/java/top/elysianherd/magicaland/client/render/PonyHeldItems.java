@@ -39,8 +39,16 @@ public final class PonyHeldItems {
                         Consumption consumption, boolean ground, boolean wings, PonyCarryMotion.Transfer transfer) {
         public static final Frame NONE = new Frame(null, ItemStack.EMPTY, ItemStack.EMPTY, Grip.NONE, Grip.NONE, false, 0, Hand.MAIN_HAND, Consumption.NONE, false, false, PonyCarryMotion.Transfer.NONE);
         boolean flying() { return mainGrip == Grip.AIR || offGrip == Grip.AIR; }
-        Hand airHand() { return offGrip == Grip.AIR ? Hand.OFF_HAND : Hand.MAIN_HAND; }
-        ItemStack airItem() { return offGrip == Grip.AIR ? off : main; }
+        Hand airHand() {
+            return offGrip == Grip.AIR || main.isEmpty() && offGrip == Grip.WING ? Hand.OFF_HAND : Hand.MAIN_HAND;
+        }
+        ItemStack airItem() { return airHand() == Hand.OFF_HAND ? off : main; }
+        Item singleItem() {
+            if (main.isEmpty() == off.isEmpty()) return null;
+            if (!flying() && mainGrip != Grip.CARRY && mainGrip != Grip.WING && offGrip != Grip.WING) return null;
+            var stack = airItem();
+            return stack.isEmpty() || stack.isOf(Items.SPYGLASS) ? null : stack.getItem();
+        }
         boolean feeding(Hand hand) {
             if (hand == null) return false;
             Grip grip = hand == Hand.MAIN_HAND ? mainGrip : offGrip;
@@ -111,7 +119,8 @@ public final class PonyHeldItems {
                 var use = frame.activeMeal();
                 boolean active = use.hand() != null;
                 var state = MOTION.get(player);
-                if (!active && frame.mainGrip != Grip.CARRY && frame.mainGrip != Grip.WING
+                var item = frame.singleItem();
+                if (!active && frame.mainGrip != Grip.CARRY && frame.mainGrip != Grip.WING && item == null
                         && (!frame.flying() || frame.airItem().isEmpty())
                         && (state == null || state.hand() == null)) {
                     MOTION.remove(player);
@@ -121,12 +130,15 @@ public final class PonyHeldItems {
                 var old = state.hand() == null ? ItemStack.EMPTY : player.getStackInHand(state.hand());
 
                 Hand glass = frame.flying() && frame.airItem().isOf(Items.SPYGLASS) ? frame.airHand() : null;
-                boolean single = frame.off.isEmpty() && !frame.main.isEmpty() && !frame.main.isOf(Items.SPYGLASS);
-                state.flight(player.age, frame.flying(), !active && single ? frame.main.getItem() : null,
+                state.flight(player.age, frame.flying(), active ? null : item,
                         glass, glass != null && player.isUsingItem() && player.getActiveHand() == glass);
                 state.observe(player.age, frame.mainGrip == Grip.CARRY && !active ? frame.main.getItem() : null,
                         supportLeft(frame.mainLeft, frame.offGrip), frame.flying() || moving(player), active ? player.getActiveItem().getItem() : null,
                         use, sameMeal(frame, state) && remainder(old, state));
+                boolean dash = frame.wings && item != null && frame.flying() && PonyFlightVisuals.sprinting(player);
+                boolean busy = !frame.flying() || state.meal(player.age).hand() != null
+                        || Float.isFinite(state.passTime(player.age, item));
+                state.sprint.observe(player.age, frame.wings ? item : null, dash, busy);
             }
         });
     }
