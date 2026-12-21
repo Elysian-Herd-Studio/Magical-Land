@@ -13,7 +13,7 @@ Magical Land 的玩家指南、开发资料与历史记录。安装与版本信�
 | 捏脸、预设、预览镜头与保存 | [捏脸界面](customization-ui.md)、[预览待机](preview-idle.md) |
 | 鬃毛和尾巴配色、联动与挑染 | [基础调色](mane-palette.md)、[展开颜色选项](color-submenus.md)、[遮罩分色](mane-mask-dye.md)、[左右镜像](mane-mirroring.md) |
 | 眼色与可爱标志 | [眼睛颜色](eye-colors.md)、[可爱标志](cutie-marks.md) |
-| 眼神、转头与耳动 | [自动注视](automatic-gaze.md)、[头部朝向](head-look.md)、[待机耳动](idle-ears.md) |
+| 眼神、转头与耳动 | [自动注视](automatic-gaze.md)、[头部朝向](head-look.md)、[血量折耳与待机耳动](idle-ears.md) |
 | 拍翼、无翼悬浮与独角兽包身光 | [飞行姿态](flight-visuals.md) |
 | 落蹄声音与联机去重 | [马蹄声](guides/hoof-sounds.md) |
 | 陆马与天马拿东西 | [嘴叼、蹄托与夹翼持物](guides/nonmagical-held-items.md) |

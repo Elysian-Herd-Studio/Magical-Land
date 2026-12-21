@@ -263,6 +263,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                         animatable.getPlayer() == null ? 0 : animatable.getPlayer().age + (double) partialTick);
                 PonyEmotePose emotePose = PonyEmotePose.apply(bone, emote ? EmoteClient.action(animatable.getPlayer()) : "");
                 HeadPose head = carry == null ? applyHeadLook(bone, animatable) : null;
+                var ear = applyEarPose(bone, animatable, partialTick);
                 PonyHeldItemPose holding = emote || rig != null ? null
                         : PonyHeldItemPose.apply(bone, heldItems, heldWeights, isReRender);
                 PonyFacePose face = "Emotions".equals(bone.getName())
@@ -393,6 +394,14 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         else super.createVerticesOfQuad(quad, matrix, normal, buffer, light, overlay, red, green, blue, alpha);
     }
 
+    private SavedBone applyEarPose(GeoBone bone, GeckoPlayerAnimatable animatable, float partialTick) {
+        if (!"LeftEar".equals(bone.getName()) && !"RightEar".equals(bone.getName())) return null;
+        if (!worldFlightRender()) return null;
+        var saved = new SavedBone(bone);
+        animatable.applyEarPose(bone, partialTick);
+        return saved;
+    }
+
     private HeadPose applyHeadLook(GeoBone bone, GeckoPlayerAnimatable animatable) {
         // 仅世界渲染注入设置此frame，主预览和静态缩略图都不跟随玩家视角。
         if (gazeFrame == null || headLookActive || animatable.isPlayingEmote()) return null;
@@ -460,33 +469,33 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
             if (closed) return;
             closed = true;
             try {
-                first.restore();
-                if (second != null) second.restore();
+                first.close();
+                if (second != null) second.close();
             } finally {
                 if (renderer != null) renderer.headLookActive = false;
             }
         }
+    }
 
-        private static final class SavedBone {
-            final GeoBone bone;
-            final float x, y, z, px, py, pz;
-            final boolean rotationChanged, positionChanged, scaleChanged;
-            SavedBone(GeoBone bone) {
-                this.bone = bone;
-                x = bone.getRotX(); y = bone.getRotY(); z = bone.getRotZ();
-                px = bone.getPosX(); py = bone.getPosY(); pz = bone.getPosZ();
-                rotationChanged = bone.hasRotationChanged();
-                positionChanged = bone.hasPositionChanged();
-                scaleChanged = bone.hasScaleChanged();
-            }
-            void restore() {
-                bone.updateRotation(x, y, z);
-                bone.updatePosition(px, py, pz);
-                bone.resetStateChanges();
-                if (rotationChanged) bone.markRotationAsChanged();
-                if (positionChanged) bone.markPositionAsChanged();
-                if (scaleChanged) bone.markScaleAsChanged();
-            }
+    private static final class SavedBone implements AutoCloseable {
+        final GeoBone bone;
+        final float x, y, z, px, py, pz;
+        final boolean rotationChanged, positionChanged, scaleChanged;
+        SavedBone(GeoBone bone) {
+            this.bone = bone;
+            x = bone.getRotX(); y = bone.getRotY(); z = bone.getRotZ();
+            px = bone.getPosX(); py = bone.getPosY(); pz = bone.getPosZ();
+            rotationChanged = bone.hasRotationChanged();
+            positionChanged = bone.hasPositionChanged();
+            scaleChanged = bone.hasScaleChanged();
+        }
+        @Override public void close() {
+            bone.updateRotation(x, y, z);
+            bone.updatePosition(px, py, pz);
+            bone.resetStateChanges();
+            if (rotationChanged) bone.markRotationAsChanged();
+            if (positionChanged) bone.markPositionAsChanged();
+            if (scaleChanged) bone.markScaleAsChanged();
         }
     }
 

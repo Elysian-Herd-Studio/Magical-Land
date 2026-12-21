@@ -2,6 +2,7 @@ package top.elysianherd.magicaland.client.model;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
+import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.core.animatable.GeoAnimatable;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.core.animation.AnimatableManager;
@@ -14,6 +15,7 @@ import top.elysianherd.magicaland.api.client.FlightPose;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
 import top.elysianherd.magicaland.client.animation.PonyBackwardLook;
 import top.elysianherd.magicaland.client.animation.PonyIdleEars;
+import top.elysianherd.magicaland.client.animation.PonyHealthEars;
 import top.elysianherd.magicaland.client.animation.PonyIdleEarAnimations;
 import top.elysianherd.magicaland.client.animation.PonyFlightAnimations;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
@@ -42,6 +44,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     private long bodyEmoteGeneration = Long.MIN_VALUE;
     private boolean worldSoundPass;
     private final PonyBackwardLook backwardLook = new PonyBackwardLook();
+    private final PonyHealthEars healthEars = new PonyHealthEars();
     private final PonyIdleEars idleEars = new PonyIdleEars();
     private long earEventWindow = Long.MIN_VALUE;
 
@@ -108,6 +111,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             bodyEmote = "";
             bodyEmoteGeneration = Long.MIN_VALUE;
             backwardLook.reset();
+            healthEars.reset();
             idleEars.reset();
             earEventWindow = Long.MIN_VALUE;
         }
@@ -143,6 +147,17 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     }
 
     public boolean isPlayingEmote() { return !EmoteClient.action(player).isEmpty(); }
+
+    public void applyEarPose(GeoBone bone, float partialTick) {
+        if (player == null || !player.isAlive() || player.isSpectator()) {
+            healthEars.reset();
+            return;
+        }
+        boolean override = player.isInSneakingPose() || player.isSneaking()
+                || PonyHealthEars.authored(mainAnimationName) || isPlayingEmote();
+        healthEars.apply(bone, player.getHealth(), player.getMaxHealth(), override, player.hurtTime > 0,
+                player.age + (double) partialTick, getBoneResetTime());
+    }
 
     public PonyBackwardLook.Frame backwardLook(float partialTick) {
         return backwardLook.sample(player == null ? 0 : (double) player.age + Math.max(0, Math.min(1, partialTick)));

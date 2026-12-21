@@ -3,6 +3,7 @@ package top.elysianherd.magicaland.client.model;
 import net.minecraft.util.Identifier;
 import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.core.animation.Animation;
+import top.elysianherd.magicaland.client.animation.PonyHealthEars;
 import top.elysianherd.magicaland.client.animation.PonyIdleEarAnimations;
 import top.elysianherd.magicaland.client.animation.PonyFlightAnimations;
 import top.elysianherd.magicaland.client.animation.PonyEmoteAnimations;
@@ -29,6 +30,8 @@ public class GeckoPlayerModel extends GeoModel<GeckoPlayerAnimatable> {
     @Override
     public Animation getAnimation(GeckoPlayerAnimatable object, String name) {
         if (PonyEmoteAnimations.OPEN_EYES.equals(name)) return PonyEmoteAnimations.openEyes();
+        if ("attacked".equals(name))
+            return PonyHealthEars.hitBody(super.getAnimation(object, name));
         if ("Ballet".equals(name))
             return PonyEmoteAnimations.resolveBallet(super.getAnimation(object, name));
         if (PonyFlightAnimations.NAME.equals(name))
