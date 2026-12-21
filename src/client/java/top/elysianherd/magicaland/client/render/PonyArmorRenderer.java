@@ -85,10 +85,11 @@ public final class PonyArmorRenderer {
         };
     }
 
-    public static void renderAtBone(PonyRenderer renderer, MatrixStack matrices, GeoBone bone,
+    static EquipmentSlot renderAtBone(PonyRenderer renderer, MatrixStack matrices, GeoBone bone,
             VertexConsumerProvider buffers, AbstractClientPlayerEntity player, int light, int overlay,
             BodyFlightAura.Capture aura) {
-        if (player == null || player.isSpectator() || bone.isHidden()) return;
+        if (player == null || player.isSpectator() || bone.isHidden()) return null;
+        EquipmentSlot mount = null;
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             String piece = piece(bone.getName(), slot);
             if (piece == null) continue;
@@ -117,6 +118,7 @@ public final class PonyArmorRenderer {
                 RenderUtils.prepMatrixForBone(matrices, bone);
                 if (turtle) fitTurtle(matrices);
                 renderPart(renderer, matrices, geometry, buffers, texture, color, stack.hasGlint(), light, overlay, aura);
+                if (slot == EquipmentSlot.CHEST || slot == EquipmentSlot.LEGS && mount == null) mount = slot;
                 if (hasPlume(armor)) {
                     GeoBone plume = model.getBone("plume").orElse(null);
                     if (plume != null) {
@@ -127,9 +129,10 @@ public final class PonyArmorRenderer {
                 }
             } finally { matrices.pop(); }
         }
+        return mount;
     }
 
-    private static void renderPart(PonyRenderer renderer, MatrixStack matrices, GeoBone geometry,
+    static void renderPart(PonyRenderer renderer, MatrixStack matrices, GeoBone geometry,
             VertexConsumerProvider buffers, Identifier texture, int color, boolean glint, int light, int overlay,
             BodyFlightAura.Capture aura) {
         RenderLayer layer = RenderLayer.getArmorCutoutNoCull(texture);

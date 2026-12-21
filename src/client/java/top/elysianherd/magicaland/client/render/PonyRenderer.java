@@ -327,9 +327,13 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 if (body && carry != null && !bone.isHidden())
                     carry.render(poseStack, bufferSource, heldItems, packedLight, packedOverlay);
                 if (!isReRender) PonyHeldItems.renderAtBone(poseStack, bone, bufferSource, heldItems, packedLight, packedOverlay);
-                if (!isReRender && gazeFrame != null && bodyVisibility == PonyVisibility.VISIBLE)
-                    PonyArmorRenderer.renderAtBone(this, poseStack, bone, bufferSource, animatable.getPlayer(),
-                            packedLight, packedOverlay, bodyAuraCapture);
+                if (!isReRender && gazeFrame != null && bodyVisibility == PonyVisibility.VISIBLE) {
+                    var mount = PonyArmorRenderer.renderAtBone(this, poseStack, bone,
+                            bufferSource, animatable.getPlayer(), packedLight, packedOverlay, bodyAuraCapture);
+                    if (body && !bone.isHidden() && heldItems.hasSatchel())
+                        PonySatchel.render(this, poseStack, bone, bufferSource, config, heldItems,
+                                mount, packedLight, packedOverlay);
+                }
                 if (!isReRender && bodyAuraCapture != null && "Body".equals(bone.getName()) && !bone.isHidden()) {
                     var player = animatable.getPlayer();
                     MatrixStack auraPose = new MatrixStack();

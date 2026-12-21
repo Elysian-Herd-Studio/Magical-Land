@@ -25,7 +25,7 @@ import java.util.WeakHashMap;
 
 /** 非魔法持物只影响模型展示，沿用玩家已有的主副手与挥动状态。 */
 public final class PonyHeldItems {
-    public enum Grip { NONE, MOUTH, HOOF, SHIELD, CARRY, WING, FOOD, AIR }
+    public enum Grip { NONE, MOUTH, HOOF, SHIELD, CARRY, WING, FOOD, AIR, SATCHEL }
     public record Consumption(Hand hand, UseAction action, float ticks) {
         public static final Consumption NONE = new Consumption(null, UseAction.NONE, 0);
         float pitch() {
@@ -39,6 +39,10 @@ public final class PonyHeldItems {
                         Consumption consumption, boolean ground, boolean wings, PonyCarryMotion.Transfer transfer) {
         public static final Frame NONE = new Frame(null, ItemStack.EMPTY, ItemStack.EMPTY, Grip.NONE, Grip.NONE, false, 0, Hand.MAIN_HAND, Consumption.NONE, false, false, PonyCarryMotion.Transfer.NONE);
         boolean flying() { return mainGrip == Grip.AIR || offGrip == Grip.AIR; }
+        boolean hasSatchel() {
+            return offGrip == Grip.SATCHEL || ground && !wings && offGrip == Grip.HOOF && stowable(off);
+        }
+        ItemStack stowedItem() { return offGrip == Grip.SATCHEL ? off : ItemStack.EMPTY; }
         Hand airHand() {
             return offGrip == Grip.AIR || main.isEmpty() && offGrip == Grip.WING ? Hand.OFF_HAND : Hand.MAIN_HAND;
         }
@@ -81,7 +85,7 @@ public final class PonyHeldItems {
     private PonyHeldItems() {}
     private static boolean hoof(Grip grip) { return grip == Grip.HOOF || grip == Grip.SHIELD; }
     private static boolean supportLeft(boolean mainLeft, Grip offGrip) {
-        return hoof(offGrip) ? mainLeft : !mainLeft;
+        return hoof(offGrip) || offGrip == Grip.SATCHEL ? mainLeft : !mainLeft;
     }
 
     public static boolean mouthItem(ItemStack stack) {
@@ -172,8 +176,12 @@ public final class PonyHeldItems {
         return using ? Grip.FOOD : Grip.CARRY;
     }
 
+    static boolean stowable(ItemStack stack) {
+        return grip(stack, true) == Grip.HOOF && !(stack.getItem() instanceof RangedWeaponItem);
+    }
+
     static boolean canClamp(ItemStack stack) {
-        return stack.isEmpty() || grip(stack, true) == Grip.HOOF && !(stack.getItem() instanceof RangedWeaponItem);
+        return stack.isEmpty() || stowable(stack);
     }
 
     static PonyCarryMotion motion(Frame frame) { return MOTION.get(frame.player); }
@@ -199,8 +207,11 @@ public final class PonyHeldItems {
                 && EmoteClient.action(player).isEmpty();
         boolean wings = (ground || air) && config.showWings;
         if (ground) {
-            secondary = groundGrip(off, secondary, false, primary != Grip.MOUTH,
-                    wings && secondary == Grip.HOOF && flat(off, player), use.hand() == Hand.OFF_HAND);
+            if (!wings && stowable(off) && !(player.isUsingItem() && player.getActiveHand() == Hand.OFF_HAND))
+                secondary = Grip.SATCHEL;
+            else
+                secondary = groundGrip(off, secondary, false, primary != Grip.MOUTH,
+                        wings && secondary == Grip.HOOF && flat(off, player), use.hand() == Hand.OFF_HAND);
             primary = groundGrip(main, primary, true, secondary != Grip.MOUTH,
                     wings && primary == Grip.HOOF && flat(main, player), use.hand() == Hand.MAIN_HAND);
             if (secondary == Grip.WING && use.hand() == Hand.OFF_HAND && primary == Grip.CARRY)
@@ -230,7 +241,8 @@ public final class PonyHeldItems {
         if (state == null || state.hand() == null || !sameMeal(frame, state)) return PonyCarryMotion.Meal.NONE;
         var stack = frame.player.getStackInHand(state.hand());
         Grip grip = state.hand() == Hand.MAIN_HAND ? frame.mainGrip : frame.offGrip;
-        if (hoof(grip) || grip == Grip.MOUTH || !remainder(stack, state)) return PonyCarryMotion.Meal.NONE;
+        if (hoof(grip) || grip == Grip.MOUTH || grip == Grip.SATCHEL || !remainder(stack, state))
+            return PonyCarryMotion.Meal.NONE;
         return state.meal(tick);
     }
 

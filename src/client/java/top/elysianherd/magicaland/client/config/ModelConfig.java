@@ -9,6 +9,8 @@ import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.config.style.PonyStyleRegistry;
 
 public class ModelConfig implements Cloneable {
+    public static final String DEFAULT_SATCHEL_COLOR = "#8B4E00";
+
     public String name = "default";
 
     public String frontManeStyle = PonyStyleRegistry.DEFAULT_ID;
@@ -84,6 +86,8 @@ public class ModelConfig implements Cloneable {
     public String[] tailDyeColors;
 
     public String magicGlowColor = "#AA00FF";
+    public String satchelColor = DEFAULT_SATCHEL_COLOR;
+    public boolean satchelColorLocked = true;
 
     public String bodyPaint = "";
     public String cutieMarkLeft = "";
@@ -201,6 +205,8 @@ public class ModelConfig implements Cloneable {
         config.backManeDyeColors = sanitizeDyeColors(config.backManeDyeColors, config.maneDyeColor, config.maneDyeAccentColor);
         config.tailDyeColors = sanitizeDyeColors(config.tailDyeColors, config.maneDyeColor, config.maneDyeColor);
         config.magicGlowColor = sanitizeColor(config.magicGlowColor, "#AA00FF");
+        config.satchelColor = config.satchelColorLocked ? DEFAULT_SATCHEL_COLOR
+                : sanitizeColor(config.satchelColor, DEFAULT_SATCHEL_COLOR);
         config.bodyPaint = BodyPaintData.sanitize(config.bodyPaint);
         config.cutieMarkLeft = CutieMarkData.sanitize(config.cutieMarkLeft);
         config.cutieMarkRight = config.cutieMarkLinked ? "" : CutieMarkData.sanitize(config.cutieMarkRight);

@@ -26,7 +26,7 @@ public final class TransformationMessage {
             "frontManeMirrored", "backManeMirrored", "tailMirrored", "bodyPaint",
             "cutieMarkLeft", "cutieMarkRight", "cutieMarkLinked", "wingSegments", "coatPattern",
             "coatPatternColors", "limbPatterns", "limbPatternLengths", "limbPatternColors", "hindLegsLinked", "frontSidesLinked",
-            "hindSidesLinked", "limbLinkVersion");
+            "hindSidesLinked", "limbLinkVersion", "satchelColor", "satchelColorLocked");
 
     private TransformationMessage() {}
 
