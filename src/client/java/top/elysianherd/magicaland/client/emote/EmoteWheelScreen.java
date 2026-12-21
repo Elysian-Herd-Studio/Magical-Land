@@ -13,8 +13,9 @@ import net.minecraft.text.Text;
 import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
+import static top.elysianherd.magicaland.emote.EmoteDefinitions.ACTIONS;
+
 public final class EmoteWheelScreen extends Screen {
-    private static final String[] ENTRIES = { "wave", "ballet" };
     private static final double SECTOR = EmoteWheelLayout.SECTOR;
     private static KeyBinding wheelKey;
     private EmoteWheelPixels pixels;
@@ -100,7 +101,7 @@ public final class EmoteWheelScreen extends Screen {
     private void choose() {
         if (client == null || !client.isWindowFocused() || !EmoteClient.canOpen() || selected < 0) {
             close();
-        } else if (EmoteClient.select(selected == EmoteWheelLayout.STOP ? "stop" : ENTRIES[selected])) {
+        } else if (EmoteClient.select(selected == EmoteWheelLayout.STOP ? "stop" : ACTIONS.get(selected))) {
             close();
         } else {
             unavailable = true;
@@ -117,19 +118,19 @@ public final class EmoteWheelScreen extends Screen {
         Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
         for (var span : pixels.spans()) rectangle(vertices, matrix, span, pixels.step(), 0x70000000);
         for (var span : pixels.spans()) {
-            boolean playing = span.slot() < ENTRIES.length && ENTRIES[span.slot()].equals(active);
+            boolean playing = span.slot() < EmoteWheelLayout.ENTRIES && ACTIONS.get(span.slot()).equals(active);
             rectangle(vertices, matrix, span, 0, EmoteWheelPixels.color(span.shade(), selected == span.slot(), playing));
         }
         context.draw();
         int textWidth = Math.max(24, (int) (radius * .60));
-        for (int entry = 0; entry < ENTRIES.length; entry++) {
+        for (int entry = 0; entry < EmoteWheelLayout.ENTRIES; entry++) {
             double angle = EmoteWheelLayout.FIRST_ANGLE + entry * SECTOR;
             int x = width / 2 + (int) Math.round(Math.cos(angle) * radius * .71);
             int y = height / 2 + (int) Math.round(Math.sin(angle) * radius * .71) - 4;
             context.drawCenteredTextWithShadow(textRenderer,
                     textRenderer.trimToWidth(label(entry).getString(), textWidth), x, y,
                     entry == selected ? 0xFFFFFF : 0xDFDFDF);
-            if (ENTRIES[entry].equals(active)) {
+            if (ACTIONS.get(entry).equals(active)) {
                 context.fill(x + 12, y - 9, x + 18, y - 3, 0xFF191919);
                 context.fill(x + 13, y - 8, x + 17, y - 4, 0xFF79BF65);
                 context.fill(x + 13, y - 8, x + 16, y - 7, 0xFFC1E9AB);
@@ -157,7 +158,7 @@ public final class EmoteWheelScreen extends Screen {
     }
 
     private static Text label(int entry) {
-        return Text.translatable("text.magicaland.emote." + (entry == EmoteWheelLayout.STOP ? "stop" : ENTRIES[entry]));
+        return Text.translatable("text.magicaland.emote." + (entry == EmoteWheelLayout.STOP ? "stop" : ACTIONS.get(entry)));
     }
 
     @Override
@@ -195,9 +196,13 @@ public final class EmoteWheelScreen extends Screen {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_UP
                 || keyCode == GLFW.GLFW_KEY_RIGHT || keyCode == GLFW.GLFW_KEY_DOWN || keyCode == GLFW.GLFW_KEY_TAB) {
-            int direction = keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_UP
-                    || keyCode == GLFW.GLFW_KEY_TAB && hasShiftDown() ? -1 : 1;
-            selected = selected < 0 ? 0 : Math.floorMod(selected + direction, ENTRIES.length + 1);
+            selected = switch (keyCode) {
+                case GLFW.GLFW_KEY_LEFT -> 0;
+                case GLFW.GLFW_KEY_UP -> 1;
+                case GLFW.GLFW_KEY_RIGHT -> 2;
+                case GLFW.GLFW_KEY_DOWN -> 3;
+                default -> selected < 0 ? 0 : Math.floorMod(selected + (hasShiftDown() ? -1 : 1), EmoteWheelLayout.ENTRIES + 1);
+            };
             keyboardSelection = true;
             unavailable = false;
             if (client != null) client.getNarratorManager().narrate(label(selected));

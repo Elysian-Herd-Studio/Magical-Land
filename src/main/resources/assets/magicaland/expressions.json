@@ -10,6 +10,8 @@
     "look_down": {"name": "向下看", "animation": "face.look_down", "gaze": "locked"},
     "fall_transition": {"name": "下落过渡", "animation": "face.fall_transition", "gaze": "locked"},
     "wave": {"name": "挥手表情演出", "animation": "face.wave", "gaze": "locked"},
+    "nod": {"name": "点头笑眼", "animation": "face.nod", "gaze": "locked"},
+    "shake": {"name": "摇头闭眼", "animation": "face.shake", "gaze": "locked"},
     "ballet": {"name": "芭蕾表情演出", "animation": "face.ballet", "gaze": "locked"}
   },
   "actions": {
@@ -38,6 +40,8 @@
     "boat": "neutral",
     "sit": "neutral",
     "wave_hand": "wave",
+    "nod": "nod",
+    "shake": "shake",
     "jump1": "neutral",
     "jump2": "neutral",
     "fall_transfer": {"expression": "fall_transition", "then_loop": "neutral"},

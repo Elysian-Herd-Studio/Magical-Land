@@ -203,8 +203,8 @@ public final class PonyHeldItems {
                 player.getItemUseTimeLeft(), partialTick);
         Grip primary = grip(main, true), secondary = grip(off, primary != Grip.MOUTH);
         boolean ground = groundPose(player);
-        boolean air = !ground && !player.isSwimming() && PonyFlightVisuals.flying(player)
-                && EmoteClient.action(player).isEmpty();
+        String emote = EmoteClient.action(player);
+        boolean air = !ground && !player.isSwimming() && PonyFlightVisuals.flying(player) && emote.isEmpty();
         boolean wings = (ground || air) && config.showWings;
         if (ground) {
             if (!wings && stowable(off) && !(player.isUsingItem() && player.getActiveHand() == Hand.OFF_HAND))
@@ -216,6 +216,11 @@ public final class PonyHeldItems {
                     wings && primary == Grip.HOOF && flat(main, player), use.hand() == Hand.MAIN_HAND);
             if (secondary == Grip.WING && use.hand() == Hand.OFF_HAND && primary == Grip.CARRY)
                 primary = Grip.HOOF;
+        } else if ("nod".equals(emote) || "shake".equals(emote)) {
+            // 四蹄贴地时保留嘴里的工具与挎包，暂停蹄托持物。
+            if (hoof(primary)) primary = Grip.NONE;
+            if (!config.showWings && stowable(off)) secondary = Grip.SATCHEL;
+            else if (hoof(secondary)) secondary = Grip.NONE;
         } else if (air) {
             if (off.isEmpty() && canClamp(main)) primary = Grip.AIR;
             else if (main.isEmpty() && canClamp(off)) secondary = Grip.AIR;

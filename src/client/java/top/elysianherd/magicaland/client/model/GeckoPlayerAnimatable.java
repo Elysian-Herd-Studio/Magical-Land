@@ -33,6 +33,7 @@ import top.elysianherd.magicaland.client.sound.PonyHoofSounds;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 public class GeckoPlayerAnimatable implements GeoAnimatable {
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
@@ -77,10 +78,18 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     private static final RawAnimation RIDE_ANIM = RawAnimation.begin().thenLoop("ride");
     private static final RawAnimation RIDE_PIG_ANIM = RawAnimation.begin().thenLoop("ride_pig");
     private static final RawAnimation SIT_ANIM = RawAnimation.begin().thenLoop("sit");
-    private static final RawAnimation WAVE_ANIM = RawAnimation.begin().thenPlay("wave_hand");
-    private static final RawAnimation BALLET_ANIM = RawAnimation.begin().thenLoop("Ballet");
-    private static final RawAnimation WAVE_FACE = RawAnimation.begin().thenPlayAndHold("face.wave");
-    private static final RawAnimation BALLET_FACE = RawAnimation.begin().thenLoop("face.ballet");
+    private record Emote(RawAnimation body, RawAnimation face) {
+        static Emote create(String id) {
+            String animation = EmoteDefinitions.animation(id);
+            String expression = "face." + id;
+            if (EmoteDefinitions.looping(id))
+                return new Emote(RawAnimation.begin().thenLoop(animation), RawAnimation.begin().thenLoop(expression));
+            return new Emote(RawAnimation.begin().thenPlay(animation), RawAnimation.begin().thenPlayAndHold(expression));
+        }
+    }
+
+    private static final Map<String, Emote> EMOTES = EmoteDefinitions.ACTIONS.stream()
+            .collect(Collectors.toUnmodifiableMap(id -> id, Emote::create));
     private static final RawAnimation EMOTE_OPEN_EYES = RawAnimation.begin().thenLoop(PonyEmoteAnimations.OPEN_EYES);
 
     private static final RawAnimation FALL_TRANSFER_ANIM = RawAnimation.begin().thenPlay("fall_transfer")
@@ -246,7 +255,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             state.getController().forceAnimationReset();
             expressionAction = key;
         }
-        state.getController().setAnimation(!emote.isEmpty() ? "wave".equals(emote) ? WAVE_FACE : BALLET_FACE
+        state.getController().setAnimation(!emote.isEmpty() ? EMOTES.get(emote).face()
                 : !"auto".equals(manual) ? PonyExpressions.forExpression(manual) : PonyExpressions.forAction(action));
         if (!emote.isEmpty()) seekEmote(state);
         return PlayState.CONTINUE;
@@ -308,7 +317,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         }
         if (!emote.isEmpty()) {
             setMainAnimation(EmoteDefinitions.animation(emote));
-            applyAnimation(state, "wave".equals(emote) ? WAVE_ANIM : BALLET_ANIM);
+            applyAnimation(state, EMOTES.get(emote).body());
             seekEmote(state);
             return PlayState.CONTINUE;
         }
@@ -322,7 +331,9 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
 
     private void seekEmote(AnimationState<GeckoPlayerAnimatable> state) {
         double elapsed = EmoteClient.elapsedTicks(player, state.getPartialTick());
-        if (elapsed >= 3 && state.getController() instanceof PonyTimedAnimationController<?> controller)
+        // 身体过渡期间，表情停在首帧，避免提前闭眼又睁开。
+        if (state.getController() instanceof PonyTimedAnimationController<?> controller
+                && (elapsed >= EmoteDefinitions.TRANSITION_TICKS || "expression_controller".equals(controller.getName())))
             controller.seekAnimation(PonyEmoteAnimations.phaseTicks(EmoteClient.action(player), elapsed));
     }
 

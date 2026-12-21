@@ -1,5 +1,7 @@
 package top.elysianherd.magicaland.client.animation;
 
+import top.elysianherd.magicaland.emote.EmoteDefinitions;
+
 import java.util.Arrays;
 import java.util.List;
 import com.eliotlash.mclib.math.Constant;
@@ -26,7 +28,7 @@ public final class PonyEmoteAnimations {
 
     public static double phaseTicks(String action, double elapsedTicks) {
         if (!Double.isFinite(elapsedTicks)) return 0;
-        double phase = Math.max(0, elapsedTicks - 3);
+        double phase = Math.max(0, elapsedTicks - EmoteDefinitions.TRANSITION_TICKS);
         return "ballet".equals(action) ? phase % 160 : phase;
     }
 

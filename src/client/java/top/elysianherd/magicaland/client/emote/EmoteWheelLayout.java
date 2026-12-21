@@ -1,7 +1,9 @@
 package top.elysianherd.magicaland.client.emote;
 
+import top.elysianherd.magicaland.emote.EmoteDefinitions;
+
 final class EmoteWheelLayout {
-    static final int ENTRIES = 2;
+    static final int ENTRIES = EmoteDefinitions.ACTIONS.size();
     static final int STOP = ENTRIES;
     static final double SECTOR = Math.PI * 2 / ENTRIES;
     static final double FIRST_ANGLE = Math.PI;

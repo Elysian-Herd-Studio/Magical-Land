@@ -2,7 +2,6 @@ package top.elysianherd.magicaland.client.emote;
 
 import top.elysianherd.magicaland.emote.EmoteDefinitions;
 
-/** 挥手有固定时长，芭蕾持续循环至停止。 */
 public final class EmotePlayback {
     private String expression = "auto";
     private String action = "";
