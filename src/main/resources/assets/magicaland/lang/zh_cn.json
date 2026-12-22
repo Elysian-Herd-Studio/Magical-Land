@@ -298,7 +298,7 @@
   "text.magicaland.mglskin.logout_title": "退出云预设登录？",
   "text.magicaland.mglskin.logout_confirm": "再次查看和管理云预设时，需要重新登录。",
   "text.magicaland.mglskin.upload": "上传预设",
-  "text.magicaland.mglskin.loading": "加载中...",
+  "text.magicaland.mglskin.loading": "加载中",
   "text.magicaland.mglskin.empty": "暂无共享预设",
   "text.magicaland.mglskin.url": "MGL Skin 地址",
   "text.magicaland.config.mglskin_url.name": "在线服务地址",

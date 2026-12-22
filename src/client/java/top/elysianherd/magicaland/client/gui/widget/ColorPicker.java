@@ -17,7 +17,7 @@ public class ColorPicker extends ClickableWidget {
     private final Consumer<String> onColorChanged;
     private Consumer<Boolean> onLockChanged;
     private Consumer<Boolean> onExpandedChanged;
-    private boolean expanded;
+    private DropdownAnimation disclosure;
     private String disclosureNarrationKey = "text.magicaland.config.color_details";
     private Supplier<String> automaticColor;
     private IntSupplier linkedTopColor;
@@ -69,25 +69,25 @@ public class ColorPicker extends ClickableWidget {
         this.onLockChanged = onLockChanged;
     }
 
-    public void setDisclosure(boolean expanded, Consumer<Boolean> onExpandedChanged) {
-        setDisclosure(expanded, onExpandedChanged, "text.magicaland.config.color_details");
+    public void setDisclosure(DropdownAnimation disclosure, Consumer<Boolean> onExpandedChanged) {
+        setDisclosure(disclosure, onExpandedChanged, "text.magicaland.config.color_details");
     }
 
-    public void setDisclosure(boolean expanded, Consumer<Boolean> onExpandedChanged, String narrationKey) {
-        this.expanded = expanded;
+    public void setDisclosure(DropdownAnimation disclosure, Consumer<Boolean> onExpandedChanged, String narrationKey) {
+        this.disclosure = disclosure;
         this.onExpandedChanged = onExpandedChanged;
         this.disclosureNarrationKey = narrationKey;
     }
 
     private void changeExpanded(boolean expanded) {
-        if (this.expanded == expanded) return;
-        this.expanded = expanded;
+        if (disclosure.isOpen() == expanded) return;
+        disclosure.setOpen(expanded);
         open = false;
         inputFocused = false;
         dragMode = DragMode.NONE;
         if (openPicker == this) openPicker = null;
         this.playDownSound(MinecraftClient.getInstance().getSoundManager());
-        onExpandedChanged.accept(expanded);
+        if (onExpandedChanged != null) onExpandedChanged.accept(expanded);
     }
 
     public void setLocked(boolean locked) {
@@ -188,9 +188,9 @@ public class ColorPicker extends ClickableWidget {
         this.dragMode = DragMode.NONE;
         this.inputFocused = false;
 
-        if (onExpandedChanged != null && mouseX >= getX() && mouseX < getX() + EditorStyle.DISCLOSURE_WIDTH
+        if (disclosure != null && mouseX >= getX() && mouseX < getX() + EditorStyle.DISCLOSURE_WIDTH
                 && mouseY >= getY() && mouseY < getY() + height) {
-            changeExpanded(!expanded);
+            changeExpanded(!disclosure.isOpen());
             return true;
         }
 
@@ -277,13 +277,13 @@ public class ColorPicker extends ClickableWidget {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (visible && active && isFocused() && !open && onExpandedChanged != null) {
+        if (visible && active && isFocused() && !open && disclosure != null) {
             if (keyCode == 262 || keyCode == 263) {
                 changeExpanded(keyCode == 262);
                 return true;
             }
             if (keyCode == 257 || keyCode == 335 || keyCode == 32) {
-                changeExpanded(!expanded);
+                changeExpanded(!disclosure.isOpen());
                 return true;
             }
         }
@@ -375,11 +375,10 @@ public class ColorPicker extends ClickableWidget {
     private void renderMainButton(DrawContext context, int mouseX, int mouseY) {
         boolean hovered = mouseX >= this.getX() && mouseY >= this.getY() && mouseX < this.getX() + this.width && mouseY < this.getY() + this.height;
         boolean linked = locked && automaticColor != null;
-        int background = open || hovered && !linked ? 0xFFE1E1E1 : linked ? 0xFFB0B0B0 : 0xFFD5D5D5;
+        int background = linked ? 0xFFB0B0B0 : EditorStyle.PANEL_COLOR;
         context.fill(getX(), getY(), getX() + width, getY() + height, background);
-        context.fill(getX(), getY() + height - 1, getX() + width, getY() + height, 0xFF959595);
 
-        int labelX = getX() + (onExpandedChanged == null ? 6 : EditorStyle.DISCLOSURE_WIDTH);
+        int labelX = getX() + (disclosure == null ? 6 : EditorStyle.DISCLOSURE_WIDTH);
         if (referenceColor != 0) {
             int top = getY() + height / 2 - 5;
             context.fill(labelX, top, labelX + 10, top + 10, 0xFF383838);
@@ -391,8 +390,8 @@ public class ColorPicker extends ClickableWidget {
         int ink = linked ? 0xFF515151 : 0xFF222222;
         context.drawText(textRenderer, textRenderer.trimToWidth(getMessage().getString(), Math.max(0, labelRight - labelX)),
                 labelX, getY() + (height - 8) / 2, ink, false);
-        if (onExpandedChanged != null) {
-            EditorStyle.disclosure(context, getX(), getY(), height, expanded,
+        if (disclosure != null) {
+            EditorStyle.disclosure(context, getX(), getY(), height, disclosure.progress(),
                     hovered && mouseX < getX() + EditorStyle.DISCLOSURE_WIDTH, ink);
         }
 
@@ -406,6 +405,9 @@ public class ColorPicker extends ClickableWidget {
         int previewX = this.getX() + this.width - previewWidth - 4;
         int previewY = this.getY() + (this.height - previewHeight) / 2;
 
+        if (!linked && (hovered || open)) {
+            context.drawBorder(previewX - 2, previewY - 2, previewWidth + 4, previewHeight + 4, 0xFFFFFFFF);
+        }
         context.fill(previewX - 1, previewY - 1, previewX + previewWidth + 1, previewY + previewHeight + 1, 0xFF303030);
         try {
             String hex = currentColor.startsWith("#") ? currentColor.substring(1) : currentColor;
@@ -492,9 +494,9 @@ public class ColorPicker extends ClickableWidget {
     @Override
     protected void appendClickableNarrations(NarrationMessageBuilder builder) {
         this.appendDefaultNarrations(builder);
-        if (onExpandedChanged != null) {
+        if (disclosure != null) {
             builder.put(net.minecraft.client.gui.screen.narration.NarrationPart.USAGE,
-                    Text.translatable(disclosureNarrationKey + (expanded ? ".collapse" : ".expand")));
+                    Text.translatable(disclosureNarrationKey + (disclosure.isOpen() ? ".collapse" : ".expand")));
         }
     }
 }

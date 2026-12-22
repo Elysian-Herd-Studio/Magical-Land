@@ -15,6 +15,7 @@ public class CustomButton extends PressableWidget {
     private final boolean showArrow;
     private final boolean textAlignLeft;
     private String valueText;
+    private DropdownAnimation disclosure;
     private int segmentCount;
     private int activeSegment;
     private static final String ARROW = "  →";
@@ -56,6 +57,10 @@ public class CustomButton extends PressableWidget {
 
     public void setValue(String value) {
         this.valueText = value;
+    }
+
+    public void setDisclosure(DropdownAnimation disclosure) {
+        this.disclosure = disclosure;
     }
 
     public void setSegments(int count, int active) {
@@ -126,6 +131,11 @@ public class CustomButton extends PressableWidget {
                 int arrowX = this.getX() + this.width - textRenderer.getWidth(ARROW) - 6;
                 context.drawTextWithShadow(textRenderer, ARROW, arrowX, textY, textColor);
             }
+        } else if (disclosure != null) {
+            String label = textRenderer.trimToWidth(getMessage().getString(), Math.max(0, width - EditorStyle.DISCLOSURE_WIDTH - 6));
+            int left = getX() + (width - textRenderer.getWidth(label) - EditorStyle.DISCLOSURE_WIDTH) / 2;
+            EditorStyle.disclosure(context, left, getY(), height, disclosure.progress(), false, textColor);
+            context.drawTextWithShadow(textRenderer, label, left + EditorStyle.DISCLOSURE_WIDTH, textY, textColor);
         } else {
             context.drawCenteredTextWithShadow(textRenderer,
                     textRenderer.trimToWidth(this.getMessage().getString(), Math.max(0, this.width - 10)),

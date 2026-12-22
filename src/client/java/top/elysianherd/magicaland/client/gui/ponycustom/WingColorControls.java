@@ -6,43 +6,43 @@ import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.RegionColors;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
+import top.elysianherd.magicaland.client.gui.widget.DropdownAnimation;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 import top.elysianherd.magicaland.client.gui.widget.Toggle;
 import top.elysianherd.magicaland.client.render.BodyColorRamp;
 
 public final class WingColorControls {
-    private static boolean expanded, spread;
+    private static final DropdownAnimation feathers = new DropdownAnimation();
+    private static boolean spread;
 
     private WingColorControls() {}
 
     public static boolean previewOpen() { return spread; }
 
     public static void resetPreview() {
-        expanded = false;
+        feathers.reset();
         spread = false;
     }
 
-    public static void add(PonyCustomPageContext context, SettingsList list, ModelConfig config,
-            int x, int width, int height) {
+    public static void add(SettingsList list, ModelConfig config, int x, int width, int height) {
         var wing = PonyCustomPageHelper.createBodyColorPicker(x, 0, width, height,
                 Text.translatable("text.magicaland.config.wing_color.name"), base(config), config.wingColorLocked,
                 color -> config.wingColor = color, locked -> config.wingColorLocked = locked);
-        wing.setDisclosure(expanded, show -> {
-            expanded = show;
-            spread = show;
-            context.refreshKeepingScroll();
-        });
-        list.addWidget(wing, SettingsList.Alignment.RIGHT);
-        if (!expanded) return;
-
         var preview = new Toggle(x, 0, width, height,
                 Text.translatable("text.magicaland.customize.wings.spread"), spread,
                 toggle -> spread = toggle.getState());
         preview.setTooltip(Tooltip.of(Text.translatable("text.magicaland.customize.wings.folded")));
-        list.addWidget(preview, SettingsList.Alignment.RIGHT);
-        for (int index = 0; index < config.wingSegments.length; index++) {
-            addSegment(list, config, x + 10, width - 10, height, index);
-        }
+        wing.setDisclosure(feathers, show -> {
+            spread = show;
+            preview.setState(show);
+        });
+        list.addWidget(wing, SettingsList.Alignment.RIGHT);
+        list.addDropdown(feathers, () -> {
+            list.addWidget(preview, SettingsList.Alignment.RIGHT);
+            for (int index = 0; index < config.wingSegments.length; index++) {
+                addSegment(list, config, x + 10, width - 10, height, index);
+            }
+        });
     }
 
     private static String base(ModelConfig config) {

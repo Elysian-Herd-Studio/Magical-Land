@@ -10,6 +10,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
+import top.elysianherd.magicaland.client.gui.widget.LoadingIndicator;
 import top.elysianherd.magicaland.client.network.MglSkinClient;
 
 import java.io.IOException;
@@ -22,6 +23,7 @@ public final class MglSkinAccountScreen extends Screen {
     private String username;
     private Identifier avatarTexture;
     private CustomButton refreshButton;
+    private LoadingIndicator loadingIndicator;
     private Text status = Text.empty();
     private int requestVersion;
     private boolean loaded, loading;
@@ -52,6 +54,7 @@ public final class MglSkinAccountScreen extends Screen {
                 text("account_edit"), false, button -> openEditor()));
         addDrawableChild(new CustomButton(formLeft, avatarY() + 124, formWidth, 24,
                 text("logout"), false, button -> confirmLogout()));
+        loadingIndicator = new LoadingIndicator(0, statusY(), width, textRenderer.fontHeight, 0xFFAAAAAA);
         if (!loaded) refresh();
     }
 
@@ -69,7 +72,7 @@ public final class MglSkinAccountScreen extends Screen {
         if (loading) return;
         if (!sameAccount()) { close(); return; }
         loaded = loading = true;
-        status = text("account_loading");
+        status = Text.empty();
         refreshButton.active = false;
         clearAvatar();
         int version = ++requestVersion;
@@ -162,6 +165,7 @@ public final class MglSkinAccountScreen extends Screen {
     }
 
     private int avatarY() { return Math.max(38, (height - 182) / 2); }
+    private int statusY() { return avatarY() + 160; }
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
@@ -187,11 +191,15 @@ public final class MglSkinAccountScreen extends Screen {
         }
         context.drawCenteredTextWithShadow(textRenderer, textRenderer.trimToWidth(username, formWidth),
                 width / 2, avatarY + 74, 0xFFFFFFFF);
-        int statusY = avatarY + 160;
-        var lines = textRenderer.wrapLines(status, formWidth);
-        int visibleLines = Math.max(0, (height - statusY - 8) / textRenderer.fontHeight);
-        for (int i = 0; i < Math.min(visibleLines, lines.size()); i++) context.drawCenteredTextWithShadow(textRenderer,
-                lines.get(i), width / 2, statusY + i * textRenderer.fontHeight, 0xFFAAAAAA);
+        if (loading) {
+            loadingIndicator.render(context, mouseX, mouseY, delta);
+        } else {
+            int statusY = statusY();
+            var lines = textRenderer.wrapLines(status, formWidth);
+            int visibleLines = Math.max(0, (height - statusY - 8) / textRenderer.fontHeight);
+            for (int i = 0; i < Math.min(visibleLines, lines.size()); i++) context.drawCenteredTextWithShadow(textRenderer,
+                    lines.get(i), width / 2, statusY + i * textRenderer.fontHeight, 0xFFAAAAAA);
+        }
         super.render(context, mouseX, mouseY, delta);
     }
 

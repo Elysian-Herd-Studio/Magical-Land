@@ -8,6 +8,7 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.tooltip.Tooltip;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableTextContent;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,6 +28,7 @@ import top.elysianherd.magicaland.client.gui.ponymanager.PonyManagerLayout;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 import top.elysianherd.magicaland.client.gui.widget.HorizontalTabBar;
+import top.elysianherd.magicaland.client.gui.widget.LoadingIndicator;
 import top.elysianherd.magicaland.client.gui.widget.ViewCube;
 import top.elysianherd.magicaland.client.network.MglSkinClient;
 import top.elysianherd.magicaland.client.network.MglSkinClient.RemoteSkin;
@@ -47,6 +49,7 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
     private PonyManagerLayout layout;
     private PonyPreviewRenderer renderer;
     private ModelGridWidget grid;
+    private LoadingIndicator loadingIndicator;
     private List<ModelEntry> entries = List.of();
     private ModelEntry selected;
     private boolean refreshRequested, draggingPreview, previewError, menuOpen;
@@ -165,9 +168,23 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         if (layout.model().width() >= 170 && layout.model().height() >= 140)
             control(new ViewCube(layout.model().right() - 46, layout.model().y() + 2, 44, 44, this));
         if (grid != null) control(grid);
+        loadingIndicator = createLoadingIndicator();
+        if (loadingIndicator != null) addDrawable(loadingIndicator);
         if (tab == Tab.LOCAL) localActions();
         else remoteActions();
         if (menuOpen) addMenu();
+    }
+
+    private LoadingIndicator createLoadingIndicator() {
+        if (tab == Tab.LOCAL || error != null) return null;
+        Text status = cloud.status(shared());
+        if (!(status.getContent() instanceof TranslatableTextContent translation)
+                || !translation.getKey().equals("text.magicaland.mglskin.loading")) return null;
+        Rect area = layout.grid();
+        boolean empty = entries.isEmpty();
+        int top = empty ? area.y() : area.bottom();
+        int bottom = empty ? area.bottom() : layout.actions().y();
+        return new LoadingIndicator(area.x(), top, area.width(), bottom - top, empty ? 0xFF39373C : 0xFF28252A);
     }
 
     private void localActions() {
@@ -354,8 +371,10 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
     }
 
     private void renderInfo(DrawContext draw, int mouseX, int mouseY) {
+        if (loadingIndicator != null) return;
         Rect area = layout.grid(), row = layout.actions();
         int y = row.y() - 13;
+        boolean hovered = !menuOpen && mouseY >= y - 2 && mouseY < row.y() && mouseX >= row.x() && mouseX < row.right();
         Text message = error != null ? error : tab == Tab.LOCAL ? Text.empty() : cloud.status(shared());
         if (entries.isEmpty()) {
             Text hint = !message.getString().isEmpty() ? message : loginRequired() ? online("cloud_login_hint")
@@ -372,7 +391,7 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         if (!message.getString().isEmpty()) {
             draw.drawText(textRenderer, textRenderer.trimToWidth(message.getString(), row.width()), row.x(), y,
                     error == null ? 0xFF28252A : 0xFF8D1C18, false);
-            if (!menuOpen && mouseY >= y - 2 && mouseY < row.y() && mouseX >= row.x() && mouseX < row.right()) setTooltip(message);
+            if (hovered) setTooltip(message);
             return;
         }
         if (selected == null) return;
@@ -387,8 +406,7 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         draw.drawText(textRenderer, label, right, y, 0xFF414045, false);
         draw.drawText(textRenderer, textRenderer.trimToWidth(selected.name(), right - row.x() - 6),
                 row.x(), y, 0xFF211E24, false);
-        if (!menuOpen && mouseY >= y - 2 && mouseY < row.y() && mouseX >= row.x() && mouseX < row.right())
-            setTooltip(Text.literal(selected.name()).append(" · ").append(detail));
+        if (hovered) setTooltip(Text.literal(selected.name()).append(" · ").append(detail));
     }
 
     private void renderPreview(DrawContext context, ModelConfig model, int mouseX, int mouseY, float delta) {

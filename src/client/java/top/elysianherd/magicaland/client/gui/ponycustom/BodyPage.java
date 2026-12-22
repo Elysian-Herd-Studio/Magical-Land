@@ -8,6 +8,7 @@ import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
+import top.elysianherd.magicaland.client.gui.widget.DropdownAnimation;
 import top.elysianherd.magicaland.client.render.BodyColorRamp;
 import top.elysianherd.magicaland.client.render.BodyPalette;
 import top.elysianherd.magicaland.client.gui.widget.SectionLabel;
@@ -16,7 +17,7 @@ import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 
 public class BodyPage implements PonyCustomPage {
     private final BodyPatternsControls patterns = new BodyPatternsControls();
-    private boolean shadingExpanded;
+    private final DropdownAnimation shading = new DropdownAnimation();
 
     @Override
     public void onLeave() {
@@ -26,7 +27,7 @@ public class BodyPage implements PonyCustomPage {
 
     @Override
     public void onEnter() {
-        shadingExpanded = false;
+        shading.reset();
         patterns.reset();
     }
 
@@ -44,18 +45,15 @@ public class BodyPage implements PonyCustomPage {
         ColorPicker body = new ColorPicker(buttonX, 0, buttonWidth, buttonHeight,
                 Text.translatable("text.magicaland.config.body_color.name"), config.bodyColor,
                 PonyCustomPageHelper::setBodyColor);
-        body.setDisclosure(shadingExpanded, expanded -> {
-            shadingExpanded = expanded;
-            context.refreshKeepingScroll();
-        });
+        body.setDisclosure(shading, null);
         list.addWidget(body, SettingsList.Alignment.RIGHT);
-        if (shadingExpanded) {
+        list.addDropdown(shading, () -> {
             addShadingMode(context, list, config, buttonX + 12, buttonWidth - 12, buttonHeight);
             if (!"legacy".equals(config.bodyShadingMode)) {
                 addShadingControls(context, list, config, buttonX + 12, buttonWidth - 12, buttonHeight);
             }
             addPartColors(list, config, buttonX + 12, buttonWidth - 12, buttonHeight);
-        }
+        });
         patterns.addBody(context, list, config, buttonX, buttonWidth);
         list.addWidget(new CustomButton(buttonX, 0, buttonWidth, buttonHeight,
                 Text.translatable("text.magicaland.customize.body.paint"), false, button -> {
@@ -122,7 +120,7 @@ public class BodyPage implements PonyCustomPage {
                     ModelManager.saveActiveModel();
                     context.refreshKeepingScroll();
                 }), SettingsList.Alignment.RIGHT);
-        if (config.showWings) WingColorControls.add(context, list, config, x, width, height);
+        if (config.showWings) WingColorControls.add(list, config, x, width, height);
     }
 
     private void addTransferActions(PonyCustomPageContext context, SettingsList list, int x, int width) {

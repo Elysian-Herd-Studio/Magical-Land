@@ -7,12 +7,16 @@ import net.minecraft.client.gui.Selectable;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.gui.widget.ElementListWidget;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 public class SettingsList extends ElementListWidget<SettingsList.Entry> {
+    private record Dropdown(DropdownAnimation animation, int first, int end) {}
+
+    private final List<Dropdown> dropdowns = new ArrayList<>();
     private double targetScrollAmount = 0.0;
     private boolean isDraggingScrollbar = false;
     private final int originalTop;
@@ -62,6 +66,31 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
         this.addEntry(new Entry(widget, this, alignment));
     }
 
+    public void addDropdown(DropdownAnimation animation, Runnable addRows) {
+        int first = children().size();
+        addRows.run();
+        Dropdown dropdown = new Dropdown(animation, first, children().size());
+        for (int i = first; i < dropdown.end; i++) children().get(i).dropdown = animation;
+        dropdowns.add(dropdown);
+        updateDropdown(dropdown);
+    }
+
+    private void updateDropdown(Dropdown dropdown) {
+        int height = 0;
+        for (int i = dropdown.first; i < dropdown.end; i++) height += fullRowHeight(i);
+        int remaining = Math.round(height * dropdown.animation.progress());
+        for (int i = dropdown.first; i < dropdown.end; i++) {
+            Entry entry = children().get(i);
+            int full = fullRowHeight(i);
+            entry.visibleHeight = Math.min(full, Math.max(0, remaining));
+            if (!entry.isInteractive()) {
+                if (entry.getFocused() != null) entry.setFocused(null);
+                if (entry == getFocused()) setFocused(null);
+            }
+            remaining -= full;
+        }
+    }
+
     private void prepareAnimation(ClickableWidget widget) {
         if (widget instanceof Toggle toggle) {
             String key = toggle.animationKey();
@@ -88,8 +117,13 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
         toggleOccurrences.clear();
     }
 
-    private int rowHeight(int index) {
+    private int fullRowHeight(int index) {
         return Math.max(itemHeight, children().get(index).widget.getHeight() + 4);
+    }
+
+    private int rowHeight(int index) {
+        Entry entry = children().get(index);
+        return entry.dropdown == null ? fullRowHeight(index) : entry.visibleHeight;
     }
 
     private int rowOffset(int index) {
@@ -133,11 +167,15 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
 
     @Override
     protected void renderList(DrawContext context, int mouseX, int mouseY, float delta) {
+        int rowY = getRowTop(0);
         for (int i = 0; i < children().size(); i++) {
-            int rowY = getRowTop(i);
-            if (rowY >= bottom || rowY + rowHeight(i) <= top) continue;
-            children().get(i).render(context, i, rowY, getRowLeft(), getRowWidth(), rowHeight(i) - 4,
-                    mouseX, mouseY, isMouseOver(mouseX, mouseY) && mouseY >= rowY && mouseY < rowY + rowHeight(i), delta);
+            if (rowY >= bottom) break;
+            int height = rowHeight(i);
+            if (height > 0 && rowY + height > top) {
+                children().get(i).render(context, i, rowY, getRowLeft(), getRowWidth(), height - 4,
+                        mouseX, mouseY, isMouseOver(mouseX, mouseY) && mouseY >= rowY && mouseY < rowY + height, delta);
+            }
+            rowY += height;
         }
     }
 
@@ -158,6 +196,7 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        for (Dropdown dropdown : dropdowns) updateDropdown(dropdown);
         this.targetScrollAmount = net.minecraft.util.math.MathHelper.clamp(this.targetScrollAmount, 0.0,
                 this.getMaxScroll());
         if (Math.abs(this.targetScrollAmount - this.getScrollAmount()) > 0.1) {
@@ -169,8 +208,11 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
         }
 
         context.getMatrices().push();
-        this.renderList(context, mouseX, mouseY, delta);
-        context.getMatrices().pop();
+        try {
+            this.renderList(context, mouseX, mouseY, delta);
+        } finally {
+            context.getMatrices().pop();
+        }
 
         int maxScroll = this.getMaxScroll();
         if (maxScroll > 0) {
@@ -200,16 +242,22 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
             }
         }
         if (!isMouseOver(mouseX, mouseY)) return false;
-        for (int index = 0; index < children().size(); index++) {
+        int rowY = getRowTop(0);
+        for (int index = 0; index < children().size() && mouseY >= rowY; index++) {
+            int height = rowHeight(index);
+            if (mouseY >= rowY + height) {
+                rowY += height;
+                continue;
+            }
             Entry entry = children().get(index);
-            int rowY = getRowTop(index);
-            if (mouseY < rowY || mouseY >= rowY + rowHeight(index)) continue;
+            if (!entry.isInteractive()) return false;
             entry.position(getRowLeft(), rowY, getRowWidth());
             if (entry.mouseClicked(mouseX, mouseY, button)) {
                 setFocused(entry);
                 if (button == 0) setDragging(true);
                 return true;
             }
+            return false;
         }
         return false;
     }
@@ -252,6 +300,7 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
         
         Element focused = this.getFocused();
         if (focused instanceof Entry entry) {
+            if (!entry.isInteractive()) return false;
             if (entry.widget.mouseDragged(mouseX, mouseY, button, deltaX, deltaY)) {
                 return true;
             }
@@ -268,6 +317,8 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
         public final ClickableWidget widget;
         private final SettingsList parent;
         private final Alignment alignment;
+        private DropdownAnimation dropdown;
+        private int visibleHeight;
 
         public Entry(ClickableWidget widget, SettingsList parent) {
             this(widget, parent, Alignment.CENTER);
@@ -279,14 +330,18 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
             this.alignment = alignment;
         }
 
+        public boolean isInteractive() {
+            return dropdown == null || dropdown.isOpen() && visibleHeight >= widget.getHeight();
+        }
+
         @Override
         public List<? extends Element> children() {
-            return Collections.singletonList(this.widget);
+            return isInteractive() ? Collections.singletonList(widget) : Collections.emptyList();
         }
 
         @Override
         public List<? extends Selectable> selectableChildren() {
-            return Collections.singletonList(this.widget);
+            return isInteractive() ? Collections.singletonList(widget) : Collections.emptyList();
         }
 
         private void position(int x, int y, int entryWidth) {
@@ -297,15 +352,21 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
 
         @Override
         public boolean isMouseOver(double x, double y) {
-            return parent.isMouseOver(x, y) && widget.isMouseOver(x, y);
+            return isInteractive() && parent.isMouseOver(x, y) && widget.isMouseOver(x, y);
         }
 
         @Override
         public void render(DrawContext context, int index, int y, int x, int entryWidth, int entryHeight, int mouseX,
                 int mouseY, boolean hovered, float tickDelta) {
             position(x, y, entryWidth);
-
-            this.widget.render(context, mouseX, mouseY, tickDelta);
+            boolean clip = dropdown != null && visibleHeight < widget.getHeight();
+            boolean interactive = isInteractive();
+            if (clip) context.enableScissor(x, y, x + entryWidth, y + visibleHeight);
+            try {
+                widget.render(context, interactive ? mouseX : -1, interactive ? mouseY : -1, tickDelta);
+            } finally {
+                if (clip) context.disableScissor();
+            }
         }
     }
 }

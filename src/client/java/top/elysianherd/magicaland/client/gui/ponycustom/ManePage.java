@@ -10,6 +10,7 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
+import top.elysianherd.magicaland.client.gui.widget.DropdownAnimation;
 import top.elysianherd.magicaland.client.gui.widget.HorizontalTabBar;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 import top.elysianherd.magicaland.client.render.BodyPalette;
@@ -22,7 +23,7 @@ public class ManePage implements PonyCustomPage {
     private static final String HOVER_GOLD = "#FFD234";
     private final HorizontalTabBar partTabs = createPartTabs();
     private Part selectedPart = Part.FRONT;
-    private boolean streaksExpanded;
+    private final DropdownAnimation streaks = new DropdownAnimation();
     private int hoveredRegion = -1;
     private PonyCustomPageContext context;
 
@@ -36,7 +37,7 @@ public class ManePage implements PonyCustomPage {
     @Override
     public void onEnter() {
         selectedPart = Part.FRONT;
-        streaksExpanded = false;
+        streaks.reset();
         hoveredRegion = -1;
     }
 
@@ -49,7 +50,7 @@ public class ManePage implements PonyCustomPage {
     public ModelConfig previewConfig(ModelConfig config) {
         int region = hoveredRegion;
         hoveredRegion = -1;
-        if (!streaksExpanded || region < 0 || config == null || ColorPicker.openPicker != null) return config;
+        if (!streaks.isOpen() || region < 0 || config == null || ColorPicker.openPicker != null) return config;
         return ManeDye.previewRegion(config, selectedPart, region, HOVER_GOLD);
     }
 
@@ -73,15 +74,11 @@ public class ManePage implements PonyCustomPage {
             context.refreshKeepingScroll();
         }), SettingsList.Alignment.RIGHT);
         boolean supportsStreaks = ManeDye.supports(config, part);
-        list.addWidget(new ManeColorRow(x, width, context, config, part, list, streaksExpanded,
-                supportsStreaks ? () -> {
-                    streaksExpanded = !streaksExpanded;
-                    hoveredRegion = -1;
-                    context.refreshKeepingScroll();
-                } : null), SettingsList.Alignment.RIGHT);
-        if (supportsStreaks && streaksExpanded) {
+        list.addWidget(new ManeColorRow(x, width, context, config, part, list,
+                supportsStreaks ? streaks : null), SettingsList.Alignment.RIGHT);
+        if (supportsStreaks) {
             int indent = width >= 160 ? 12 : 4;
-            addRegions(list, config, part, x + indent, width - indent);
+            list.addDropdown(streaks, () -> addRegions(list, config, part, x + indent, width - indent));
         }
         list.addWidget(new StyleGridWidget(x, width, config, stylePart, () -> styleId(config, part), style -> {
             context.focusPart(stylePart);

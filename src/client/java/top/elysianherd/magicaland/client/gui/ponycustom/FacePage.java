@@ -6,19 +6,20 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
+import top.elysianherd.magicaland.client.gui.widget.DropdownAnimation;
 import top.elysianherd.magicaland.client.gui.widget.SectionLabel;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 import top.elysianherd.magicaland.client.render.IrisPalette;
 import top.elysianherd.magicaland.client.render.BodyPalette;
 
 public class FacePage implements PonyCustomPage {
-    private boolean irisExpanded;
-    private boolean advancedEyesExpanded;
+    private final DropdownAnimation iris = new DropdownAnimation();
+    private final DropdownAnimation advancedEyes = new DropdownAnimation();
 
     @Override
     public void onEnter() {
-        irisExpanded = false;
-        advancedEyesExpanded = false;
+        iris.reset();
+        advancedEyes.reset();
     }
 
     @Override
@@ -58,13 +59,12 @@ public class FacePage implements PonyCustomPage {
                     config.irisColor = color;
                     ModelManager.requestSaveActiveModel();
                 });
-        base.setDisclosure(irisExpanded, expanded -> {
-            irisExpanded = expanded;
-            context.refreshKeepingScroll();
-        }, "text.magicaland.config.iris_details");
+        base.setDisclosure(iris, null, "text.magicaland.config.iris_details");
         list.addWidget(base, SettingsList.Alignment.RIGHT);
-        if (!irisExpanded) return;
+        list.addDropdown(iris, () -> addIrisDetails(context, list, config, x, width, height));
+    }
 
+    private void addIrisDetails(PonyCustomPageContext context, SettingsList list, ModelConfig config, int x, int width, int height) {
         ColorPicker light = new PartColorPicker(context, PonyStylePart.EYE, x + 12, 0, width - 12, height,
                 Text.translatable("text.magicaland.config.iris_light_color.name"), BodyPalette.hex(IrisPalette.light(config)), color -> {
                     config.irisLightColor = color;
@@ -88,14 +88,17 @@ public class FacePage implements PonyCustomPage {
     }
 
     private void addAdvancedEyes(PonyCustomPageContext context, SettingsList list, ModelConfig config, int x, int width, int height) {
-        list.addWidget(new CustomButton(x, 0, width, height,
-                Text.literal(advancedEyesExpanded ? "\u25bc " : "\u25b6 ").append(Text.translatable("text.magicaland.config.advanced_eyes.name")),
-                false, button -> {
+        CustomButton header = new CustomButton(x, 0, width, height,
+                Text.translatable("text.magicaland.config.advanced_eyes.name"), false, button -> {
                     context.focusPart(PonyStylePart.EYE);
-                    advancedEyesExpanded = !advancedEyesExpanded;
-                    context.refreshKeepingScroll();
-                }), SettingsList.Alignment.RIGHT);
-        if (!advancedEyesExpanded) return;
+                    advancedEyes.setOpen(!advancedEyes.isOpen());
+                });
+        header.setDisclosure(advancedEyes);
+        list.addWidget(header, SettingsList.Alignment.RIGHT);
+        list.addDropdown(advancedEyes, () -> addEyeDetails(context, list, config, x, width, height));
+    }
+
+    private void addEyeDetails(PonyCustomPageContext context, SettingsList list, ModelConfig config, int x, int width, int height) {
         addEyeColor(context, list, x, width, height, "eyelash", config.eyelashColor, color -> config.eyelashColor = color);
         addEyeColor(context, list, x, width, height, "sclera", config.scleraColor, color -> config.scleraColor = color);
         addEyeColor(context, list, x, width, height, "pupil", config.pupilColor, color -> config.pupilColor = color);

@@ -298,7 +298,7 @@
   "text.magicaland.mglskin.logout_title": "Log out of Cloud Presets?",
   "text.magicaland.mglskin.logout_confirm": "You will need to log in again to view and manage your cloud presets.",
   "text.magicaland.mglskin.upload": "Upload preset",
-  "text.magicaland.mglskin.loading": "Loading...",
+  "text.magicaland.mglskin.loading": "Loading",
   "text.magicaland.mglskin.empty": "No shared presets",
   "text.magicaland.mglskin.url": "MGL Skin URL",
   "text.magicaland.config.mglskin_url.name": "Online service URL",

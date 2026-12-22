@@ -1,6 +1,7 @@
 package top.elysianherd.magicaland.client.gui.widget;
 
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.util.math.RotationAxis;
 
 public final class EditorStyle {
     public static final int PANEL_COLOR = 0xFFC6C6C6;
@@ -12,9 +13,25 @@ public final class EditorStyle {
         int r = x + w, b = y + h;
         draw.fill(x + 2, y, r - 2, b, OUTLINE);
         draw.fill(x, y + 2, r, b - 2, OUTLINE);
-        draw.fill(x + 1, y + 1, r - 1, b - 1, 0xFF555555);
-        draw.fill(x + 1, y + 1, r - 3, b - 3, 0xFFF7F7F7);
-        draw.fill(x + 3, y + 3, r - 3, b - 3, color);
+        bevel(draw, x, y, r, b, color, false);
+    }
+
+    public static void sideTab(DrawContext draw, int x, int y, int right, int height,
+            boolean selected, boolean hovered, boolean focused) {
+        int bottom = y + height;
+        int outline = focused ? 0xFFFFE397 : OUTLINE;
+        int color = selected ? PANEL_COLOR : hovered ? 0xFFA6B0C5 : 0xFF888888;
+        draw.fill(x + 2, y, right, bottom, outline);
+        draw.fill(x, y + 2, right, bottom - 2, outline);
+        bevel(draw, x, y, right, bottom, color, selected);
+    }
+
+    private static void bevel(DrawContext draw, int x, int y, int right, int bottom, int color, boolean openRight) {
+        // 标签与面板共用一列描边，选中时顶边高光和底色接到面板内沿。
+        int innerRight = openRight ? right + 2 : right - 3;
+        draw.fill(x + 1, y + 1, openRight ? right : right - 1, bottom - 1, 0xFF555555);
+        draw.fill(x + 1, y + 1, innerRight, bottom - 3, 0xFFF7F7F7);
+        draw.fill(x + 3, y + 3, innerRight, bottom - 3, color);
     }
 
     public static void popupPanel(DrawContext draw, int x, int y, int w, int h) {
@@ -31,15 +48,28 @@ public final class EditorStyle {
         draw.fill(x + 2, y + 2, x + w - 2, y + h - 2, fill);
     }
 
+    public static void tab(DrawContext draw, int x, int y, int right, boolean hovered, boolean selected) {
+        if (hovered) draw.fill(x, y, right, y + 18, 0x30FFFFFF);
+        if (selected) draw.fill(x, y + 17, right, y + 20, 0xFF343138);
+        else {
+            draw.fill(x, y + 18, right, y + 19, 0xFF78757B);
+            draw.fill(x, y + 19, right, y + 20, 0xFFEEEEEE);
+        }
+    }
+
     public static final int DISCLOSURE_WIDTH = 18;
 
-    public static void disclosure(DrawContext draw, int left, int top, int height, boolean expanded,
+    public static void disclosure(DrawContext draw, int left, int top, int height, float progress,
             boolean hovered, int color) {
         if (hovered) draw.fill(left + 2, top + 2, left + DISCLOSURE_WIDTH - 2, top + height - 2, 0xFFC2C2C2);
-        int x = left + 6, y = top + height / 2;
-        for (int i = 0; i < 4; i++) {
-            if (expanded) draw.fill(x + i, y - 2 + i, x + 7 - i, y - 1 + i, color);
-            else draw.fill(x + i, y - 3 + i, x + i + 1, y + 4 - i, color);
+        var matrices = draw.getMatrices();
+        matrices.push();
+        try {
+            matrices.translate(left + DISCLOSURE_WIDTH / 2, top + height / 2 + 1, 0);
+            matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(progress * 90));
+            for (int i = 0; i < 4; i++) draw.fill(i - 3, i - 4, i - 2, 3 - i, color);
+        } finally {
+            matrices.pop();
         }
     }
 

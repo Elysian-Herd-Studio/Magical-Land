@@ -20,7 +20,14 @@ public final class CustomizationLayoutTest {
                 check(!model.contains(model.right(), model.y()), "right edge exclusive");
                 check(!model.contains(model.x(), model.bottom()), "bottom edge exclusive");
                 check(model.contains(model.x(), model.y()), "inside hit test");
-                checks += 11;
+                for (int i = 0; i < 4; i++) {
+                    var tab = layout.tab(i);
+                    check(tab.x() > preview.right(), "tab clear of model");
+                    check(tab.right() == details.x() + 1, "tab meets panel border");
+                    check(tab.y() >= (i == 0 ? details.y() : layout.tab(i - 1).bottom()), "distinct tabs");
+                    check(tab.bottom() <= details.bottom(), "tab fits height");
+                }
+                checks += 27;
             }
         }
         System.out.println("PASS CustomizationLayoutTest: " + checks + " layout and hit-target checks (320x240 to 1920x1080).");
