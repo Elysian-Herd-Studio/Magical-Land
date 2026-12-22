@@ -1,227 +1,320 @@
 package top.elysianherd.magicaland.client.emote;
 
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.minecraft.client.MinecraftClient;
+import java.util.ArrayList;
+import java.util.List;
+
+import net.minecraft.util.Util;
+import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
-import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
-
-import static top.elysianherd.magicaland.emote.EmoteDefinitions.ACTIONS;
+import top.elysianherd.magicaland.client.config.Config;
+import top.elysianherd.magicaland.client.emote.EmoteBarLayout.Cell;
+import top.elysianherd.magicaland.client.emote.EmoteBarLayout.Kind;
+import top.elysianherd.magicaland.emote.EmoteDefinitions;
 
 public final class EmoteWheelScreen extends Screen {
-    private static final double SECTOR = EmoteWheelLayout.SECTOR;
-    private static KeyBinding wheelKey;
-    private EmoteWheelPixels pixels;
-    private int selected = -1;
-    private boolean keyboardSelection;
-    private boolean releaseHandled;
-    private boolean unavailable;
-    private double lastMouseX = Double.NaN;
-    private double lastMouseY = Double.NaN;
+    enum Mode { BAR, QUICK, EDIT }
 
-    public EmoteWheelScreen() {
-        super(Text.translatable("text.magicaland.emote.wheel"));
+    private final EmoteMenuRenderer renderer = new EmoteMenuRenderer();
+    private final List<Cell> cells = new ArrayList<>();
+    private EmotePalette palette;
+    private EmoteBarLayout bar;
+    private EmoteWheelLayout wheel;
+    private Mode mode, returnTo;
+    private int tab;
+    private KeyBinding heldKey, pressedKey;
+    private long heldAt, pressedAt, slideAt, unavailableUntil;
+    private Cell hover, focused, armed, pressed;
+    private boolean dragging;
+    private double pressX, pressY;
+    private long hoverSince;
+
+    public EmoteWheelScreen() { this(null, 0); }
+
+    EmoteWheelScreen(KeyBinding opener, long since) {
+        super(Text.translatable("text.magicaland.emote." + (opener == null ? "bar" : "wheel")));
+        mode = opener == null ? Mode.BAR : Mode.QUICK;
+        heldKey = opener;
+        heldAt = since;
+        slideAt = Util.getMeasuringTimeMs();
+        palette = new EmotePalette(Config.getInstance().emoteWheel);
     }
+
+    public static void register() { EmoteKeys.register(); }
+    @Override public boolean shouldPause() { return false; }
 
     @Override
     protected void init() {
-        pixels = EmoteWheelPixels.create(width, height);
-    }
-
-    public static void register() {
-        wheelKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.magicaland.emote",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_G, "category.magicaland.keys"));
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (wheelKey.wasPressed()) {
-                if (client.currentScreen == null && client.isWindowFocused() && EmoteClient.canOpen()) {
-                    client.setScreen(new EmoteWheelScreen());
-                }
-            }
-        });
-    }
-
-    private static boolean keyHeld() {
-        InputUtil.Key key = KeyBindingHelper.getBoundKeyOf(wheelKey);
-        if (key.getCode() < 0) return false;
-        long window = MinecraftClient.getInstance().getWindow().getHandle();
-        if (key.getCategory() == InputUtil.Type.MOUSE) {
-            return GLFW.glfwGetMouseButton(window, key.getCode()) == GLFW.GLFW_PRESS;
+        cells.clear();
+        hover = focused = pressed = armed = null;
+        dragging = false;
+        List<String> recent = EmotePalette.recent(Config.getInstance().recentEmotes, null);
+        bar = EmoteBarLayout.create(width, height, tab, mode == Mode.EDIT, recent);
+        if (mode != Mode.QUICK) cells.addAll(bar.cells());
+        if (mode == Mode.BAR) {
+            wheel = null;
+            return;
         }
-        // Scan-code bindings are released by keyReleased instead of key-symbol polling.
-        return key.getCategory() != InputUtil.Type.KEYSYM || InputUtil.isKeyPressed(window, key.getCode());
+        wheel = EmoteWheelLayout.of(mode == Mode.EDIT ? bar.panel().x() : width, height);
+        for (int i = 0; i < EmoteWheelLayout.ENTRIES; i++) {
+            cells.add(new Cell(Kind.SLOT, i, palette.slots().get(i), wheel.icon(i)));
+        }
+        cells.add(new Cell(Kind.CENTER, 0, mode == Mode.EDIT ? "done" : "edit", wheel.center()));
     }
 
-    @Override
-    public boolean shouldPause() {
-        return false;
+    private void edit() {
+        heldKey = null;
+        returnTo = mode;
+        if (mode == Mode.QUICK) slideAt = Util.getMeasuringTimeMs();
+        mode = Mode.EDIT;
+        unavailableUntil = 0;
+        init();
+    }
+
+    private void leaveEditor(boolean save) {
+        Config config = Config.getInstance();
+        if (save && !palette.slots().equals(config.emoteWheel)) {
+            config.emoteWheel = palette.slots();
+            Config.save();
+        }
+        palette = new EmotePalette(config.emoteWheel);
+        mode = returnTo;
+        init();
+    }
+
+    private void cancel() {
+        if (mode == Mode.EDIT) leaveEditor(false);
+        else close();
+    }
+
+    private int slide() {
+        double progress = Math.max(0, Math.min(1, (Util.getMeasuringTimeMs() - slideAt) / 155.0));
+        return (int) Math.round((width - bar.panel().x()) * Math.pow(1 - progress, 3));
+    }
+
+    private Cell at(double x, double y) {
+        double panelX = x - slide();
+        if (mode != Mode.QUICK && bar.panel().contains(panelX, y)) {
+            for (var cell : bar.cells()) if (cell.rect().contains(panelX, y)) return cell;
+        }
+        if (wheel == null) return null;
+        if (wheel.center().contains(x, y)) return cells.get(cells.size() - 1);
+        int slot = wheel.entryAt(x, y, heldKey != null);
+        return slot < 0 ? null : cells.get(cells.size() - EmoteWheelLayout.ENTRIES - 1 + slot);
     }
 
     @Override
     public void tick() {
         if (client == null || !client.isWindowFocused() || !EmoteClient.canOpen()) {
             close();
-        } else if (!releaseHandled && !keyHeld()) {
-            releaseHandled = true;
-            choose();
-        }
-    }
-
-    private double radius() {
-        return EmoteWheelLayout.radius(width, height);
-    }
-
-    private int entryAt(double mouseX, double mouseY) {
-        return EmoteWheelLayout.entryAt(width, height, mouseX, mouseY);
-    }
-
-    private void trackMouse(double mouseX, double mouseY) {
-        if (Double.isNaN(lastMouseX)) {
-            lastMouseX = mouseX;
-            lastMouseY = mouseY;
             return;
         }
-        if (mouseX != lastMouseX || mouseY != lastMouseY) {
-            keyboardSelection = false;
-            unavailable = false;
-            lastMouseX = mouseX;
-            lastMouseY = mouseY;
-            selected = entryAt(mouseX, mouseY);
-        } else if (!keyboardSelection) {
-            selected = entryAt(mouseX, mouseY);
-        }
+        if (heldKey != null && !EmoteKeys.held(heldKey)) releaseWheel();
+        if (pressedKey == EmoteKeys.bar && mode == Mode.BAR && Util.getMeasuringTimeMs() - pressedAt >= EmoteKeys.HOLD_MS) edit();
     }
 
-    private void choose() {
-        if (client == null || !client.isWindowFocused() || !EmoteClient.canOpen() || selected < 0) {
-            close();
-        } else if (EmoteClient.select(selected == EmoteWheelLayout.STOP ? "stop" : ACTIONS.get(selected))) {
-            close();
-        } else {
-            unavailable = true;
-        }
+    private void releaseWheel() {
+        boolean confirm = heldKey == EmoteKeys.bar || Util.getMeasuringTimeMs() - heldAt >= EmoteKeys.HOLD_MS;
+        heldKey = null;
+        if (!confirm) return;
+        Cell selection = focused == null ? hover : focused;
+        if (selection != null && selection.kind() == Kind.SLOT) use(selection.id());
+        else close();
     }
 
-    @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        trackMouse(mouseX, mouseY);
-        context.fill(0, 0, width, height, 0x50000000);
-        double radius = radius();
-        String active = EmoteClient.selectedAction();
-        VertexConsumer vertices = context.getVertexConsumers().getBuffer(RenderLayer.getGui());
-        Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
-        for (var span : pixels.spans()) rectangle(vertices, matrix, span, pixels.step(), 0x70000000);
-        for (var span : pixels.spans()) {
-            boolean playing = span.slot() < EmoteWheelLayout.ENTRIES && ACTIONS.get(span.slot()).equals(active);
-            rectangle(vertices, matrix, span, 0, EmoteWheelPixels.color(span.shade(), selected == span.slot(), playing));
+    private void use(String id) {
+        if (client == null || !client.isWindowFocused() || !EmoteClient.canOpen()) {
+            close();
+            return;
         }
-        context.draw();
-        int textWidth = Math.max(24, (int) (radius * .60));
-        for (int entry = 0; entry < EmoteWheelLayout.ENTRIES; entry++) {
-            double angle = EmoteWheelLayout.FIRST_ANGLE + entry * SECTOR;
-            int x = width / 2 + (int) Math.round(Math.cos(angle) * radius * .71);
-            int y = height / 2 + (int) Math.round(Math.sin(angle) * radius * .71) - 4;
-            context.drawCenteredTextWithShadow(textRenderer,
-                    textRenderer.trimToWidth(label(entry).getString(), textWidth), x, y,
-                    entry == selected ? 0xFFFFFF : 0xDFDFDF);
-            if (ACTIONS.get(entry).equals(active)) {
-                context.fill(x + 12, y - 9, x + 18, y - 3, 0xFF191919);
-                context.fill(x + 13, y - 8, x + 17, y - 4, 0xFF79BF65);
-                context.fill(x + 13, y - 8, x + 16, y - 7, 0xFFC1E9AB);
+        String choice = id.equals(EmoteClient.selectedExpression()) ? "auto" : id;
+        if (!EmoteClient.select(choice)) {
+            unavailableUntil = Util.getMeasuringTimeMs() + 1600;
+            return;
+        }
+        if (EmoteDefinitions.ACTIONS.contains(id)) {
+            Config config = Config.getInstance();
+            var recent = EmotePalette.recent(config.recentEmotes, id);
+            if (!recent.equals(config.recentEmotes)) {
+                config.recentEmotes = recent;
+                Config.save();
             }
         }
-        context.drawCenteredTextWithShadow(textRenderer, title, width / 2,
-                Math.max(4, height / 2 - (int) radius - 16), 0xFFFFFF);
-        Text center = label(EmoteWheelLayout.STOP);
-        context.drawCenteredTextWithShadow(textRenderer,
-                textRenderer.trimToWidth(center.getString(), (int) (radius * .62)),
-                width / 2, height / 2 - 4, 0xFFFFFF);
-        Text hint = Text.translatable(unavailable ? "text.magicaland.emote.unavailable" : "text.magicaland.emote.hint");
-        context.drawCenteredTextWithShadow(textRenderer,
-                textRenderer.trimToWidth(hint.getString(), Math.max(0, width - 16)), width / 2,
-                Math.min(height - 12, height / 2 + (int) radius + 8), unavailable ? 0xFFD0B0 : 0xD5DCE5);
-        super.render(context, mouseX, mouseY, delta);
+        unavailableUntil = 0;
+        if (mode == Mode.QUICK || EmoteDefinitions.ACTIONS.contains(id)) close();
     }
 
-    private static void rectangle(VertexConsumer vertices, Matrix4f matrix, EmoteWheelPixels.Span span, int offset, int color) {
-        int x = span.x() + offset, y = span.y() + offset;
-        vertices.vertex(matrix, x, y + span.height(), 0).color(color).next();
-        vertices.vertex(matrix, x + span.width(), y + span.height(), 0).color(color).next();
-        vertices.vertex(matrix, x + span.width(), y, 0).color(color).next();
-        vertices.vertex(matrix, x, y, 0).color(color).next();
+    private void place(Cell source, Cell target) {
+        palette.place(source.kind() == Kind.SLOT ? source.index() : -1, source.id(), target.index());
+        init();
     }
 
-    private static Text label(int entry) {
-        return Text.translatable("text.magicaland.emote." + (entry == EmoteWheelLayout.STOP ? "stop" : ACTIONS.get(entry)));
-    }
-
-    @Override
-    public void mouseMoved(double mouseX, double mouseY) {
-        trackMouse(mouseX, mouseY);
-        super.mouseMoved(mouseX, mouseY);
+    private void activate(Cell cell) {
+        if (cell == null) return;
+        switch (cell.kind()) {
+            case TAB -> { tab = cell.index(); init(); }
+            case CLOSE, CANCEL -> cancel();
+            case STOP -> use("stop");
+            case EDIT -> edit();
+            case UNDO -> { palette.undo(); init(); }
+            case CENTER -> { if (mode == Mode.EDIT) leaveEditor(true); else edit(); }
+            case ITEM, SLOT -> {
+                if (mode != Mode.EDIT) use(cell.id());
+                else if (armed != null && cell.kind() == Kind.SLOT) place(armed, cell);
+                else armed = cell.equals(armed) ? null : cell;
+            }
+        }
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public void render(DrawContext g, int x, int y, float delta) {
+        updateHover(focused != null ? focused : at(x, y));
+        long now = Util.getMeasuringTimeMs();
+        var pointer = new EmoteMenuRenderer.Pointer(x, y, hover, dragging ? pressed : armed, dragging, now - hoverSince);
+        renderer.render(g, width, height, mode, tab, bar, slide(), wheel, cells, palette, pointer, heldKey != null, now < unavailableUntil);
+    }
+
+    @Override
+    public void mouseMoved(double x, double y) {
+        focused = null;
+        updateHover(at(x, y));
+    }
+
+    private void updateHover(Cell current) {
+        if (current != hover) {
+            hover = current;
+            hoverSince = Util.getMeasuringTimeMs();
+        }
+    }
+
+    @Override
+    public boolean mouseClicked(double x, double y, int button) {
         if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
-            close();
+            cancel();
             return true;
         }
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            selected = entryAt(mouseX, mouseY);
-            choose();
-            return true;
+        if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            if (EmoteKeys.bar.matchesMouse(button)) return shortcut(EmoteKeys.bar);
+            if (EmoteKeys.wheel.matchesMouse(button)) return shortcut(EmoteKeys.wheel);
+            return false;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        focused = null;
+        Cell cell = at(x, y);
+        if (cell == null) {
+            if (mode == Mode.QUICK) close();
+            else armed = null;
+        } else if (mode == Mode.EDIT && cell.icon()) {
+            pressed = cell;
+            pressX = x;
+            pressY = y;
+            dragging = false;
+        } else {
+            heldKey = null;
+            activate(cell);
+        }
+        return true;
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (!releaseHandled && wheelKey.matchesMouse(button)) {
-            selected = entryAt(mouseX, mouseY);
-            releaseHandled = true;
-            choose();
-            return true;
-        }
-        return super.mouseReleased(mouseX, mouseY, button);
+    public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT || pressed == null) return false;
+        if (Math.hypot(x - pressX, y - pressY) > 3) dragging = true;
+        return true;
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_UP
-                || keyCode == GLFW.GLFW_KEY_RIGHT || keyCode == GLFW.GLFW_KEY_DOWN || keyCode == GLFW.GLFW_KEY_TAB) {
-            selected = switch (keyCode) {
-                case GLFW.GLFW_KEY_LEFT -> 0;
-                case GLFW.GLFW_KEY_UP -> selected == 2 || selected == 3 || selected == 4 ? 2 : 1;
-                case GLFW.GLFW_KEY_RIGHT -> 3;
-                case GLFW.GLFW_KEY_DOWN -> selected == 2 || selected == 3 || selected == 4 ? 4 : 5;
-                default -> selected < 0 ? 0 : Math.floorMod(selected + (hasShiftDown() ? -1 : 1), EmoteWheelLayout.ENTRIES + 1);
+    public boolean mouseReleased(double x, double y, int button) {
+        if (heldKey != null && heldKey.matchesMouse(button)) {
+            mouseMoved(x, y);
+            releaseWheel();
+            return true;
+        }
+        if (pressedKey != null && pressedKey.matchesMouse(button)) return releaseShortcut();
+        if (pressed == null || button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
+        Cell source = pressed, target = at(x, y);
+        pressed = null;
+        if (dragging) {
+            if (target != null && target.kind() == Kind.SLOT) place(source, target);
+            else armed = null;
+        } else if (source == target) activate(source);
+        dragging = false;
+        return true;
+    }
+
+    private boolean shortcut(KeyBinding mapping) {
+        if (heldKey != null || pressedKey != null) return true;
+        pressedKey = mapping;
+        pressedAt = Util.getMeasuringTimeMs();
+        if (mapping == EmoteKeys.wheel) {
+            if (mode == Mode.BAR) edit();
+            else if (mode == Mode.EDIT) leaveEditor(true);
+            else close();
+        }
+        return true;
+    }
+
+    private boolean releaseShortcut() {
+        if (pressedKey == EmoteKeys.bar && (mode != Mode.EDIT || Util.getMeasuringTimeMs() - pressedAt < EmoteKeys.HOLD_MS)) {
+            if (mode == Mode.QUICK) { mode = Mode.BAR; slideAt = Util.getMeasuringTimeMs(); init(); }
+            else cancel();
+        }
+        pressedKey = null;
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scan, int modifiers) {
+        if (key == GLFW.GLFW_KEY_ESCAPE) { cancel(); return true; }
+        if (EmoteKeys.wheel.matchesKey(key, scan)) return shortcut(EmoteKeys.wheel);
+        if (EmoteKeys.bar.matchesKey(key, scan)) return shortcut(EmoteKeys.bar);
+        if (mode == Mode.EDIT && hasControlDown() && key == GLFW.GLFW_KEY_Z) {
+            palette.undo();
+            init();
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_SPACE) {
+            heldKey = null;
+            activate(focused == null ? hover : focused);
+            return true;
+        }
+        int index = cells.indexOf(focused);
+        int direction = switch (key) {
+            case GLFW.GLFW_KEY_LEFT -> 6;
+            case GLFW.GLFW_KEY_UP -> 0;
+            case GLFW.GLFW_KEY_RIGHT -> 2;
+            case GLFW.GLFW_KEY_DOWN -> 4;
+            default -> -1;
+        };
+        if (key == GLFW.GLFW_KEY_TAB) {
+            index = Math.floorMod(index < 0 ? 0 : index + (hasShiftDown() ? -1 : 1), cells.size());
+        } else if (direction >= 0 && (mode == Mode.QUICK || mode == Mode.EDIT && armed != null)) {
+            index = cells.size() - EmoteWheelLayout.ENTRIES - 1 + direction;
+        } else if (direction >= 0) {
+            int step = switch (direction) {
+                case 0 -> -EmotePalette.COLUMNS;
+                case 4 -> EmotePalette.COLUMNS;
+                case 2 -> 1;
+                default -> -1;
             };
-            keyboardSelection = true;
-            unavailable = false;
-            if (client != null) client.getNarratorManager().narrate(label(selected));
-            return true;
-        }
-        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
-            choose();
-            return true;
-        }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+            if (index < 0) {
+                index = 0;
+                while (index < cells.size() && cells.get(index).kind() != Kind.ITEM) index++;
+                if (index == cells.size()) return true;
+            } else index = Math.floorMod(index + step, cells.size());
+        } else return super.keyPressed(key, scan, modifiers);
+        focused = cells.get(index);
+        client.getNarratorManager().narrate(EmoteMenuRenderer.label(focused.id()));
+        return true;
     }
 
     @Override
-    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
-        if (!releaseHandled && wheelKey.matchesKey(keyCode, scanCode)) {
-            releaseHandled = true;
-            choose();
+    public boolean keyReleased(int key, int scan, int modifiers) {
+        if (heldKey != null && heldKey.matchesKey(key, scan)) {
+            releaseWheel();
             return true;
         }
-        return super.keyReleased(keyCode, scanCode, modifiers);
+        return pressedKey != null && pressedKey.matchesKey(key, scan) && releaseShortcut();
     }
 }

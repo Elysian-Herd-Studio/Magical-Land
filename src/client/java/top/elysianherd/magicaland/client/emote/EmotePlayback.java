@@ -67,7 +67,7 @@ public final class EmotePlayback {
                 motion.release(this.action, elapsed(tick, 0));
             else motion = new EmoteMotion();
         } else motion = EmoteDefinitions.sustained(action) ? new EmoteMotion() : null;
-        this.expression = expression;
+        this.expression = action.isEmpty() && elapsedTicks >= EmoteDefinitions.EXPRESSION_TICKS ? "auto" : expression;
         this.action = action;
         startedAt = tick - elapsedTicks;
         generation++;
@@ -75,7 +75,10 @@ public final class EmotePlayback {
     }
 
     public boolean advance(long tick, boolean allowed) {
-        if (action.isEmpty()) return false;
+        if (action.isEmpty()) {
+            if ("auto".equals(expression) || tick - startedAt < EmoteDefinitions.EXPRESSION_TICKS) return false;
+            return update("auto", "", tick);
+        }
         if (allowed && tick >= startedAt && (EmoteDefinitions.looping(action)
                 || tick - startedAt < EmoteDefinitions.durationTicks(action))) return false;
         return stop(tick);

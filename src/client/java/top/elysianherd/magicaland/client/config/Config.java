@@ -13,6 +13,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.List;
 
 public class Config {
     public static final String DEFAULT_MGL_SKIN_URL = "https://skin.mgland.top/";
@@ -24,6 +25,8 @@ public class Config {
     public boolean firstPersonMagicGlow = true;
     public boolean magicSounds = true;
     public boolean automaticGaze = true;
+    public List<String> emoteWheel = List.of();
+    public List<String> recentEmotes = List.of();
     public boolean broadcastOwnModel = true;
     public String mainMenuPonyButton = "all";
     public String magicGlowStyle = "current";

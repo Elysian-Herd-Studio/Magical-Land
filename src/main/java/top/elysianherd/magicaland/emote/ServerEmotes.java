@@ -20,7 +20,7 @@ public final class ServerEmotes {
     private static final Map<UUID, State> states = new HashMap<>();
 
     private record Update(ServerPlayerEntity sender, String expression, String action, long received) {}
-    private record State(String expression, String loop, long lastBroadcast) {}
+    private record State(String expression, String loop, long lastBroadcast, int startedAt) {}
 
     private ServerEmotes() {}
 
@@ -53,7 +53,8 @@ public final class ServerEmotes {
             State previous = states.get(uuid);
             if (previous != null && now - previous.lastBroadcast() < UPDATE_INTERVAL_NANOS) continue;
             if (!pending.remove(uuid, update)) continue;
-            states.put(uuid, new State(update.expression(), EmoteDefinitions.looping(update.action()) ? update.action() : "", now));
+            String loop = EmoteDefinitions.looping(update.action()) ? update.action() : "";
+            states.put(uuid, new State(update.expression(), loop, now, server.getTicks()));
             for (ServerPlayerEntity observer : server.getPlayerManager().getPlayerList()) {
                 if (!observer.getUuid().equals(uuid)) {
                     send(observer, uuid, update.expression(), update.action(), 0);
@@ -68,8 +69,14 @@ public final class ServerEmotes {
                     && (!"auto".equals(entry.getValue().expression()) || !entry.getValue().loop().isEmpty())
                     && NetworkHandler.playerModels.containsKey(entry.getKey())) {
                 State state = entry.getValue();
-                int elapsed = EmoteDefinitions.snapshotElapsed(state.loop(),
-                        (System.nanoTime() - state.lastBroadcast()) / 50_000_000L);
+                int elapsed;
+                if (state.loop().isEmpty()) {
+                    elapsed = observer.server.getTicks() - state.startedAt();
+                    if (elapsed < 0 || elapsed >= EmoteDefinitions.EXPRESSION_TICKS) continue;
+                } else {
+                    elapsed = EmoteDefinitions.snapshotElapsed(state.loop(),
+                            (System.nanoTime() - state.lastBroadcast()) / 50_000_000L);
+                }
                 send(observer, entry.getKey(), state.expression(), state.loop(), elapsed);
             }
         }

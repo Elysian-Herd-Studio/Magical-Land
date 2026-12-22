@@ -3,7 +3,7 @@ package top.elysianherd.magicaland.client.gui.ponycustom;
 import net.minecraft.client.gui.DrawContext;
 import top.elysianherd.magicaland.client.gui.ponycustom.BodyPaintTools.Button;
 
-final class PaintIcon {
+public final class PaintIcon {
     private static final String[] BRUSH = {
             "..........kkk", ".........kwak", "........kwaak", ".......kwaak", "......kwaak",
             ".....kwaak", "....ksssk", "....kwsk", "..kkwsk", ".kcckk", ".kcck", "kcck", "kkk"
@@ -40,6 +40,14 @@ final class PaintIcon {
     };
 
     private PaintIcon() {}
+
+    public static void brush(DrawContext context, int x, int y) {
+        draw(context, Button.BRUSH, x, y, true, 0xFFFFD788);
+    }
+
+    public static void undo(DrawContext context, int x, int y, boolean enabled) {
+        draw(context, Button.UNDO, x, y, enabled, 0);
+    }
 
     static void draw(DrawContext context, Button button, int x, int y, boolean enabled, int color) {
         String[] icon = switch (button) {

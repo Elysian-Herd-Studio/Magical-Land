@@ -7,6 +7,7 @@ public final class EmoteDefinitions {
     public static final int MAX_ID_LENGTH = 16;
     private static final Set<String> EXPRESSIONS = Set.of(
             "auto", "neutral", "happy", "angry", "closed", "scrunched");
+    public static final int EXPRESSION_TICKS = 100;
     public static final int TRANSITION_TICKS = 3;
     public static final List<String> ACTIONS = List.of("wave", "nod", "ballet", "shake", "curious", "surprise");
 
