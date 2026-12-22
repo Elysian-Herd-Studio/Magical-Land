@@ -67,7 +67,12 @@ public final class CutieMarkPage implements PonyCustomPage {
             int textHeight = MinecraftClient.getInstance().textRenderer.wrapLines(prompt, width - 12).size() * 11 + 8;
             list.addWidget(new SectionLabel(x, 0, width, textHeight, prompt) {
                 @Override public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
-                    PonyCustomPageHelper.drawWrapped(draw, getMessage(), getX() + 6, getY() + 4, getWidth() - 12, 0xFF613019);
+                    var font = MinecraftClient.getInstance().textRenderer;
+                    int textY = getY() + 4;
+                    for (var line : font.wrapLines(getMessage(), getWidth() - 12)) {
+                        draw.drawText(font, line, getX() + 6, textY, 0xFF613019, false);
+                        textY += font.fontHeight + 2;
+                    }
                 }
             }, SettingsList.Alignment.RIGHT);
             list.addWidget(new ActionRowWidget(x, width,
