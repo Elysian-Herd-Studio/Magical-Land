@@ -199,7 +199,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         controllers.add(new AnimationController<>(this, "blink_controller", 3, this::blinkPredicate));
         controllers.add(new PonyTimedAnimationController<>(this, "expression_controller", 3, this::expressionPredicate));
         controllers.add(new AnimationController<>(this, "ear_controller", 1, this::earPredicate));
-        controllers.add(new AnimationController<>(this, "tail_controller", 3, this::tailPredicate));
+        controllers.add(new PonyTimedAnimationController<>(this, "tail_controller", 3, this::tailPredicate));
     }
 
     private boolean isIdle() {

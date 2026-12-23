@@ -3,14 +3,12 @@ package top.elysianherd.magicaland.client.render;
 import java.util.ArrayList;
 import java.util.List;
 import top.elysianherd.magicaland.client.config.ModelConfig;
+import top.elysianherd.magicaland.client.config.style.PonyStyleDefinition;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.config.style.PonyStyleRegistry;
 
 public final class ManeDye {
     public static final int REGION_COUNT = 6;
-    // 09 后发共用三条宽带的主槽，保留其他款式使用的独立色槽。
-    private static final int[] BACK_09_BANDS = {0, 0, 1, 2, 2, 1};
-    private static final int[] BACK_09_SLOTS = {0, 2, 3};
 
     private ManeDye() {}
 
@@ -22,21 +20,28 @@ public final class ManeDye {
         };
     }
 
-    public static boolean usesWideBands(ModelConfig config, ManePalette.Part part) {
-        return part == ManePalette.Part.BACK && "09".equals(config.backManeStyle);
+    private static PonyStyleDefinition definition(ModelConfig config, ManePalette.Part part) {
+        return switch (part) {
+            case FRONT -> PonyStyleRegistry.byId(PonyStylePart.FRONT_MANE, config.frontManeStyle);
+            case BACK -> PonyStyleRegistry.byId(PonyStylePart.BACK_MANE, config.backManeStyle);
+            case TAIL -> PonyStyleRegistry.byId(PonyStylePart.TAIL, config.tailStyle);
+        };
     }
 
     public static int controlCount(ModelConfig config, ManePalette.Part part) {
-        return usesWideBands(config, part) ? BACK_09_SLOTS.length : REGION_COUNT;
+        var style = definition(config, part);
+        return style == null ? REGION_COUNT : style.controlCount();
     }
 
     public static int controlRegion(ModelConfig config, ManePalette.Part part, int index) {
-        return usesWideBands(config, part) ? BACK_09_SLOTS[index] : index;
+        var style = definition(config, part);
+        return style == null ? index : style.controlRegion(index);
     }
 
     private static int colorSlot(ModelConfig config, ManePalette.Part part, int region) {
         if (region < 0 || region >= REGION_COUNT) throw new IllegalArgumentException("Invalid mane region");
-        return usesWideBands(config, part) ? BACK_09_SLOTS[BACK_09_BANDS[region]] : region;
+        var style = definition(config, part);
+        return style == null ? region : style.colorSlot(region);
     }
 
     private static String savedColor(ModelConfig config, ManePalette.Part part, int region) {
@@ -139,13 +144,9 @@ public final class ManeDye {
 
     public static String maskName(ModelConfig config, ManePalette.Part part) {
         if (config == null || part == null) return null;
-        String style = switch (part) {
-            case FRONT -> config.frontManeStyle;
-            case BACK -> config.backManeStyle;
-            case TAIL -> config.tailStyle;
-        };
-        if (!supportsStyle(style, part)) return null;
-        return "01".equals(style) ? "stripe01" : "style" + style;
+        var style = definition(config, part);
+        if (style == null) return null;
+        return "01".equals(style.id) ? "stripe01" : "style" + style.id;
     }
 
     static boolean supportsStyle(String style, ManePalette.Part part) {

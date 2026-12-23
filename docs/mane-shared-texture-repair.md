@@ -2,7 +2,7 @@
 
 01–09 每套共用一张灰度贴图。前发、后发、尾巴独立编号和选择，混搭时各自读取所属贴图。模型统一使用 128×128 逻辑 UV。
 
-| 贴图 | 所属款式 | 像素尺寸 |
+| 灰度源图 | 所属款式 | 像素尺寸 |
 | --- | --- | --- |
 | `style_01.png` | 01 套装，TS | 128×128 |
 | `style_02.png` 至 `style_06.png` | 02–06 套装，依次为 RD、RR、PP、AJ、FS | 64×64 |
@@ -14,21 +14,33 @@
 
 ## 资源对应
 
-- 灰度源图位于 `Resources/Textures/Mane/`，游戏读取 `textures/entity/mane/` 下的同名 PNG。身体使用 `textures/entity/base.png`。
-- 模型：`Resources/Models/Mare.geo.json`、运行时 `geo/mare_geo.json` 与 `Resources/BlockbenchProjects/Mare.bbmodel`，三者 UV 同步。
-- 表面分区：`Resources/ManeDyes/surfaces.json` 与运行时 `mane_dyes/surfaces.json`。
-- 游戏从 `mane_dyes/` 读取兼容像素遮罩，包括 `stripe01.json` 和 `style02.json` 至 `style09.json`。
-- 资源包按表中的文件名覆盖对应贴图。使用旧合图 `textures/entity/mane.png`、旧版套装图或部件分图的资源包，需要按当前 UV 重新排列像素，单纯缩放会错位。
+游戏从 `assets/magicaland/styles/<编号>/` 读取每套款式。下表以 [09](../src/main/resources/assets/magicaland/styles/09/) 为例。身体仍使用 `assets/magicaland/textures/entity/base.png`。
 
-在 `Mare.bbmodel` 的纹理列表中选中要画的款式。贴图从上到下依次为前发、后发、尾巴，每个部件单独一层。工程使用 Bedrock 多文件模式按方块的 scope 对应贴图，动画骨骼保持在同一作用域。保存后将合成 PNG 同步到运行时目录。
+| 美术源文件 | 运行时文件 | 导出范围 |
+|---|---|---|
+| `Resources/Textures/Mane/style_09.png` | `09/texture.png` | 当前套装的合成灰度图 |
+| `Resources/Models/Mare.geo.json` | `09/model.json` | 当前套装的前发、后发和尾巴骨骼 |
+| `Resources/ManeDyes/surfaces.json` | `09/surfaces.json` | 保留文件头，`bones` 仅含当前套装的分色数据 |
+| `Resources/ManeDyes/style09.json` | `09/dye.json` | 当前套装的像素遮罩，02–09 均有独立源文件 |
+| `Resources/Animations/mare_animation.json` | `09/poses.json` | 当前套装的专属轨道，无专属轨道时省略 |
 
-新增一款时，在 `PonyStyleRegistry` 为该部位登记编号及贴图名，并给新方块分配对应贴图的 scope。同一设计的部件可以指向同一文件。新设计从自己的空白画布安排 UV，加入六区表面数据及像素遮罩即可。已有款式的贴图和 UV 可独立维护。
+在 `Resources/BlockbenchProjects/Mare.bbmodel` 的纹理列表中选中要画的款式。贴图从上到下依次为前发、后发、尾巴，每个部件单独一层。工程使用 Bedrock 多文件模式按方块的 scope 对应贴图，动画骨骼保持在同一作用域。保存后将合成 PNG 同步到对应套装的 `texture.png`。
+
+新增内置款式时，先[登记编号和部件](pony-style-numeric-rename.md#3-注册表)，再为新方块指定贴图的 scope。新套装可以单独安排 UV。模型和专属轨道按[模型和动作](pony-style-numeric-rename.md#4-模型和动作)中的规则拆分。
+
+### 资源包迁移
+
+覆盖已有款式时，资源包使用与游戏一致的目录和文件名。以下路径均相对于 `assets/magicaland/`。
+
+- 将 `textures/entity/mane/style_09.png` 移至 `styles/09/texture.png`。沿用更早合图 `textures/entity/mane.png` 或部件分图的资源包，需按当前 UV 重新排列像素，单纯缩放会错位。
+- 将 `mane_dyes/style09.json` 移至 `styles/09/dye.json`。01 的像素遮罩由 `mane_dyes/stripe01.json` 迁至 `styles/01/dye.json`，直接在新位置维护。
+- 将原总表 `mane_dyes/surfaces.json` 按套装拆分。替换过完整模型或动作文件的资源包也需拆出对应的发型骨骼和专属轨道。
 
 当前贴图使用最近邻采样并关闭 mipmap。线性过滤或着色器可能改变边缘表现。
 
 ## 编辑分区
 
-当前色区以 `surfaces.json` 为准：按模型面记录连续分色边界，用原 UV 取灰度纹理。分区可以按整束、整块或连续宽带安排；共用纹理的不同面仍可独立分色。01 前发六带等宽，后发按三层分支各分两色；03 尾巴沿整块归色，08 前发按六组完整毛束归色。
+每套的 `surfaces.json` 按模型面记录连续分色边界，用原 UV 取灰度纹理。分区可以按整束、整块或连续宽带安排，共用纹理的不同面仍可独立分色。
 
 更改 UV 或方块顺序时，同步更新分区、源模型、运行时模型和工程内嵌图片，并检查覆盖范围及相邻面的接缝。分色边界的精度独立于灰度贴图的分辨率。
 
@@ -56,7 +68,7 @@
 - 灰度先表现整体明暗和表面朝向，再叠加沿发束长轴的纤维细节。极端色阶会放大重复色块和明暗断层。
 - 六区沿发束局部横向排列，随发块转弯。连续主卷保持相同横截面色序，小发片继承对应子区间。遮罩保存到静止 UV，随骨骼运动，独立于灰度明暗。
 
-正式资源：
+该轮使用的文件如下。
 
 - `Resources/Textures/MareMane.png` 与运行时 `textures/entity/mane.png`。
 - `Resources/Models/Mare.geo.json`、运行时 `geo/mare_geo.json`、`Resources/BlockbenchProjects/Mare.bbmodel` 的相应 UV 同步。

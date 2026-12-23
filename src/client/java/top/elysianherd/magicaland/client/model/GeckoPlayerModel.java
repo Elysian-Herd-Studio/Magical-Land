@@ -1,16 +1,62 @@
 package top.elysianherd.magicaland.client.model;
 
 import net.minecraft.util.Identifier;
-import software.bernie.geckolib.model.GeoModel;
+import software.bernie.geckolib.cache.object.BakedGeoModel;
+import software.bernie.geckolib.core.animation.AnimatableManager;
 import software.bernie.geckolib.core.animation.Animation;
+import software.bernie.geckolib.core.animation.AnimationState;
+import software.bernie.geckolib.model.GeoModel;
+import top.elysianherd.magicaland.client.animation.PonyEmoteAnimations;
+import top.elysianherd.magicaland.client.animation.PonyFlightAnimations;
 import top.elysianherd.magicaland.client.animation.PonyHealthEars;
 import top.elysianherd.magicaland.client.animation.PonyIdleEarAnimations;
-import top.elysianherd.magicaland.client.animation.PonyFlightAnimations;
-import top.elysianherd.magicaland.client.animation.PonyEmoteAnimations;
+import top.elysianherd.magicaland.client.animation.PonyTimedAnimationController;
+import top.elysianherd.magicaland.client.config.ModelConfig;
 
 public class GeckoPlayerModel extends GeoModel<GeckoPlayerAnimatable> {
     private static final Identifier MODEL = new Identifier("magicaland", "geo/mare_geo.json");
     private static final Identifier ANIMATION = new Identifier("magicaland", "animations/mare_animation.json");
+    private BakedGeoModel source;
+    private ManeAssets styles;
+    private ManeRig rig;
+    private ModelConfig appearance;
+    private boolean bindingsChanged;
+
+    public void selectStyles(ModelConfig config) { appearance = config; }
+
+    @Override
+    public BakedGeoModel getBakedModel(Identifier location) {
+        var base = super.getBakedModel(location);
+        var assets = ManeAssets.current();
+        if (source != null && (source != base || styles != assets)) getAnimationProcessor().reloadAnimations = true;
+        styles = assets;
+        boolean baseChanged = source != base;
+        if (baseChanged) {
+            rig = new ManeRig(base);
+            source = base;
+        }
+        if (rig.select(appearance) || baseChanged) {
+            getAnimationProcessor().setActiveModel(rig.model());
+            bindingsChanged = true;
+        }
+        return rig.model();
+    }
+
+    @Override
+    public void handleAnimations(GeckoPlayerAnimatable animatable, long instanceId, AnimationState<GeckoPlayerAnimatable> state) {
+        if (bindingsChanged) refreshBindings(animatable.getAnimatableInstanceCache().getManagerForId(instanceId));
+        super.handleAnimations(animatable, instanceId, state);
+    }
+
+    private void refreshBindings(AnimatableManager<GeckoPlayerAnimatable> manager) {
+        var processor = getAnimationProcessor();
+        manager.getBoneSnapshotCollection().entrySet().removeIf(e -> processor.getBone(e.getKey()) != e.getValue().getBone());
+        for (var controller : manager.getAnimationControllers().values()) {
+            controller.getBoneAnimationQueues().clear();
+            if (controller instanceof PonyTimedAnimationController<?> timed) timed.refreshTransition(this);
+        }
+        bindingsChanged = false;
+    }
 
     @Override
     public Identifier getModelResource(GeckoPlayerAnimatable object) {
@@ -31,14 +77,13 @@ public class GeckoPlayerModel extends GeoModel<GeckoPlayerAnimatable> {
     public Animation getAnimation(GeckoPlayerAnimatable object, String name) {
         if (PonyEmoteAnimations.PUPIL_TRACK.equals(name)) return PonyEmoteAnimations.pupils();
         if (PonyEmoteAnimations.OPEN_EYES.equals(name)) return PonyEmoteAnimations.openEyes();
-        if ("attacked".equals(name))
-            return PonyHealthEars.hitBody(super.getAnimation(object, name));
-        if ("Ballet".equals(name))
-            return PonyEmoteAnimations.resolveBallet(super.getAnimation(object, name));
         if (PonyFlightAnimations.NAME.equals(name))
             return PonyFlightAnimations.resolve(super.getAnimation(object, "fly"));
         if (PonyIdleEarAnimations.internal(name))
             return PonyIdleEarAnimations.resolve(super.getAnimation(object, "ear_parallel"), name);
-        return super.getAnimation(object, name);
+        Animation clip = ManeAssets.current().withPoses(super.getAnimation(object, name));
+        if ("attacked".equals(name)) return PonyHealthEars.hitBody(clip);
+        if ("Ballet".equals(name)) return PonyEmoteAnimations.resolveBallet(clip);
+        return clip;
     }
 }

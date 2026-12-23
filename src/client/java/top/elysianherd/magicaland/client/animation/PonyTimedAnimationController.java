@@ -27,6 +27,17 @@ public class PonyTimedAnimationController<T extends GeoAnimatable> extends Anima
         super(animatable, name, transitionTicks, handler);
     }
 
+    public void refreshTransition(CoreGeoModel<?> model) {
+        var processor = model.getAnimationProcessor();
+        boneSnapshots.entrySet().removeIf(e -> processor.getBone(e.getKey()) != e.getValue().getBone());
+        if (animationState != State.TRANSITIONING || currentAnimation == null) return;
+        // GeckoLib 只在过渡首帧采样。中途挂上的部件从自身初始姿势接入。
+        for (var track : currentAnimation.animation().boneAnimations()) {
+            var bone = processor.getBone(track.boneName());
+            if (bone != null) boneSnapshots.computeIfAbsent(bone.getName(), key -> BoneSnapshot.copy(bone.getInitialSnapshot()));
+        }
+    }
+
     public void seekAnimation(double elapsedTicks) {
         if (processing && !replaying && Double.isFinite(elapsedTicks) && elapsedTicks >= 0 && elapsedTicks <= 12000)
             requestedTick = elapsedTicks;

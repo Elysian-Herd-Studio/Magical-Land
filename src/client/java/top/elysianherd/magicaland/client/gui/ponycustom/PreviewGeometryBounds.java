@@ -6,21 +6,19 @@ import java.util.Set;
 import java.util.function.Predicate;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.resource.ResourceManager;
 import net.minecraft.resource.ResourceType;
 import net.minecraft.util.Identifier;
 import org.joml.Vector3f;
+import software.bernie.geckolib.cache.GeckoLibCache;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.loading.FileLoader;
-import software.bernie.geckolib.loading.object.BakedModelFactory;
-import software.bernie.geckolib.loading.object.GeometryTree;
 import software.bernie.geckolib.util.RenderUtils;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
+import top.elysianherd.magicaland.client.model.ManeRig;
 import top.elysianherd.magicaland.client.render.ManeDye;
 import top.elysianherd.magicaland.client.render.ManeMirror;
 
@@ -30,7 +28,7 @@ public final class PreviewGeometryBounds {
     private static final Set<String> HIDDEN = Set.of("Smeile", "Style03Smile", "ScrunchedEyes", "Angry",
             "close", "shut", "magic", "Hat", "Dress", "TailDecorate", "Opend");
     private static final Set<String> HEAD = Set.of("Head", "Neck", "LeftEar", "RightEar", "Nose");
-    private static BakedGeoModel model;
+    private static ManeRig rig;
     private static boolean initialized;
     private static final Map<String, Bounds> CACHED = new LinkedHashMap<>();
 
@@ -52,9 +50,9 @@ public final class PreviewGeometryBounds {
         String key = part + ":" + selected.frontManeStyle + ":" + selected.backManeStyle + ":" + selected.tailStyle
                 + ":" + selected.eyeStyle + ":" + selected.showHorn + ":" + selected.showWings
                 + ":" + selected.frontManeMirrored + ":" + selected.backManeMirrored + ":" + selected.tailMirrored;
-        BakedGeoModel source = model();
         Bounds cached = CACHED.get(key);
         if (cached != null) return cached;
+        BakedGeoModel source = model(selected);
         Accumulator found = new Accumulator();
         MatrixStack stack = new MatrixStack();
         Predicate<GeoBone> included = bone -> visible(bone, selected, part);
@@ -70,9 +68,9 @@ public final class PreviewGeometryBounds {
     }
 
     public static Bounds cutieMarkFramingBounds(ModelConfig config) {
-        BakedGeoModel source = model();
         Bounds cached = CACHED.get("CUTIE_MARK");
         if (cached != null) return cached;
+        BakedGeoModel source = model(config);
         Accumulator found = new Accumulator();
         MatrixStack stack = new MatrixStack();
         Predicate<GeoBone> included = bone -> bone.getName().equals("Body") || under(bone, "HindLegs");
@@ -82,24 +80,31 @@ public final class PreviewGeometryBounds {
         return result;
     }
 
-    static BakedGeoModel model() {
-        if (!initialized) {
+    static BakedGeoModel model(ModelConfig config) {
+        if (rig == null && !initialized) {
             initialized = true;
             ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
                 @Override public Identifier getFabricId() { return new Identifier("magicaland", "preview_geometry"); }
                 @Override public void reload(ResourceManager manager) { clear(); }
             });
         }
-        if (model == null) {
-            var raw = FileLoader.loadModelFile(SOURCE, MinecraftClient.getInstance().getResourceManager());
-            model = BakedModelFactory.getForNamespace(SOURCE.getNamespace()).constructGeoModel(GeometryTree.fromModel(raw));
-            for (GeoBone bone : model.topLevelBones()) neutralize(bone);
+        if (rig == null) {
+            var base = GeckoLibCache.getBakedModels().get(SOURCE);
+            if (base == null) throw new IllegalStateException("Missing preview model " + SOURCE);
+            setBase(base);
         }
-        return model;
+        rig.select(config);
+        return rig.model();
+    }
+
+    static void setBase(BakedGeoModel base) {
+        CACHED.clear();
+        rig = new ManeRig(base);
+        for (GeoBone bone : rig.model().topLevelBones()) neutralize(bone);
     }
 
     public static void clear() {
-        model = null;
+        rig = null;
         CACHED.clear();
     }
 
@@ -113,12 +118,9 @@ public final class PreviewGeometryBounds {
         for (GeoBone ancestor = bone; ancestor != null; ancestor = ancestor.getParent()) {
             if (HIDDEN.contains(ancestor.getName()) || ManeDye.retiredOverlay(ancestor.getName())) return false;
         }
-        if (under(bone, "FrontMane")) return (part == null || part == PonyStylePart.FRONT_MANE)
-                && underPrefix(bone, "Style" + config.frontManeStyle + "FrontMane");
-        if (under(bone, "BackMane")) return (part == null || part == PonyStylePart.BACK_MANE)
-                && underPrefix(bone, "Style" + config.backManeStyle + "BackMane");
-        if (under(bone, "Tail")) return (part == null || part == PonyStylePart.TAIL)
-                && underPrefix(bone, "Style" + config.tailStyle + "Tail");
+        if (under(bone, "FrontMane")) return part == null || part == PonyStylePart.FRONT_MANE;
+        if (under(bone, "BackMane")) return part == null || part == PonyStylePart.BACK_MANE;
+        if (under(bone, "Tail")) return part == null || part == PonyStylePart.TAIL;
         if (under(bone, "Emotions")) {
             if (part == PonyStylePart.TAIL) return false;
             var styles = PonyExpressions.eyeStyles();
@@ -134,11 +136,6 @@ public final class PreviewGeometryBounds {
 
     private static boolean under(GeoBone bone, String name) {
         for (GeoBone cursor = bone; cursor != null; cursor = cursor.getParent()) if (cursor.getName().equals(name)) return true;
-        return false;
-    }
-
-    private static boolean underPrefix(GeoBone bone, String prefix) {
-        for (GeoBone cursor = bone; cursor != null; cursor = cursor.getParent()) if (cursor.getName().startsWith(prefix)) return true;
         return false;
     }
 

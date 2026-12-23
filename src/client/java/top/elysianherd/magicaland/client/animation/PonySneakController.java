@@ -78,7 +78,7 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
         if (processingBones == null || processingSnapshots == null) return;
         for (String name : new String[] {"LForeLeg", "RForeLeg", "LHindLeg", "RHindLeg"}) {
             if (!(processingBones.get(name) instanceof GeoBone bone)) continue;
-            // 烘焙骨骼会被其他玩家复用，退场只读取本玩家的上一帧快照。
+            // 退场读取本玩家的上一帧快照。
             var rotation = PonyEmotePose.localRotation(bone, processingSnapshots);
             if (!rotation.isFinite()) continue;
             PonyEmotePose.setRotation(bone, rotation);

@@ -1,0 +1,22 @@
+{
+	"ride": {
+		"Style09Tail": {
+			"rotation": [135, -85, -25]
+		}
+	},
+	"ride_pig": {
+		"Style09Tail": {
+			"rotation": [135, -85, -25]
+		}
+	},
+	"boat": {
+		"Style09Tail": {
+			"rotation": [135, -85, -25]
+		}
+	},
+	"sit": {
+		"Style09Tail": {
+			"rotation": [135, -85, -25]
+		}
+	}
+}

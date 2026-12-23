@@ -12,7 +12,7 @@
 
 - [ ] 调整 AJ 前发 `05`（`Style05FrontMane`），以现行的四处尖端轻微收拢版本为基础，保持与其他后发混搭的衔接，减少厚板感和过度分束。
 
-模型编辑入口为 [Mare.bbmodel](Resources/BlockbenchProjects/Mare.bbmodel)，资源修改同步到[源几何](Resources/Models/Mare.geo.json)和[运行几何](src/main/resources/assets/magicaland/geo/mare_geo.json)。
+在 [Mare.bbmodel](Resources/BlockbenchProjects/Mare.bbmodel) 编辑，保存完整[源几何](Resources/Models/Mare.geo.json)，将 05 前发更新到[款式模型](src/main/resources/assets/magicaland/styles/05/model.json)。贴图和分区见[资源对应](docs/mane-shared-texture-repair.md#资源对应)。
 
 ## 宣传片
 

@@ -8,11 +8,7 @@ import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.RotationAxis;
-import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.core.animation.AnimationState;
-import software.bernie.geckolib.loading.FileLoader;
-import software.bernie.geckolib.loading.object.BakedModelFactory;
-import software.bernie.geckolib.loading.object.GeometryTree;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
@@ -115,22 +111,6 @@ public final class PonyPreviewRenderer extends PonyRenderer implements AutoClose
     }
 
     private static final class PreviewModel extends GeckoPlayerModel {
-        private BakedGeoModel sharedSource, previewModel;
-
-        @Override
-        public BakedGeoModel getBakedModel(Identifier location) {
-            BakedGeoModel source = super.getBakedModel(location);
-            if (source != sharedSource) {
-                var raw = FileLoader.loadModelFile(location, MinecraftClient.getInstance().getResourceManager());
-                previewModel = BakedModelFactory.getForNamespace(location.getNamespace())
-                        .constructGeoModel(GeometryTree.fromModel(raw));
-                // 每个预览只修改自己的动画骨骼。
-                getAnimationProcessor().setActiveModel(previewModel);
-                sharedSource = source;
-            }
-            return previewModel;
-        }
-
         @Override
         public void handleAnimations(GeckoPlayerAnimatable animatable, long instanceId,
                 AnimationState<GeckoPlayerAnimatable> state) {

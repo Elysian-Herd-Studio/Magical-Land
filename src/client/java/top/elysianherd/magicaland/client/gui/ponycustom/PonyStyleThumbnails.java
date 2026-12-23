@@ -298,7 +298,7 @@ public final class PonyStyleThumbnails {
             setOverrideConfig(config);
             try {
                 RenderLayer layer = getRenderType(DUMMY, new Identifier("magicaland", "textures/entity/base.png"), buffers, 0);
-                for (GeoBone root : PreviewGeometryBounds.model().topLevelBones())
+                for (GeoBone root : PreviewGeometryBounds.model(config).topLevelBones())
                     renderRecursively(stack, DUMMY, root, layer, buffers, buffers.getBuffer(layer), true, 0,
                             0xF000F0, OverlayTexture.DEFAULT_UV, 1, 1, 1, 1);
             } finally { clearOverride(); selected = null; part = null; }

@@ -17,6 +17,7 @@ import top.elysianherd.magicaland.client.gui.ConfigScreen;
 import top.elysianherd.magicaland.client.emote.EmoteClient;
 import top.elysianherd.magicaland.client.emote.EmoteWheelScreen;
 import top.elysianherd.magicaland.client.config.ModelManager;
+import top.elysianherd.magicaland.client.model.ManeAssets;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 import top.elysianherd.magicaland.client.render.*;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
@@ -37,6 +38,7 @@ public class Client implements ClientModInitializer {
         AppearanceOverrideState.init();
         BodyTintTextures.init();
         PonyArmorRenderer.init();
+        ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new ManeAssets.Loader());
         ManeTintTextures.init();
         MagicGlow.init();
         BodyFlightAura.init();

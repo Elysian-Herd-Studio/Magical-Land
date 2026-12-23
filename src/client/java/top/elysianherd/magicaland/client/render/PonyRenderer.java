@@ -25,7 +25,6 @@ import top.elysianherd.magicaland.client.emote.EmoteClient;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
-import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.client.model.GeckoPlayerModel;
 import top.elysianherd.magicaland.client.model.PonyPreviewAnimatable;
@@ -33,6 +32,7 @@ import top.elysianherd.magicaland.client.model.PonyPreviewAnimatable;
 public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
 
     private static final Identifier PONY_BASE = new Identifier("magicaland", "textures/entity/base.png");
+    private final GeckoPlayerModel ponyModel;
 
     private ModelConfig overrideConfig = null;
     private BodyPaintSurface.Observer paintObserver;
@@ -115,6 +115,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         auraCapture = capture;
         bodyAuraCapture = beginBodyAura(animatable, partialTick);
         try {
+            ponyModel.selectStyles(config);
             super.defaultRender(stack, animatable, buffers, renderType, buffer, yaw, partialTick, light);
             if (bodyAuraCapture != null) bodyAuraCapture.finish();
             if (!capture.draws.isEmpty()) {
@@ -124,6 +125,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 HornAuraPass.submit(glow -> capture.draws.forEach(draw -> draw.accept(glow)));
             }
         } finally {
+            ponyModel.selectStyles(null);
             backwardEyes = previousEyes;
             heldItems = previousHeld;
             animatable.setWorldSoundPass(previousSoundPass);
@@ -164,11 +166,12 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
     }
 
     public PonyRenderer() {
-        super(new GeckoPlayerModel());
+        this(new GeckoPlayerModel());
     }
 
     public PonyRenderer(GeckoPlayerModel model) {
         super(model);
+        this.ponyModel = model;
     }
 
     public static PonyVisibility visibilityFor(net.minecraft.client.network.AbstractClientPlayerEntity player,
@@ -280,7 +283,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                     applyGaze(poseStack, bone, face, animatable, style);
             }
             ManePalette.Part manePart = ManePalette.partForBone(bone.getName());
-            boolean drawMane = manePart != null && !bone.getCubes().isEmpty() && shouldRenderSelectedMane(bone.getName());
+            boolean drawMane = manePart != null && !bone.getCubes().isEmpty();
             Identifier texture = drawMane ? ManeTintTextures.sheetForBone(bone.getName(), manePart) : PONY_BASE;
             ManeSurfaceMasks.Mesh surfaces = drawMane && config != null && ManeDye.enabled(config, manePart)
                     ? ManeSurfaceMasks.forBone(bone) : null;
@@ -724,9 +727,6 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
             return;
         }
 
-        if (!shouldRenderSelectedMane(bone.getName()))
-            return;
-
         if (!config.showHorn && bone.getName().equalsIgnoreCase("Horn"))
             return;
         if (!config.showWings && bone.getName().toLowerCase().contains("wing"))
@@ -789,34 +789,6 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         } catch (Exception e) {
             return 0xFFFFFFFF;
         }
-    }
-
-    private boolean shouldRenderSelectedMane(String boneName) {
-        ModelConfig config = getEffectiveConfig();
-        if (config == null)
-            return true;
-
-        if (boneName.toLowerCase().contains("tail")) {
-            if (boneName.equalsIgnoreCase("Tail"))
-                return true;
-            return boneName.startsWith(bonePrefix(config.tailStyle, PonyStylePart.TAIL));
-        }
-
-        if (!boneName.toLowerCase().contains("mane"))
-            return true;
-
-        if (boneName.equals("Mane") || boneName.equals("FrontMane") || boneName.equals("BackMane"))
-            return true;
-
-        // 前发、后发独立选择；AJ 前发已使用自己的 Style05 骨骼。
-        if (boneName.startsWith(bonePrefix(config.frontManeStyle, PonyStylePart.FRONT_MANE)))
-            return true;
-        return boneName.startsWith(bonePrefix(config.backManeStyle, PonyStylePart.BACK_MANE));
-    }
-
-    /** Builds the "Style{id}{PartSuffix}" bone-name prefix, e.g. "Style02FrontMane". */
-    private static String bonePrefix(String styleId, PonyStylePart part) {
-        return "Style" + styleId + part.boneSuffix;
     }
 
 }

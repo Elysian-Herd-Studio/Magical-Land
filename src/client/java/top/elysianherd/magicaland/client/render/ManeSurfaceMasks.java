@@ -16,6 +16,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.util.Identifier;
@@ -26,50 +27,54 @@ import org.slf4j.LoggerFactory;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.cache.object.GeoQuad;
 import software.bernie.geckolib.cache.object.GeoVertex;
+import top.elysianherd.magicaland.client.config.style.PonyStyleRegistry;
 
 /** 将独立分色边界映射到原模型表面，沿用原有 UV 和骨骼变换。 */
 public final class ManeSurfaceMasks {
-    private static final Identifier RESOURCE = new Identifier("magicaland", "mane_dyes/surfaces.json");
     private static final Logger LOGGER = LoggerFactory.getLogger("magicaland/mane-surfaces");
     private static final int MAX_BYTES = 20 * 1024 * 1024;
     private static final double EPSILON = .002;
-    private static final Map<GeoBone, Mesh> CACHE = new IdentityHashMap<>();
+    // 同款骨骼共享方块。Mesh 只引用各个面，不持有首块的数组或玩家骨骼。
+    private static final Map<GeoQuad[], Mesh> CACHE = new WeakHashMap<>();
+    private static final Map<String, Map<String, BoneMask>> MASKS = new HashMap<>();
     private static final Set<String> WARNED = new HashSet<>();
-    private static Map<String, BoneMask> masks;
-    private static boolean failed;
 
     private ManeSurfaceMasks() {}
 
     public static Mesh forBone(GeoBone bone) {
-        if (failed) return null;
-        if (CACHE.containsKey(bone)) return CACHE.get(bone);
+        if (bone.getCubes().isEmpty()) return null;
+        GeoQuad[] key = bone.getCubes().get(0).quads();
+        if (CACHE.containsKey(key)) return CACHE.get(key);
+        String name = bone.getName();
+        String id = ManeTintTextures.styleIdForBone(name, ManePalette.partForBone(name));
+        if (id == null) return null;
+        BoneMask mask = MASKS.computeIfAbsent(id, ManeSurfaceMasks::load).get(name);
+        Mesh mesh = null;
         try {
-            if (masks == null) {
-                try (InputStream input = MinecraftClient.getInstance().getResourceManager()
-                        .getResourceOrThrow(RESOURCE).getInputStream()) {
-                    byte[] data = input.readNBytes(MAX_BYTES + 1);
-                    require(data.length <= MAX_BYTES, "Surface mask exceeds 20 MiB");
-                    masks = read(new StringReader(new String(data, StandardCharsets.UTF_8)));
-                }
-            }
-            BoneMask mask = masks.get(bone.getName());
-            if (mask == null) return null;
-            Mesh mesh = bind(bone, mask);
-            if (CACHE.size() >= 128) CACHE.clear();
-            CACHE.put(bone, mesh);
-            return mesh;
+            if (mask != null) mesh = bind(bone, mask);
         } catch (Exception failure) {
-            if (masks == null) failed = true;
-            if (WARNED.size() < 128 && WARNED.add(bone.getName()))
-                LOGGER.warn("Surface dye unavailable for {}; using texture mask", bone.getName(), failure);
-            if (CACHE.size() >= 128) CACHE.clear();
-            CACHE.put(bone, null);
-            return null;
+            if (WARNED.size() < 128 && WARNED.add(name))
+                LOGGER.warn("Surface dye unavailable for {}; using texture mask", name, failure);
+        }
+        CACHE.put(key, mesh);
+        return mesh;
+    }
+
+    private static Map<String, BoneMask> load(String id) {
+        Identifier resource = new Identifier("magicaland", PonyStyleRegistry.path(id, "surfaces.json"));
+        try (InputStream input = MinecraftClient.getInstance().getResourceManager()
+                .getResourceOrThrow(resource).getInputStream()) {
+            byte[] data = input.readNBytes(MAX_BYTES + 1);
+            require(data.length <= MAX_BYTES, "Surface mask exceeds 20 MiB");
+            return read(new StringReader(new String(data, StandardCharsets.UTF_8)));
+        } catch (Exception failure) {
+            LOGGER.warn("Surface dye unavailable for {}; using texture mask", resource, failure);
+            return Map.of();
         }
     }
 
     public static void clear() {
-        CACHE.clear(); WARNED.clear(); masks = null; failed = false;
+        CACHE.clear(); WARNED.clear(); MASKS.clear();
     }
 
     static Map<String, BoneMask> read(Reader input) {

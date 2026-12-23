@@ -1,88 +1,87 @@
 package top.elysianherd.magicaland.client.config.style;
 
-import java.util.ArrayList;
+import com.google.gson.Gson;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 public final class PonyStyleRegistry {
     public static final String DEFAULT_ID = "01";
+    private static final Gson GSON = new Gson();
+    private static final Map<PonyStylePart, Map<String, PonyStyleDefinition>> STYLES = new EnumMap<>(PonyStylePart.class);
+    private static final Map<PonyStylePart, Map<String, String>> LEGACY_IDS = new EnumMap<>(PonyStylePart.class);
+    private static final List<String> SETS;
 
-    private static final Map<PonyStylePart, List<PonyStyleDefinition>> STYLES =
-            new EnumMap<>(PonyStylePart.class);
-    private static final Map<PonyStylePart, Map<String, String>> LEGACY_IDS =
-            new EnumMap<>(PonyStylePart.class);
+    private record Index(int version, List<String> styles) {}
+    private record SetDefinition(String legacy, Map<String, PartDefinition> parts) {}
+    private record PartDefinition(int[] slots) {}
 
     static {
         for (PonyStylePart part : PonyStylePart.values()) {
-            STYLES.put(part, new ArrayList<>());
+            STYLES.put(part, new LinkedHashMap<>());
             LEGACY_IDS.put(part, new HashMap<>());
         }
-
-        register(PonyStylePart.FRONT_MANE, "01", "style_01", "TS");
-        register(PonyStylePart.FRONT_MANE, "02", "style_02", "RD");
-        register(PonyStylePart.FRONT_MANE, "03", "style_03", "RR");
-        register(PonyStylePart.FRONT_MANE, "04", "style_04", "PP");
-        register(PonyStylePart.FRONT_MANE, "05", "style_05", "AJ");
-        register(PonyStylePart.FRONT_MANE, "06", "style_06", "FS");
-        register(PonyStylePart.FRONT_MANE, "07", "style_07");
-        register(PonyStylePart.FRONT_MANE, "08", "style_08");
-        register(PonyStylePart.FRONT_MANE, "09", "style_09");
-
-        register(PonyStylePart.BACK_MANE, "01", "style_01", "TS");
-        register(PonyStylePart.BACK_MANE, "02", "style_02", "RD");
-        register(PonyStylePart.BACK_MANE, "03", "style_03", "RR");
-        register(PonyStylePart.BACK_MANE, "04", "style_04", "PP");
-        register(PonyStylePart.BACK_MANE, "05", "style_05", "AJ");
-        register(PonyStylePart.BACK_MANE, "06", "style_06", "FS");
-        register(PonyStylePart.BACK_MANE, "07", "style_07");
-        register(PonyStylePart.BACK_MANE, "08", "style_08");
-        register(PonyStylePart.BACK_MANE, "09", "style_09");
-
-        register(PonyStylePart.TAIL, "01", "style_01", "TS");
-        register(PonyStylePart.TAIL, "02", "style_02", "RD");
-        register(PonyStylePart.TAIL, "03", "style_03", "RR");
-        register(PonyStylePart.TAIL, "04", "style_04", "PP");
-        register(PonyStylePart.TAIL, "05", "style_05", "AJ");
-        register(PonyStylePart.TAIL, "06", "style_06", "FS");
-        register(PonyStylePart.TAIL, "07", "style_07");
-        register(PonyStylePart.TAIL, "08", "style_08");
-        register(PonyStylePart.TAIL, "09", "style_09");
-
-        register(PonyStylePart.EYE, "01", null, "TS");
-        register(PonyStylePart.EYE, "02", null, "RR");
-        register(PonyStylePart.EYE, "03", null, "FS");
+        // 存档在客户端资源重载前读取，编号和旧别名始终取自内置清单。
+        Index index = read("styles/index.json", Index.class);
+        if (index.version != 1) throw new IllegalArgumentException("Unsupported style index");
+        SETS = List.copyOf(index.styles);
+        for (String id : SETS) {
+            if (!id.matches("[0-9]{2}") || id.equals("00")) throw new IllegalArgumentException("Invalid style ID " + id);
+            SetDefinition set = read(path(id, "style.json"), SetDefinition.class);
+            if (set.parts.isEmpty()) throw new IllegalArgumentException("Empty style " + id);
+            set.parts.forEach((name, info) -> {
+                PonyStylePart part = switch (name) {
+                    case "front" -> PonyStylePart.FRONT_MANE;
+                    case "back" -> PonyStylePart.BACK_MANE;
+                    case "tail" -> PonyStylePart.TAIL;
+                    default -> throw new IllegalArgumentException("Unknown style part " + name);
+                };
+                register(part, id, set.legacy, info.slots);
+            });
+        }
+        register(PonyStylePart.EYE, "01", "TS", null);
+        register(PonyStylePart.EYE, "02", "RR", null);
+        register(PonyStylePart.EYE, "03", "FS", null);
+        for (PonyStylePart part : PonyStylePart.values()) {
+            if (!isValidStyleId(part, DEFAULT_ID)) throw new IllegalArgumentException("Missing default for " + part);
+        }
     }
 
-    private PonyStyleRegistry() {
+    private PonyStyleRegistry() {}
+
+    private static <T> T read(String file, Class<T> type) {
+        try (var input = PonyStyleRegistry.class.getResourceAsStream("/assets/magicaland/" + file)) {
+            if (input == null) throw new IOException("Missing " + file);
+            return GSON.fromJson(new InputStreamReader(input, StandardCharsets.UTF_8), type);
+        } catch (IOException | RuntimeException e) {
+            throw new IllegalStateException("Cannot read built-in " + file, e);
+        }
     }
 
-    private static void register(PonyStylePart part, String id, String maneSheet, String... legacyCodes) {
-        if (byId(part, id) != null) {
-            throw new IllegalArgumentException("Duplicate style id " + part + ":" + id);
-        }
+    private static void register(PonyStylePart part, String id, String legacy, int[] slots) {
+        if (STYLES.get(part).putIfAbsent(id, new PonyStyleDefinition(part, id, slots)) != null)
+            throw new IllegalArgumentException("Duplicate style " + part + ":" + id);
+        if (legacy != null && LEGACY_IDS.get(part).putIfAbsent(legacy, id) != null)
+            throw new IllegalArgumentException("Duplicate style alias " + part + ":" + legacy);
+    }
 
-        STYLES.get(part).add(new PonyStyleDefinition(part, id, maneSheet));
-        for (String legacyCode : legacyCodes) {
-            LEGACY_IDS.get(part).put(legacyCode, id);
-        }
+    public static List<String> sets() { return SETS; }
+
+    public static String path(String id, String file) {
+        return "styles/" + id + "/" + file;
     }
 
     public static List<PonyStyleDefinition> stylesFor(PonyStylePart part) {
-        return List.copyOf(STYLES.get(part));
+        return List.copyOf(STYLES.get(part).values());
     }
 
     public static PonyStyleDefinition byId(PonyStylePart part, String id) {
-        if (id == null) {
-            return null;
-        }
-        for (PonyStyleDefinition style : STYLES.get(part)) {
-            if (style.id.equals(id)) {
-                return style;
-            }
-        }
-        return null;
+        return STYLES.get(part).get(id);
     }
 
     public static boolean isValidStyleId(PonyStylePart part, String id) {
@@ -90,15 +89,14 @@ public final class PonyStyleRegistry {
     }
 
     public static String legacyCodeToId(PonyStylePart part, String legacyCode) {
-        return legacyCode == null ? null : LEGACY_IDS.get(part).get(legacyCode);
+        return LEGACY_IDS.get(part).get(legacyCode);
     }
 
     public static int displayOrdinal(PonyStylePart part, String id) {
-        List<PonyStyleDefinition> styles = STYLES.get(part);
-        for (int i = 0; i < styles.size(); i++) {
-            if (styles.get(i).id.equals(id)) {
-                return i + 1;
-            }
+        int ordinal = 0;
+        for (String candidate : STYLES.get(part).keySet()) {
+            ordinal++;
+            if (candidate.equals(id)) return ordinal;
         }
         return -1;
     }
