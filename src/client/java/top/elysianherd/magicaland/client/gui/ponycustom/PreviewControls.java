@@ -59,7 +59,7 @@ public final class PreviewControls {
 
     private void refresh() {
         lensButton.setMessage(label(perspective() ? "perspective" : "orthographic"));
-        sceneButton.setMessage(label(scene()).copy().append(" ▾"));
+        sceneButton.setMessage(label("render_style"));
     }
 
     private void toggle() {

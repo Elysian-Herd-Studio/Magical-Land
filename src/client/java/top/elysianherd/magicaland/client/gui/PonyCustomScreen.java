@@ -10,6 +10,7 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.ponycustom.BodyPaintEditor;
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
 import top.elysianherd.magicaland.client.gui.ponycustom.MagicPreview;
+import top.elysianherd.magicaland.client.gui.ponycustom.PaintingTransition;
 import top.elysianherd.magicaland.client.gui.ponycustom.PonyPreviewRenderer;
 import top.elysianherd.magicaland.client.gui.ponycustom.PreviewCamera;
 import top.elysianherd.magicaland.client.gui.ponycustom.PreviewControls;
@@ -24,6 +25,9 @@ public final class PonyCustomScreen extends Screen {
     private final PreviewControls controls = ponyCustom.controls();
     private BodyPaintEditor painter;
     private boolean painting;
+    private Rect paintingFromArea;
+    private PreviewCamera.Pose paintingFromPose;
+    private long paintingTransitionStart, paintingTransitionElapsed, paintingEntryReverseFrom;
     private boolean editingAvailable;
     private boolean editingStarted;
     private boolean saveError;
@@ -73,6 +77,7 @@ public final class PonyCustomScreen extends Screen {
         super.init();
         if (editingStarted) {
             ponyCustom.finishTransition();
+            finishPaintingTransition();
         } else {
             editingStarted = true;
             editingAvailable = !ModelManager.isEditing() && ModelManager.beginEditing();
@@ -111,24 +116,86 @@ public final class PonyCustomScreen extends Screen {
 
     public void openPainting() {
         var draft = ModelManager.getActiveModel();
-        if (!editingAvailable || draft == null || painting) return;
+        if (!editingAvailable || draft == null || painting || ponyCustom.isTransitioning()
+                || isPaintingTransitioning()) return;
         if (painter == null || !painter.edits(draft)) {
             if (painter != null) painter.close();
             painter = new BodyPaintEditor(draft, controls, width, height);
         }
+        Rect fromArea = ponyCustom.previewArea();
+        var fromPose = ponyCustom.previewPose();
         painting = true;
         reinitScreen();
+        paintingFromArea = fromArea;
+        paintingFromPose = fromPose;
+    }
+
+    private boolean isPaintingTransitioning() { return paintingFromArea != null; }
+
+    private PaintingTransition paintingTransitionFrame() {
+        if (!isPaintingTransitioning()) return null;
+        long now = System.nanoTime();
+        if (paintingTransitionStart == 0) paintingTransitionStart = now;
+        long elapsed = now - paintingTransitionStart;
+        paintingTransitionElapsed = elapsed;
+        int panelLeft = ponyCustom.layout().tab(0).x();
+        if (paintingEntryReverseFrom > 0) {
+            var frame = PaintingTransition.at(paintingEntryReverseFrom - elapsed, width, paintingFromArea,
+                    painter.canvasArea(), panelLeft);
+            if (frame.progress() > 0) return frame;
+            finishPaintingTransition();
+            return null;
+        }
+        var frame = painting
+                ? PaintingTransition.at(elapsed, width, paintingFromArea, painter.canvasArea(), panelLeft)
+                : PaintingTransition.returningAt(elapsed, width, paintingFromArea, ponyCustom.layout().model(), panelLeft);
+        if (frame.progress() < 1) return frame;
+        finishPaintingTransition();
+        return null;
+    }
+
+    private void finishPaintingTransition() {
+        paintingFromArea = null;
+        paintingFromPose = null;
+        paintingTransitionStart = 0;
+        paintingTransitionElapsed = 0;
+        paintingEntryReverseFrom = 0;
+    }
+
+    private void renderPaintingTransition(DrawContext context, PaintingTransition frame, float delta) {
+        boolean paintingPreview = painting || paintingEntryReverseFrom > 0;
+        if (paintingPreview) painter.renderTransition(context, frame, paintingFromPose);
+        else ponyCustom.renderPaintingReturn(context, frame, paintingFromPose, delta);
+        var matrices = context.getMatrices();
+        matrices.push();
+        try {
+            matrices.translate(frame.offsetX(), 0, 0);
+            if (frame.outgoing() == paintingPreview) ponyCustom.renderOutgoingPanel(context, delta);
+            else painter.renderTools(context, delta);
+        } finally {
+            matrices.pop();
+        }
     }
 
     private void backToBody() {
-        painter.finish();
+        if (!painting) return;
+        painter.leave();
+        boolean reversingEntry = isPaintingTransitioning();
+        Rect fromArea = reversingEntry ? paintingFromArea : painter.previewArea();
+        var fromPose = reversingEntry ? paintingFromPose : painter.previewPose();
+        long reverseFrom = paintingTransitionElapsed;
         painting = false;
         reinitScreen();
+        if (reversingEntry && reverseFrom == 0) return;
+        paintingFromArea = fromArea;
+        paintingFromPose = fromPose;
+        paintingEntryReverseFrom = reversingEntry ? reverseFrom : 0;
     }
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         renderBackground(context);
+        var paintingFrame = paintingTransitionFrame();
         long now = System.nanoTime();
         if (now - lastDirtyCheck > 100_000_000L) {
             dirtyPreview = editingAvailable && ModelManager.hasPresetChanges();
@@ -136,12 +203,14 @@ public final class PonyCustomScreen extends Screen {
         }
         var applied = ModelManager.getAppliedModel();
         boolean switching = editingAvailable && (applied == null || !ModelManager.getActiveModel().name.equals(applied.name));
-        saveButton.active = editingAvailable && (dirtyPreview || switching) && !ponyCustom.hasPendingTextEdit();
+        saveButton.active = editingAvailable && (dirtyPreview || switching) && !ponyCustom.hasPendingTextEdit()
+                && !isPaintingTransitioning();
         saveButton.setMessage(editText("save").copy().append(dirtyPreview ? " *" : ""));
         if (editingAvailable) {
-            backButton.active = painting || !ponyCustom.hasPendingTextEdit();
+            backButton.active = !isPaintingTransitioning() && (painting || !ponyCustom.hasPendingTextEdit());
             controls.enabled(backButton.active);
-            if (painting) painter.render(context, mouseX, mouseY, delta);
+            if (paintingFrame != null) renderPaintingTransition(context, paintingFrame, delta);
+            else if (painting) painter.render(context, mouseX, mouseY, delta);
             else ponyCustom.render(context, 8, 31, width - 16, height - 39, mouseX, mouseY, delta, 1);
         }
         else {
@@ -162,6 +231,7 @@ public final class PonyCustomScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (isPaintingTransitioning()) return true;
         if (ColorPicker.openPicker != null && ColorPicker.openPicker.open) {
             if (ColorPicker.openPicker.isMouseOver(mouseX, mouseY)) return ColorPicker.openPicker.mouseClicked(mouseX, mouseY, button);
             ColorPicker.openPicker.open = false;
@@ -178,6 +248,10 @@ public final class PonyCustomScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (isPaintingTransitioning()) {
+            if (painting && keyCode == GLFW.GLFW_KEY_ESCAPE) backToBody();
+            return true;
+        }
         if (ponyCustom.isTransitioning() && keyCode != GLFW.GLFW_KEY_ESCAPE) return true;
         if (keyCode == 256 && ColorPicker.openPicker != null && ColorPicker.openPicker.open) {
             ColorPicker.openPicker.open = false;
@@ -202,16 +276,18 @@ public final class PonyCustomScreen extends Screen {
     }
 
     @Override public boolean charTyped(char chr, int modifiers) {
+        if (isPaintingTransitioning()) return true;
         return painting ? painter.charTyped(chr, modifiers) : super.charTyped(chr, modifiers);
     }
 
     @Override public boolean mouseScrolled(double x, double y, double amount) {
-        if (controls.isOpen() || ponyCustom.isTransitioning()) return true;
+        if (controls.isOpen() || ponyCustom.isTransitioning() || isPaintingTransitioning()) return true;
         return painting ? painter.scroll(x, y, amount) : super.mouseScrolled(x, y, amount);
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (isPaintingTransitioning()) return true;
         if (painting && painter.release(mouseX, mouseY, button)) return true;
         if (!painting && editingAvailable && ponyCustom.mouseReleased(mouseX, mouseY, button)) return true;
         if (ColorPicker.openPicker != null && ColorPicker.openPicker.mouseReleased(mouseX, mouseY, button)) return true;
@@ -220,6 +296,7 @@ public final class PonyCustomScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+        if (isPaintingTransitioning()) return true;
         if (ColorPicker.openPicker != null && ColorPicker.openPicker.open && button == 0
                 && ColorPicker.openPicker.mouseDragged(mouseX, mouseY, button, deltaX, deltaY)) return true;
         if (painting) return painter.drag(mouseX, mouseY, button);
@@ -306,6 +383,7 @@ public final class PonyCustomScreen extends Screen {
     }
 
     void releaseEditor() {
+        finishPaintingTransition();
         if (painter != null) painter.close();
         closeColorPicker();
         ponyCustom.onExit();

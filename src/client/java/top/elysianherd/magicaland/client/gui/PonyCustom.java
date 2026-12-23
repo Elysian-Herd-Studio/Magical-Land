@@ -322,6 +322,11 @@ public class PonyCustom implements ViewCube.RotationTarget {
         renderDetails(context, -1, -1, delta, 1);
     }
 
+    void renderPaintingReturn(DrawContext context, PaintingTransition frame, PreviewCamera.Pose from, float delta) {
+        renderPreview(context, delta, -1, -1, null, frame, from);
+        if (frame.model().y() > layout.preview().y()) renderTransitionControls(context, frame.model(), delta);
+    }
+
     private void renderTransition(DrawContext context, PresetEditTransition frame, float delta, float alpha) {
         var matrices = context.getMatrices();
         matrices.push();
@@ -350,6 +355,11 @@ public class PonyCustom implements ViewCube.RotationTarget {
     }
 
     private void renderPreview(DrawContext context, float delta, int mouseX, int mouseY, PresetEditTransition frame) {
+        renderPreview(context, delta, mouseX, mouseY, frame, null, null);
+    }
+
+    private void renderPreview(DrawContext context, float delta, int mouseX, int mouseY, PresetEditTransition frame,
+            PaintingTransition paintingFrame, PreviewCamera.Pose paintingFrom) {
         ModelConfig config = ModelManager.getActiveModel();
         if (config == null || ponyRenderer == null) return;
         var player = MinecraftClient.getInstance().player;
@@ -373,6 +383,10 @@ public class PonyCustom implements ViewCube.RotationTarget {
             if (frame != null) {
                 area = frame.model();
                 pose = frame.fit(initialPose, pose);
+            }
+            if (paintingFrame != null) {
+                area = paintingFrame.model();
+                pose = paintingFrame.fit(paintingFrom, pose);
             }
             ponyRenderer.renderEditor(context, config, area, pose, now, delta, mouseX, mouseY, controls);
             renderedModel = area;

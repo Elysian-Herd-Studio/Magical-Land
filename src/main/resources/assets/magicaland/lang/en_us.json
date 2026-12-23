@@ -78,6 +78,7 @@
   "text.magicaland.customize.preview.perspective": "Perspective",
   "text.magicaland.customize.preview.orthographic": "Ortho",
   "text.magicaland.customize.preview.projection_hint": "Toggle perspective and orthographic views (P)",
+  "text.magicaland.customize.preview.render_style": "Render style",
   "text.magicaland.customize.preview.scene_hint": "Scene (H) and time of day (T)",
   "text.magicaland.customize.preview.grid": "Grid",
   "text.magicaland.customize.preview.dark": "Dark",
