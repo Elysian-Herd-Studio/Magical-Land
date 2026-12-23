@@ -10,11 +10,13 @@ import software.bernie.geckolib.core.animatable.model.CoreGeoModel;
 import software.bernie.geckolib.core.animation.AnimationState;
 import software.bernie.geckolib.core.state.BoneSnapshot;
 import software.bernie.geckolib.cache.object.GeoBone;
+import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 
 /** 仅主动作使用连续的局部时钟；Gecko 的直接倍率会重新缩放已播放时间。 */
 public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnimationController<T> {
     private final PonyGaitTurn turn = new PonyGaitTurn();
     private final PonyLandingPose landingPose = new PonyLandingPose();
+    private final ReactionPose reactionPose = new ReactionPose();
     private LandingStride landing;
     private Map<String, float[]> brakeStart;
     private Map<String, float[]> airStart;
@@ -167,6 +169,12 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
             if (wasRunning) brakeStart = PonyGaitTurn.captureBrake(snapshots);
             if (brakeStart != null) turn.blendBrake(brakeStart, currentAnimation.animation(), brakeTime, boneAnimationQueues);
         } else brakeStart = null;
+        if (currentAnimation != null && animatable instanceof GeckoPlayerAnimatable pony && pony.worldSoundPass()) {
+            var reaction = ClientReactions.sample(pony.getPlayer(), state.getPartialTick());
+            if (reaction != null)
+                reactionPose.apply(reaction, currentAnimation.animation().name(), name -> model.getAnimation(animatable, name),
+                        boneAnimationQueues);
+        }
         if (phaseObserver != null && animationState == State.RUNNING && currentAnimation != null) {
             phaseObserver.accept(currentAnimation.animation().name(),
                     Math.max(0, playbackTick - tickOffset) * getAnimationSpeed(), state.getPartialTick());

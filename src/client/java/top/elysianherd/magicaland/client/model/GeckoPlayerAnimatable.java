@@ -25,6 +25,7 @@ import top.elysianherd.magicaland.animation.AirAction;
 import top.elysianherd.magicaland.animation.SprintBrake;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
+import top.elysianherd.magicaland.client.animation.ClientReactions;
 import top.elysianherd.magicaland.client.animation.PonySneakController;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.animation.PonyTimedAnimationController;
@@ -168,12 +169,17 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         }
         boolean override = player.isInSneakingPose() || player.isSneaking()
                 || PonyHealthEars.authored(mainAnimationName) || isPlayingEmote() || brakeClip != null;
-        healthEars.apply(bone, player.getHealth(), player.getMaxHealth(), override, player.hurtTime > 0,
+        healthEars.apply(bone, player.getHealth(), player.getMaxHealth(), override || ClientReactions.active(player),
+                player.hurtTime > 0 && !ClientReactions.handlesDamage(player),
                 player.age + (double) partialTick, getBoneResetTime());
     }
 
     public PonyBackwardLook.Frame backwardLook(float partialTick) {
-        return backwardLook.sample(player == null ? 0 : (double) player.age + Math.max(0, Math.min(1, partialTick)));
+        var frame = backwardLook.sample(player == null ? 0 : (double) player.age + Math.max(0, Math.min(1, partialTick)));
+        if (!frame.active() || !worldSoundPass) return frame;
+        float weight = ClientReactions.viewWeight(player, partialTick);
+        return weight == 1 ? frame : new PonyBackwardLook.Frame(frame.phase(), frame.amount() * weight,
+                frame.elapsed(), frame.perk() * weight, frame.maneSwing() * weight);
     }
 
     private String effectiveExpressionAction() {
@@ -204,7 +210,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         if (player == null || isPlayingEmote())
             return false;
 
-        if (player.hurtTime > 0)
+        if (player.hurtTime > 0 || ClientReactions.active(player))
             return false;
 
         if (player.isSleeping())
@@ -460,6 +466,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             return null;
 
         String name = ClientNetworkHandler.getRemoteAnimation(player.getUuid(), controller);
+        if ("attacked".equals(name) && ClientReactions.handlesDamage(player)) return null;
         if (name == null || name.isEmpty()) {
             if ("controller".equals(controller)) setMainAnimation(null);
             state.getController().stop();

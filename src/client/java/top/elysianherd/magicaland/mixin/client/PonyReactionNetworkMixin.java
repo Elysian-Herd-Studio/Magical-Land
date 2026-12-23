@@ -1,0 +1,37 @@
+package top.elysianherd.magicaland.mixin.client;
+
+import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
+import net.minecraft.entity.EntityStatuses;
+import net.minecraft.network.packet.s2c.play.EntityDamageS2CPacket;
+import net.minecraft.network.packet.s2c.play.EntityStatusS2CPacket;
+import net.minecraft.network.packet.s2c.play.EntityVelocityUpdateS2CPacket;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import top.elysianherd.magicaland.client.animation.ClientReactions;
+
+@Mixin(ClientPlayNetworkHandler.class)
+public abstract class PonyReactionNetworkMixin {
+    @Inject(method = "onEntityDamage", at = @At("TAIL"))
+    private void magicaland$impact(EntityDamageS2CPacket packet, CallbackInfo ci) {
+        var world = ((ClientPlayNetworkHandler)(Object)this).getWorld();
+        if (world.getEntityById(packet.entityId()) instanceof AbstractClientPlayerEntity player)
+            ClientReactions.damage(player, player.getRecentDamageSource());
+    }
+
+    @Inject(method = "onEntityVelocityUpdate", at = @At("TAIL"))
+    private void magicaland$knockback(EntityVelocityUpdateS2CPacket packet, CallbackInfo ci) {
+        var world = ((ClientPlayNetworkHandler)(Object)this).getWorld();
+        if (world.getEntityById(packet.getId()) instanceof AbstractClientPlayerEntity player)
+            ClientReactions.velocity(player, packet.getVelocityX() / 8000d, packet.getVelocityZ() / 8000d);
+    }
+
+    @Inject(method = "onEntityStatus", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/Entity;handleStatus(B)V"))
+    private void magicaland$eat(EntityStatusS2CPacket packet, CallbackInfo ci) {
+        if (packet.getStatus() == EntityStatuses.CONSUME_ITEM
+                && packet.getEntity(((ClientPlayNetworkHandler)(Object)this).getWorld()) instanceof AbstractClientPlayerEntity player)
+            ClientReactions.consume(player);
+    }
+}

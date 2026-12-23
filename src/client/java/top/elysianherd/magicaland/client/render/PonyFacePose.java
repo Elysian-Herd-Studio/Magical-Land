@@ -4,6 +4,7 @@ import net.minecraft.util.Identifier;
 import software.bernie.geckolib.cache.GeckoLibCache;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.cache.object.GeoCube;
+import top.elysianherd.magicaland.client.animation.ClientReactions;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
 
 import java.util.HashMap;
@@ -17,8 +18,9 @@ final class PonyFacePose implements AutoCloseable {
     private final Map<String, GeoBone> bones = new HashMap<>();
     private final Map<GeoBone, SavedPose> saved = new IdentityHashMap<>();
     private static final Identifier JUMP_EYES = new Identifier("magicaland", "geo/jump_eyes.geo.json");
+    private static final Identifier REACTION_EYES = new Identifier("magicaland", "geo/reaction_eyes.geo.json");
     private Map<GeoBone, List<GeoCube>> eyeOverrides;
-    private Map<GeoBone, EyeApertures.Eye> jumpWindows;
+    private Map<GeoBone, EyeApertures.Eye> eyeWindows;
 
     private PonyFacePose(GeoBone root) {
         collect(root);
@@ -51,8 +53,7 @@ final class PonyFacePose implements AutoCloseable {
     boolean scope(String styleId, float lift, boolean left) {
         float wink = PonyCarryMotion.smooth(lift, .82f, .995f);
         if (!(wink > 0)) return false;
-        var styles = PonyExpressions.eyeStyles();
-        var style = (styleId == null ? styles.get("01") : styles.getOrDefault(styleId, styles.get("01"))).bones();
+        var style = eyeStyle(styleId).bones();
         GeoBone normal = bones.get(style.get("normal")), closed = bones.get(style.get("closed"));
         GeoBone looking = pupil(styleId, left), blinking = pupil(styleId, !left);
         if (normal == null || closed == null || looking == null || blinking == null) return false;
@@ -77,42 +78,80 @@ final class PonyFacePose implements AutoCloseable {
     }
 
     EyeApertures.Eye aperture(GeoBone bone) {
-        return jumpWindows == null ? EyeApertures.forPupil(bone) : jumpWindows.get(bone);
+        return eyeWindows == null ? EyeApertures.forPupil(bone) : eyeWindows.get(bone);
     }
 
     boolean jumpEyes(String styleId, String mode) {
-        var model = GeckoLibCache.getBakedModels().get(JUMP_EYES);
+        return mode != null && modelEyes(eyeStyle(styleId), mode, JUMP_EYES);
+    }
+
+    boolean reactionEyes(String styleId, ClientReactions.Frame frame) {
+        String mode = frame == null ? null : frame.face();
+        if (mode == null) return false;
+        var style = eyeStyle(styleId);
+        switch (mode) {
+            case "half" -> { return modelEyes(style, mode, JUMP_EYES); }
+            case "sad", "sad_down" -> { return modelEyes(style, mode, REACTION_EYES); }
+            case "closed", "scrunched" -> {
+                if (!bones.containsKey(style.bones().get(mode))) return false;
+                expression(style, mode);
+            }
+            case "normal" -> {
+                var left = bones.get(style.bones().get("left_pupil"));
+                var right = bones.get(style.bones().get("right_pupil"));
+                if (left == null || right == null) return false;
+                expression(style, mode);
+                movePupil(left, frame.leftX(), frame.leftY(), frame.leftScale());
+                movePupil(right, frame.rightX(), frame.rightY(), frame.rightScale());
+            }
+            default -> { return false; }
+        }
+        return true;
+    }
+
+    private void movePupil(GeoBone pupil, float x, float y, float size) {
+        save(pupil);
+        // GeckoLib 已转换 X 轴，保留 Z 深度让高光与眼仁一起移动。
+        pupil.updatePosition(x, y, 0);
+        pupil.updateScale(size, size, 1);
+        pupil.updateRotation(0, 0, 0);
+    }
+
+    private void expression(PonyExpressions.EyeStyle style, String mode) {
+        scale("emot", 1);
+        scale("shut", 0);
+        for (String role : List.of("normal", "angry", "happy", "scrunched", "closed"))
+            scale(style.bones().get(role), mode.equals(role) ? 1 : 0);
+    }
+
+    private boolean modelEyes(PonyExpressions.EyeStyle style, String mode, Identifier resource) {
+        var model = GeckoLibCache.getBakedModels().get(resource);
         if (model == null) return false;
-        var styles = PonyExpressions.eyeStyles();
-        var style = styleId == null ? styles.get("01") : styles.getOrDefault(styleId, styles.get("01"));
         var normal = bones.get(style.bones().get("normal"));
-        var left = pupil(styleId, true);
-        var right = pupil(styleId, false);
+        var left = bones.get(style.bones().get("left_pupil"));
+        var right = bones.get(style.bones().get("right_pupil"));
         String name = style.id() + "_" + mode;
-        var shell = model.getBone(name).orElse(null);
         var leftIris = model.getBone(name + "_L").orElse(null);
         var rightIris = model.getBone(name + "_R").orElse(null);
-        if (normal == null || left == null || right == null || shell == null || leftIris == null || rightIris == null)
+        if (normal == null || left == null || right == null || leftIris == null || rightIris == null)
             return false;
+        var shell = leftIris.getParent();
+        if (shell == null || shell != rightIris.getParent()) return false;
         var leftWindow = EyeApertures.forShell(shell, true);
         var rightWindow = EyeApertures.forShell(shell, false);
         if (leftWindow == null || rightWindow == null) return false;
-        jumpWindows = new IdentityHashMap<>();
-        jumpWindows.put(left, leftWindow);
-        jumpWindows.put(right, rightWindow);
+        eyeWindows = new IdentityHashMap<>();
+        eyeWindows.put(left, leftWindow);
+        eyeWindows.put(right, rightWindow);
         eyeOverrides = new IdentityHashMap<>();
         eyeOverrides.put(normal, shell.getCubes());
         eyeOverrides.put(left, leftIris.getCubes());
         eyeOverrides.put(right, rightIris.getCubes());
-        scale("emot", 1);
-        scale("shut", 0);
-        for (String role : List.of("angry", "happy", "scrunched", "closed")) scale(style.bones().get(role), 0);
-        for (var bone : List.of(normal, left, right)) {
-            save(bone);
-            bone.updateScale(1, 1, 1);
-            bone.updatePosition(0, 0, 0);
-            bone.updateRotation(0, 0, 0);
-        }
+        expression(style, "normal");
+        normal.updatePosition(0, 0, 0);
+        normal.updateRotation(0, 0, 0);
+        movePupil(left, 0, 0, 1);
+        movePupil(right, 0, 0, 1);
         return true;
     }
 
@@ -121,10 +160,13 @@ final class PonyFacePose implements AutoCloseable {
                 && !isVisible("ScrunchedEyes") && !isVisible("Angry");
     }
 
-    GeoBone pupil(String styleId, boolean left) {
+    private static PonyExpressions.EyeStyle eyeStyle(String styleId) {
         var styles = PonyExpressions.eyeStyles();
-        var style = styleId == null ? styles.get("01") : styles.getOrDefault(styleId, styles.get("01"));
-        return bones.get(style.bones().get(left ? "left_pupil" : "right_pupil"));
+        return styleId == null ? styles.get("01") : styles.getOrDefault(styleId, styles.get("01"));
+    }
+
+    GeoBone pupil(String styleId, boolean left) {
+        return bones.get(eyeStyle(styleId).bones().get(left ? "left_pupil" : "right_pupil"));
     }
 
     void lookBack(String styleId, float offset) {

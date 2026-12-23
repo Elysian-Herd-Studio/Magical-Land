@@ -10,7 +10,8 @@
 | [flight_wing](flight_wing.animation.json) | 飞行、鞘翅和悬浮基础姿势 |
 | [swim](swim.animation.json) | 踩水和游泳 |
 | [emotes](emotes.animation.json) | 招手、芭蕾、点头、摇头、疑惑和惊讶 |
-| [common](common.animation.json) | 受击、睡觉、乘坐、坐姿和基础表情 |
+| [reactions](reactions.animation.json) | 四个方向的普通和强力击退、吃下河豚或腐肉后的反应，以及随河豚中毒掉血叠加的打嗝动作 |
+| [common](common.animation.json) | 基础受击、睡觉、乘坐、坐姿和基础表情 |
 
 ## 在 Blockbench 里修改
 

@@ -61,6 +61,19 @@ public final class PonyDirectionalGait {
                     MOTIONS.remove(player);
                     m = null;
                 }
+                float impact = ClientReactions.knockbackYaw(player);
+                if (Float.isFinite(impact) && !PonyFlightVisuals.flying(player)) {
+                    // 击退位移会扭转原版躯干。沿用受击前的朝向，落地后接回静立或下一步。
+                    if (m == null || !"idle".equals(m.action) || Float.isFinite(m.heldYaw) || m.landing != null) {
+                        m = new Motion();
+                        MOTIONS.put(player, m);
+                    }
+                    m.age = player.age;
+                    m.action = "idle";
+                    m.stoppedHead = player.headYaw;
+                    m.startYaw = m.targetYaw = MathHelper.wrapDegrees(impact - m.stoppedHead);
+                    continue;
+                }
                 var air = ClientAirMotion.timeline(player);
                 if (player.getAbilities().flying || PonyFlightVisuals.flying(player) || !player.isOnGround() && air == null) {
                     MOTIONS.remove(player);

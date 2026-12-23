@@ -45,7 +45,7 @@ public final class ClientAirMotion {
             boolean local = player == client.player;
             if (!PonyFlightVisuals.eligible(player)
                     || player.isInLava() || player.isSwimming() || player.isClimbing()
-                    || !EmoteClient.action(player).isEmpty()
+                    || !EmoteClient.action(player).isEmpty() || ClientReactions.knockedBack(player)
                     || !local && !ClientNetworkHandler.remoteModels.containsKey(player.getUuid())) {
                 STATES.remove(player);
                 continue;
@@ -75,7 +75,7 @@ public final class ClientAirMotion {
             double gap = ground || velocity >= 0 ? 0 : clearance(player, PonyLandingAnimation.probeDepth(velocity));
             state.update(new PonyJumpAnimation.Step(player.age, ground, player.getY(), dy, velocity, gap,
                     sprint, moving, sneaking, local && client.options.jumpKey.isPressed(),
-                    player.hurtTime, AirAction.of(remote)));
+                    ClientReactions.handlesDamage(player) ? 0 : player.hurtTime, AirAction.of(remote)));
             if (state.finished()) STATES.remove(player);
         }
     }
@@ -141,7 +141,7 @@ public final class ClientAirMotion {
 
     public static boolean attacked(AbstractClientPlayerEntity player) {
         var state = STATES.get(player);
-        return player.hurtTime > 0 && (state == null || !state.fallHurt());
+        return player.hurtTime > 0 && !ClientReactions.handlesDamage(player) && (state == null || !state.fallHurt());
     }
 
     public static double resumeRun(AbstractClientPlayerEntity player) {
