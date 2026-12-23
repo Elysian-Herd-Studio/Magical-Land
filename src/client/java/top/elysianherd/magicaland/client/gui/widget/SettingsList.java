@@ -19,6 +19,7 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
     private final List<Dropdown> dropdowns = new ArrayList<>();
     private double targetScrollAmount = 0.0;
     private boolean isDraggingScrollbar = false;
+    private boolean focusRedirected;
     private final int originalTop;
     private final int originalBottom;
     private Map<Toggle.AnimationId, Float> toggleAnimations = Map.of();
@@ -83,7 +84,7 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
             Entry entry = children().get(i);
             int full = fullRowHeight(i);
             entry.visibleHeight = Math.min(full, Math.max(0, remaining));
-            if (!entry.isInteractive()) {
+            if (!dropdown.animation.isOpen()) {
                 if (entry.getFocused() != null) entry.setFocused(null);
                 if (entry == getFocused()) setFocused(null);
             }
@@ -148,6 +149,18 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
             if (rowY + localTop < top + 4) target += rowY + localTop - top - 4;
             else if (rowY + localBottom > bottom - 4) target += rowY + localBottom - bottom + 4;
             restoreScrollAmount(target);
+            return;
+        }
+    }
+
+    public void focusWidget(ClickableWidget widget) {
+        for (Entry entry : children()) {
+            if (entry.widget != widget) continue;
+            Entry previous = getFocused();
+            if (previous != null && previous != entry) previous.setFocused(null);
+            entry.setFocused(widget);
+            setFocused(entry);
+            focusRedirected = true;
             return;
         }
     }
@@ -252,8 +265,13 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
             Entry entry = children().get(index);
             if (!entry.isInteractive()) return false;
             entry.position(getRowLeft(), rowY, getRowWidth());
+            focusRedirected = false;
             if (entry.mouseClicked(mouseX, mouseY, button)) {
-                setFocused(entry);
+                if (focusRedirected) {
+                    if (getFocused() != entry) entry.setFocused(null);
+                } else {
+                    setFocused(entry);
+                }
                 if (button == 0) setDragging(true);
                 return true;
             }

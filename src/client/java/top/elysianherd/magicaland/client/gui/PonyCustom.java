@@ -3,6 +3,7 @@ package top.elysianherd.magicaland.client.gui;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.Text;
+import net.minecraft.util.Util;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import top.elysianherd.magicaland.client.api.AppearanceAnatomy;
@@ -27,6 +28,7 @@ public class PonyCustom implements ViewCube.RotationTarget {
     private PonyCustomPageContext pageContext;
     private CustomizationLayout layout;
     private final AppearanceTab[] tabs = new AppearanceTab[AppearanceTab.Icon.values().length];
+    private long openedAtMs;
     private ViewCube viewCube;
     private PonyManagerScreen library;
     private PreviewCamera.Pose initialPose;
@@ -56,6 +58,7 @@ public class PonyCustom implements ViewCube.RotationTarget {
     private int builtPage = -1;
 
     public void onEnter() {
+        openedAtMs = Util.getMeasuringTimeMs();
         selectedPage = PonyCustomPageContext.Page.BODY.ordinal();
         toggleAnimations = Map.of();
         focusToggleAnimation = -1;
@@ -200,7 +203,7 @@ public class PonyCustom implements ViewCube.RotationTarget {
         screen.addPanelElement(listWidget);
         for (AppearanceTab.Icon icon : AppearanceTab.Icon.values()) {
             AppearanceTab tab = new AppearanceTab(layout.tab(icon.ordinal()), icon,
-                    icon.page.ordinal() == selectedPage, () -> switchPage(icon.page, 0));
+                    icon.page.ordinal() == selectedPage, openedAtMs, () -> switchPage(icon.page, 0));
             tab.active = !currentPage().isEditingPreset();
             tabs[icon.ordinal()] = screen.addPanelElement(tab);
         }

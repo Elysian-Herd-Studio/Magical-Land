@@ -9,19 +9,19 @@ import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.text.Text;
 
-final class ActionRowWidget extends ClickableWidget {
-    record Action(Text label, BooleanSupplier enabled, BooleanSupplier selected, Runnable run) {}
+public final class ActionRowWidget extends ClickableWidget {
+    public record Action(Text label, BooleanSupplier enabled, BooleanSupplier selected, Runnable run) {}
     private final List<Action> actions;
     private int focusedAction;
 
-    ActionRowWidget(int x, int width, Action... actions) {
+    public ActionRowWidget(int x, int width, Action... actions) {
         super(x, 0, width, 20, Text.empty());
         this.actions = List.of(actions);
     }
-    static Action action(Text label, BooleanSupplier enabled, BooleanSupplier selected, Runnable run) {
+    public static Action action(Text label, BooleanSupplier enabled, BooleanSupplier selected, Runnable run) {
         return new Action(label, enabled, selected, run);
     }
-    static Action action(Text label, Runnable run) { return action(label, () -> true, () -> false, run); }
+    public static Action action(Text label, Runnable run) { return action(label, () -> true, () -> false, run); }
     private int left(int index) { return getX() + index * width / actions.size(); }
     private int right(int index) { return getX() + (index + 1) * width / actions.size() - 3; }
     private void invoke(int index) {
@@ -49,7 +49,8 @@ final class ActionRowWidget extends ClickableWidget {
             boolean enabled = active && action.enabled.getAsBoolean();
             boolean selected = action.selected.getAsBoolean();
             boolean hover = mouseX >= left(i) && mouseX < right(i) && mouseY >= getY() && mouseY < getY() + height;
-            EditorStyle.button(draw, left(i), getY(), right(i) - left(i), height, enabled, hover, selected);
+            boolean keyboard = isFocused() && focusedAction == i && MinecraftClient.getInstance().getNavigationType().isKeyboard();
+            EditorStyle.button(draw, left(i), getY(), right(i) - left(i), height, enabled, hover, selected, hover || keyboard);
             draw.drawCenteredTextWithShadow(font, font.trimToWidth(action.label.getString(), Math.max(0, right(i) - left(i) - 6)),
                     (left(i) + right(i)) / 2, getY() + 6, enabled ? 0xFFFFFFFF : 0xFF9D9D9D);
         }

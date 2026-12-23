@@ -37,6 +37,13 @@ public class Settings implements TabContent {
     private int tabBarY;
     private final HorizontalTabBar tabBar = new HorizontalTabBar(TAB_LABELS, TAB_LABELS.length, 0, TAB_BAR_HEIGHT);
 
+    public boolean cancelEdit() {
+        return PAGES[selectedTab] instanceof NetworkPage page && page.cancelEdit();
+    }
+
+    @Override
+    public void onExit() { cancelEdit(); }
+
     @Override
     public void onEnter() {
         selectedTab = 0;
@@ -85,6 +92,7 @@ public class Settings implements TabContent {
         if (button != 0 || screenRef == null) return false;
 
         return tabBar.mouseClicked(mouseX, mouseY, button, true, index -> {
+            cancelEdit();
             selectedTab = index;
             screenRef.reinitScreen();
         });

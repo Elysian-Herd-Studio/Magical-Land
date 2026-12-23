@@ -74,13 +74,6 @@ public class ManePage implements PonyCustomPage {
             context.resetScroll();
             context.refreshKeepingScroll();
         }), SettingsList.Alignment.RIGHT);
-        boolean supportsStreaks = ManeDye.supports(config, part);
-        list.addWidget(new ManeColorRow(x, width, context, config, part, list,
-                supportsStreaks ? streaks : null), SettingsList.Alignment.RIGHT);
-        if (supportsStreaks) {
-            int indent = width >= 160 ? 12 : 4;
-            list.addDropdown(streaks, () -> addRegions(list, config, part, x + indent, width - indent));
-        }
         list.addWidget(new StyleGridWidget(x, width, config, stylePart, () -> styleId(config, part), style -> {
             context.focusPart(stylePart);
             if (styleId(config, part).equals(style)) return;
@@ -102,6 +95,13 @@ public class ManePage implements PonyCustomPage {
                     ModelManager.saveActiveModel();
                     context.refreshKeepingScroll();
                 }), SettingsList.Alignment.RIGHT);
+        boolean supportsStreaks = ManeDye.supports(config, part);
+        list.addWidget(new ManeColorRow(x, width, context, config, part, list,
+                supportsStreaks ? streaks : null), SettingsList.Alignment.RIGHT);
+        if (supportsStreaks) {
+            int indent = width >= 160 ? 12 : 4;
+            list.addDropdown(streaks, () -> addRegions(list, config, part, x + indent, width - indent));
+        }
         if (soft && !ManePalette.linked(config, part)) {
             addStop(context, list, config, part, false, x, width, 20);
             addStop(context, list, config, part, true, x, width, 20);

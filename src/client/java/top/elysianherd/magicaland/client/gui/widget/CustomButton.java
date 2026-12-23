@@ -96,9 +96,6 @@ public class CustomButton extends PressableWidget {
         if (valueText != null) {
             int labelX = this.getX() + 6;
             int btnRight = this.getX() + this.width;
-            String clippedValue = textRenderer.trimToWidth(valueText, Math.max(16, this.width / 2 - 8));
-            int valueWidth = textRenderer.getWidth(clippedValue);
-
             int valueRight;
             if (segmentCount > 0) {
                 int SEG_SIZE = 8;
@@ -113,10 +110,23 @@ public class CustomButton extends PressableWidget {
                     int segColor = (i == activeSegment) ? 0xFF3388FF : 0xFF777777;
                     context.fill(sx, segTop, sx + SEG_SIZE, segTop + SEG_SIZE, segColor);
                 }
+            } else if (disclosure != null) {
+                valueRight = btnRight - EditorStyle.DISCLOSURE_WIDTH - 3;
+                EditorStyle.disclosure(context, valueRight, getY(), height, disclosure.progress(), false, textColor);
             } else {
                 valueRight = btnRight - 6;
             }
 
+            int maxValueWidth = Math.max(16, this.width / 2 - 8);
+            if (disclosure != null) {
+                int labelWidth = Math.min(width / 2, textRenderer.getWidth(getMessage()));
+                maxValueWidth = Math.max(0, valueRight - labelX - labelWidth - 6);
+            }
+            String clippedValue = textRenderer.trimToWidth(valueText, maxValueWidth);
+            if (disclosure != null && clippedValue.length() < valueText.length()) {
+                clippedValue = textRenderer.trimToWidth(valueText, Math.max(0, maxValueWidth - textRenderer.getWidth("…"))) + "…";
+            }
+            int valueWidth = textRenderer.getWidth(clippedValue);
             context.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(this.getMessage().getString(),
                             Math.max(0, valueRight - valueWidth - labelX - 6)),
                     labelX, textY, textColor);

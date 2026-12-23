@@ -75,8 +75,7 @@ public class ConfigScreen extends Screen {
             ColorPicker.openPicker.open = false;
             ColorPicker.openPicker = null;
         }
-        this.clearChildren();
-        this.init();
+        this.clearAndInit();
     }
 
     @Override
@@ -256,6 +255,7 @@ public class ConfigScreen extends Screen {
             return true;
         }
         if (keyCode == 256) {
+            if (currentTab.getContent() instanceof Settings settings && settings.cancelEdit()) return true;
             TextFieldWidget field = focusedTextField();
             if (field != null && field.keyPressed(keyCode, scanCode, modifiers)) return true;
         }
