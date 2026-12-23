@@ -1,22 +1,16 @@
 package top.elysianherd.magicaland.client.render;
 
+import top.elysianherd.magicaland.client.ClientEvents;
 import java.io.InputStream;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
-import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.resource.ResourceType;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import top.elysianherd.magicaland.client.config.ModelConfig;
@@ -24,7 +18,7 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.cutiemark.CutieMarkData;
 
 public final class BodyTintTextures {
-    private static final Identifier SOURCE = new Identifier("magicaland", "textures/entity/base.png");
+    private static final ResourceLocation SOURCE = ResourceLocation.fromNamespaceAndPath("magicaland", "textures/entity/base.png");
     private static final Logger LOGGER = LoggerFactory.getLogger("magicaland/body-shading");
     private static final int MAX_ENTRIES = 128;
     private static final long MAX_BYTES = 64L * 1024 * 1024;
@@ -39,11 +33,8 @@ public final class BodyTintTextures {
     public static void init() {
         if (initialized) return;
         initialized = true;
-        ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-            @Override public Identifier getFabricId() { return new Identifier("magicaland", "body_shading"); }
-            @Override public void reload(ResourceManager manager) { MinecraftClient.getInstance().execute(BodyTintTextures::clear); }
-        });
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientEvents.onReload(ResourceLocation.fromNamespaceAndPath("magicaland", "body_shading"), manager -> Minecraft.getInstance().execute(BodyTintTextures::clear));
+        ClientEvents.onTick(client -> {
             tick++;
             BodyPaintTextures.tick(tick);
             if (!ModelManager.isEditing()) clearDrafts();
@@ -51,22 +42,22 @@ public final class BodyTintTextures {
             while (entries.hasNext()) {
                 Entry entry = entries.next();
                 if (tick - entry.used > 100 || ((CACHE.size() >= MAX_ENTRIES * 3 / 4 || bytes >= MAX_BYTES * 3 / 4) && tick - entry.used > 5)) {
-                    client.getTextureManager().destroyTexture(entry.id);
+                    client.getTextureManager().release(entry.id);
                     bytes -= entry.bytes;
                     entries.remove();
                 }
             }
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> clear());
+        ClientEvents.onDisconnect(client -> clear());
+        ClientEvents.onStopping(client -> clear());
     }
 
     /** Null selects the original texture and vertex multiply, including on resource/cache failure. */
-    public static Identifier get(ModelConfig config, String partColor) {
+    public static ResourceLocation get(ModelConfig config, String partColor) {
         return get(config, partColor, null);
     }
 
-    public static Identifier get(ModelConfig config, String partColor, String bone) {
+    public static ResourceLocation get(ModelConfig config, String partColor, String bone) {
         if (config == null || partColor == null || failed) return null;
         CutieMarkTexture.Side side = CutieMarkTexture.sideForBone(bone);
         String mark = side == null ? "" : config.cutieMarkData(side == CutieMarkTexture.Side.LEFT);
@@ -80,26 +71,26 @@ public final class BodyTintTextures {
         Entry existing = CACHE.get(key);
         if (existing != null) { existing.used = tick; return existing.id; }
         NativeImage image = null;
-        NativeImageBackedTexture texture = null;
-        Identifier registered = null;
+        DynamicTexture texture = null;
+        ResourceLocation registered = null;
         try {
-            MinecraftClient client = MinecraftClient.getInstance();
+            Minecraft client = Minecraft.getInstance();
             loadSource();
             long cost = (long) source.getWidth() * source.getHeight() * 8;
             // Do not evict a texture while another model's buffered vertices can still reference it.
             if (CACHE.size() >= MAX_ENTRIES || bytes + cost > MAX_BYTES) return null;
             image = new NativeImage(NativeImage.Format.RGBA, source.getWidth(), source.getHeight(), false);
             fill(image, key);
-            texture = new NativeImageBackedTexture(image);
+            texture = new DynamicTexture(image);
             image = null;
-            registered = client.getTextureManager().registerDynamicTexture("magicaland_body", texture);
+            registered = client.getTextureManager().register("magicaland_body", texture);
             texture.setFilter(false, false);
             texture.upload();
             CACHE.put(key, new Entry(registered, tick, cost));
             bytes += cost;
             return registered;
         } catch (Exception exception) {
-            if (registered != null) MinecraftClient.getInstance().getTextureManager().destroyTexture(registered);
+            if (registered != null) Minecraft.getInstance().getTextureManager().release(registered);
             else if (texture != null) texture.close();
             else if (image != null) image.close();
             failed = true;
@@ -108,17 +99,17 @@ public final class BodyTintTextures {
         }
     }
 
-    private static Identifier getDraft(Palette key) {
+    private static ResourceLocation getDraft(Palette key) {
         int slot = key.side.ordinal();
         Draft previous = DRAFTS[slot];
         if (previous != null && key.equals(previous.key)) return previous.id;
         NativeImage image = null;
-        NativeImageBackedTexture texture = null;
-        Identifier registered = null;
+        DynamicTexture texture = null;
+        ResourceLocation registered = null;
         try {
             loadSource();
             if (previous != null) {
-                fill(previous.texture.getImage(), key);
+                fill(previous.texture.getPixels(), key);
                 previous.texture.upload();
                 previous.key = key;
                 return previous.id;
@@ -127,16 +118,16 @@ public final class BodyTintTextures {
             if (bytes + cost > MAX_BYTES) return null;
             image = new NativeImage(NativeImage.Format.RGBA, source.getWidth(), source.getHeight(), false);
             fill(image, key);
-            texture = new NativeImageBackedTexture(image);
+            texture = new DynamicTexture(image);
             image = null;
-            registered = MinecraftClient.getInstance().getTextureManager().registerDynamicTexture("magicaland_mark_draft", texture);
+            registered = Minecraft.getInstance().getTextureManager().register("magicaland_mark_draft", texture);
             texture.setFilter(false, false);
             texture.upload();
             DRAFTS[slot] = new Draft(registered, texture, key, cost);
             bytes += cost;
             return registered;
         } catch (Exception exception) {
-            if (registered != null) MinecraftClient.getInstance().getTextureManager().destroyTexture(registered);
+            if (registered != null) Minecraft.getInstance().getTextureManager().release(registered);
             else if (texture != null) texture.close();
             else if (image != null) image.close();
             failed = true;
@@ -147,7 +138,7 @@ public final class BodyTintTextures {
 
     private static void loadSource() throws java.io.IOException {
         if (source != null) return;
-        try (InputStream input = MinecraftClient.getInstance().getResourceManager().getResourceOrThrow(SOURCE).getInputStream()) {
+        try (InputStream input = Minecraft.getInstance().getResourceManager().getResourceOrThrow(SOURCE).open()) {
             source = NativeImage.read(NativeImage.Format.RGBA, input);
         }
         if ((long) source.getWidth() * source.getHeight() > 1024 * 1024) {
@@ -165,13 +156,13 @@ public final class BodyTintTextures {
         int[] ramp = key.legacy ? null : BodyColorRamp.lookup(key.base, key.shadow, key.highlight);
         int[] mark = key.side == null ? null : CutieMarkData.decode(key.mark);
         for (int y = 0; y < source.getHeight(); y++) for (int x = 0; x < source.getWidth(); x++) {
-            int original = source.getColor(x, y);
+            int original = source.getPixelRGBA(x, y);
             int color = key.legacy ? CutieMarkTexture.legacyTint(original, key.base) : BodyColorRamp.recolorAbgr(original, ramp);
             if (mark != null) {
                 int index = CutieMarkTexture.pixelIndex(key.side, x, y, source.getWidth(), source.getHeight());
                 if (index >= 0) color = CutieMarkTexture.composite(original, color, mark[index]);
             }
-            image.setColor(x, y, color);
+            image.setPixelRGBA(x, y, color);
         }
     }
 
@@ -193,14 +184,14 @@ public final class BodyTintTextures {
     private static void clear() {
         BodyPaintTextures.clear();
         clearDrafts();
-        for (Entry entry : CACHE.values()) MinecraftClient.getInstance().getTextureManager().destroyTexture(entry.id);
+        for (Entry entry : CACHE.values()) Minecraft.getInstance().getTextureManager().release(entry.id);
         CACHE.clear(); bytes = 0; failed = false;
         if (source != null) { source.close(); source = null; }
     }
 
     private static void clearDrafts() {
         for (int i = 0; i < DRAFTS.length; i++) if (DRAFTS[i] != null) {
-            MinecraftClient.getInstance().getTextureManager().destroyTexture(DRAFTS[i].id);
+            Minecraft.getInstance().getTextureManager().release(DRAFTS[i].id);
             bytes -= DRAFTS[i].bytes;
             DRAFTS[i] = null;
         }
@@ -208,16 +199,16 @@ public final class BodyTintTextures {
 
     private record Palette(int base, int shadow, int highlight, boolean legacy, CutieMarkTexture.Side side, String mark) {}
     private static final class Draft {
-        final Identifier id;
-        final NativeImageBackedTexture texture;
+        final ResourceLocation id;
+        final DynamicTexture texture;
         final long bytes;
         Palette key;
-        Draft(Identifier id, NativeImageBackedTexture texture, Palette key, long bytes) {
+        Draft(ResourceLocation id, DynamicTexture texture, Palette key, long bytes) {
             this.id = id; this.texture = texture; this.key = key; this.bytes = bytes;
         }
     }
     private static final class Entry {
-        final Identifier id; final long bytes; long used;
-        Entry(Identifier id, long used, long bytes) { this.id = id; this.used = used; this.bytes = bytes; }
+        final ResourceLocation id; final long bytes; long used;
+        Entry(ResourceLocation id, long used, long bytes) { this.id = id; this.used = used; this.bytes = bytes; }
     }
 }

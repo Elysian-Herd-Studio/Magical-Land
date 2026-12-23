@@ -7,9 +7,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.text.Text;
-import net.minecraft.util.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.Util;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 
@@ -108,7 +108,7 @@ public final class MglSkinClient {
             URI uri = URI.create(baseUrl() + "/account");
             if ((!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme()))
                     || uri.getHost() == null) throw new IllegalArgumentException("Invalid service URL");
-            Util.getOperatingSystem().open(uri);
+            Util.getPlatform().openUri(uri);
         } catch (RuntimeException error) {
             failure.accept(message("account_open_error"));
         }
@@ -212,7 +212,7 @@ public final class MglSkinClient {
             server.start();
             String callback = "http://127.0.0.1:" + server.getAddress().getPort() + "/callback";
             String url = baseUrl() + "/minecraft?callback=" + encode(callback) + "&state=" + encode(state);
-            Util.getOperatingSystem().open(URI.create(url));
+            Util.getPlatform().openUri(URI.create(url));
         } catch (Exception error) {
             failure.accept(message("login_open_error"));
         }
@@ -302,10 +302,10 @@ public final class MglSkinClient {
         return builder;
     }
 
-    private static void onGameThread(Runnable action) { MinecraftClient.getInstance().execute(action); }
+    private static void onGameThread(Runnable action) { Minecraft.getInstance().execute(action); }
 
     private static String message(String key, Object... args) {
-        return Text.translatable("text.magicaland.mglskin." + key, args).getString();
+        return Component.translatable("text.magicaland.mglskin." + key, args).getString();
     }
 
     private static String modVersion() {

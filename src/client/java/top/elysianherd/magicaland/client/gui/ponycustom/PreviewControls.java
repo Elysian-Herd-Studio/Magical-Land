@@ -1,22 +1,20 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.tooltip.Tooltip;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.gui.PonyCustomScreen;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
-import top.elysianherd.magicaland.client.gui.widget.PixelCheckIcon;
 
 import java.util.List;
 
 public final class PreviewControls {
     private static final List<String> SCENES = List.of("grid", "dark", "plains", "snow");
     private static final List<String> TIMES = List.of("day", "dusk", "night");
-    private static final int MENU_TOP = 29, MENU_BOTTOM = 125;
     private final Config settings = Config.getInstance();
     private CustomButton lensButton, sceneButton;
     private int left;
@@ -29,12 +27,12 @@ public final class PreviewControls {
     public void close() { open = false; }
 
     public void init(PonyCustomScreen screen, int right, int titleWidth) {
-        close();
+        open = false;
         int width = Math.min(80, (right - titleWidth - 18) / 2);
-        lensButton = new CustomButton(right - 2 * width - 4, 6, width, 20, Text.empty(), false, b -> toggle());
-        sceneButton = new CustomButton(right - width, 6, width, 20, Text.empty(), false, b -> open = !open);
-        lensButton.setTooltip(Tooltip.of(label("projection_hint")));
-        sceneButton.setTooltip(Tooltip.of(label("scene_hint")));
+        lensButton = new CustomButton(right - 2 * width - 4, 6, width, 20, Component.empty(), false, b -> toggle());
+        sceneButton = new CustomButton(right - width, 6, width, 20, Component.empty(), false, b -> open = !open);
+        lensButton.setTooltip(Tooltip.create(label("projection_hint")));
+        sceneButton.setTooltip(Tooltip.create(label("scene_hint")));
         left = right - 154;
         refresh();
         screen.addConsoleWidget(lensButton);
@@ -70,7 +68,7 @@ public final class PreviewControls {
 
     public boolean keyPressed(int key) {
         if (!lensButton.active) return false;
-        if (isOpen() && key == GLFW.GLFW_KEY_ESCAPE) { close(); return true; }
+        if (open && key == GLFW.GLFW_KEY_ESCAPE) { close(); return true; }
         if (key == GLFW.GLFW_KEY_P) { toggle(); return true; }
         if (key == GLFW.GLFW_KEY_H) settings.previewScene = SCENES.get((SCENES.indexOf(scene()) + 1) % SCENES.size());
         else if (key == GLFW.GLFW_KEY_T) settings.previewTime = TIMES.get((TIMES.indexOf(time()) + 1) % TIMES.size());
@@ -83,13 +81,12 @@ public final class PreviewControls {
     private int optionX(int i) { return left + 4 + (i < 4 ? i % 2 * 74 : i < 7 ? (i - 4) * 49 : 0); }
     private int optionY(int i) { return 34 + (i < 4 ? i / 2 * 21 : i < 7 ? 44 : 67); }
     private static int optionWidth(int i) { return i < 4 ? 72 : i < 7 ? 47 : 146; }
-
     private boolean over(int i, double x, double y) {
         return x >= optionX(i) && x < optionX(i) + optionWidth(i) && y >= optionY(i) && y < optionY(i) + 19;
     }
 
     public boolean mouseClicked(double x, double y, int button) {
-        if (!isOpen()) return false;
+        if (!open) return false;
         for (int i = 0; i < 8; i++) {
             if (!over(i, x, y)) continue;
             if (button == 0) {
@@ -105,49 +102,25 @@ public final class PreviewControls {
         return true;
     }
 
-    public void render(DrawContext context, int mouseX, int mouseY) {
-        if (!isOpen()) return;
-        var stack = context.getMatrices();
-        stack.push();
-        try {
-            stack.translate(0, 0, 480);
-            context.fill(left - 1, MENU_TOP, left + 155, MENU_BOTTOM, 0xff8d827a);
-            context.fill(left, MENU_TOP + 1, left + 154, MENU_BOTTOM - 1, 0xff1b191c);
-            renderOptions(context, mouseX, mouseY);
-        } finally {
-            stack.pop();
-        }
-    }
-
-    private void renderOptions(DrawContext context, int mouseX, int mouseY) {
-        var font = MinecraftClient.getInstance().textRenderer;
+    public void render(GuiGraphics context, int mouseX, int mouseY) {
+        if (!open) return;
+        var font = Minecraft.getInstance().font;
+        var stack = context.pose();
+        stack.pushPose();
+        stack.translate(0, 0, 480);
+        context.fill(left - 1, 29, left + 155, 125, 0xff8d827a);
+        context.fill(left, 30, left + 154, 124, 0xff1b191c);
         for (int i = 0; i < 8; i++) {
             int x = optionX(i), y = optionY(i), width = optionWidth(i);
             String id = i < 4 ? SCENES.get(i) : i < 7 ? TIMES.get(i - 4) : "neutral";
             boolean selected = i < 4 ? scene().equals(id) : i < 7 ? time().equals(id) : settings.previewNeutralLight;
-            boolean hovered = over(i, mouseX, mouseY);
-            context.fill(x, y, x + width, y + 19, hovered ? 0xff57515a : selected ? 0xff524537 : 0xff333035);
-            if (selected) context.drawBorder(x, y, width, 19, 0xffe8d29c);
-            Text text = label(id);
-            if (i == 7) {
-                int boxSize = 11;
-                int gap = 4;
-                int textWidth = font.getWidth(text);
-                int start = x + (width - boxSize - gap - textWidth) / 2;
-                int boxY = y + 4;
-                int boxColor = selected ? 0xffffdf9c : 0xffc9c4c8;
-                context.fill(start, boxY, start + boxSize, boxY + boxSize, boxColor);
-                context.fill(start + 1, boxY + 1, start + boxSize - 1, boxY + boxSize - 1,
-                        hovered ? 0xff57515a : selected ? 0xff524537 : 0xff333035);
-                if (selected) PixelCheckIcon.draw(context, start + 1, boxY + 2, boxColor);
-                context.drawTextWithShadow(font, text, start + boxSize + gap, y + 5,
-                        selected ? 0xffffdf9c : 0xffffffff);
-            } else {
-                context.drawCenteredTextWithShadow(font, text, x + width / 2, y + 5,
-                        selected ? 0xffffdf9c : 0xffffffff);
-            }
+            context.fill(x, y, x + width, y + 19, over(i, mouseX, mouseY) ? 0xff57515a : selected ? 0xff524537 : 0xff333035);
+            if (selected) context.renderOutline(x, y, width, 19, 0xffe8d29c);
+            Component text = i == 7 ? Component.literal(selected ? "☑ " : "☐ ").append(label(id)) : label(id);
+            context.drawCenteredString(font, text, x + width / 2, y + 5, selected ? 0xffffdf9c : 0xffffffff);
         }
+        stack.popPose();
     }
 
-    private static Text label(String id) { return Text.translatable("text.magicaland.customize.preview." + id); }
+    private static Component label(String id) { return Component.translatable("text.magicaland.customize.preview." + id); }
 }

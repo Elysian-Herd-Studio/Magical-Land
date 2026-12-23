@@ -1,6 +1,6 @@
-# Magical Land API v1.6
+# Magical Land API v1.7
 
-Magical Land 0.3.6 通过 `top.elysianherd.magicaland.api` 和 `top.elysianherd.magicaland.api.client` 提供公共接口，当前配套谐律 0.3.4。扩展通过这些接口对接主模组；配置、渲染、动画状态和同步缓存属于内部实现。
+Magical Land 的 NeoForge 1.21.1 版通过 `top.elysianherd.magicaland.api` 和 `top.elysianherd.magicaland.api.client` 提供公共接口。配置、渲染、动画状态和同步缓存属于内部实现。
 
 `ApiVersion` 位于主源码集，只依赖 Java 标准库，可在独立服务端安全查询。`.api.client` 下的接口仅供客户端使用：查询、注册和 `playTransformation` 必须在客户端线程执行，绘制接口必须在渲染线程执行。本 API 不授予玩法能力，也不提供可作为服务端判定依据的权威外观数据。
 
@@ -8,18 +8,18 @@ Magical Land 0.3.6 通过 `top.elysianherd.magicaland.api` 和 `top.elysianherd.
 
 API 版本与模组版本独立。`ApiVersion.requireCompatible(1, 0)` 要求已安装 API 的主版本为 1、次版本至少为 0，不满足时抛出明确异常；`isCompatible` 提供不抛异常的兼容性检查。API 次版本更新保持已有签名和语义，不兼容变更必须提升主版本。扩展的模组元数据也必须声明兼容的 Magical Land 版本；运行时检查无法解决 API 本身未安装的问题。
 
-独立持物视觉上下文与第三人称悬浮入口需要 `ApiVersion.requireCompatible(1, 1)`；魔法活动注册需要 `ApiVersion.requireCompatible(1, 2)`；随实体运动的光焰入口需要 `ApiVersion.requireCompatible(1, 3)`；角翅覆盖与变身光尘需要 `ApiVersion.requireCompatible(1, 4)`；独立飞行表现需要 `ApiVersion.requireCompatible(1, 5)`；完整飞行姿态需要 `ApiVersion.requireCompatible(1, 6)`。已有方法签名继续兼容。
+独立持物视觉上下文与第三人称悬浮入口需要 `ApiVersion.requireCompatible(1, 1)`；魔法活动注册需要 `ApiVersion.requireCompatible(1, 2)`；随实体运动的光焰入口需要 `ApiVersion.requireCompatible(1, 3)`；角翅覆盖与变身光尘需要 `ApiVersion.requireCompatible(1, 4)`；独立飞行表现需要 `ApiVersion.requireCompatible(1, 5)`；完整飞行姿态需要 `ApiVersion.requireCompatible(1, 6)`。魔法音效查询与持物静音标记需要 `ApiVersion.requireCompatible(1, 7)`。
 
-发布坐标为 `top.elysianherd:magicaland:0.3.6`。编译时依赖带 `api` 分类标识（classifier）的产物，运行时依赖完整主模组。扩展应与主模组使用相同的 Minecraft 1.20.1、Fabric 和映射版本。通过 Loom 引用重映射后的 API 产物，Loom 会将其中的 Minecraft 类型签名转换为扩展开发环境所用的命名空间。
+扩展使用 Java 21、Minecraft 1.21.1、NeoForge 和 Mojang 官方映射。构建时使用 `api` 分类产物，运行时加载完整主模组。客户端还需安装 GeckoLib，独立服务端只需主模组。Fabric 版扩展需先适配平台并重新编译。
 
 ```groovy
-modCompileOnly "top.elysianherd:magicaland:0.3.6:api"
-modRuntimeOnly "top.elysianherd:magicaland:0.3.6"
+compileOnly "top.elysianherd:magicaland:0.3.7+neoforge.1.21.1:api"
+runtimeOnly "top.elysianherd:magicaland:0.3.7+neoforge.1.21.1"
 ```
 
 `api` JAR 仅用于编译。不要将它放入 `mods` 文件夹、通过 `include` 嵌套打包、合并打包（shade），或把其中的类复制进扩展。运行时由完整 Magical Land JAR 提供公共 API、实现及服务端同步功能。
 
-API 产物包含 `top/elysianherd/magicaland/api/**` 下的全部类文件，包括嵌套枚举类。v1.6 具体包含 `ApiVersion`、`Registration`、`AppearanceSnapshot`、`Appearances`、`AppearanceOverrides`、`AppearanceOverrides$Visibility`、`AppearanceVisuals`、`ItemVisualContext`、`AnatomyOverride`、`FlightPose` 和 `FlightPose$Mode`。它不包含 `client/api` 内部桥接实现、`ModelConfig`、渲染内部类、网络类、Mixin 或资源。公共方法签名只使用 Java、Minecraft、游戏自带的 JOML 或 API 自身的类型。`api-sources` 分类产物包含相应的公共源码；完整源码产物供主模组开发使用。
+API 产物包含 `top/elysianherd/magicaland/api/**` 下的全部类文件，包括嵌套枚举类。v1.7 具体包含 `ApiVersion`、`SilentMagicHeldItem`、`Registration`、`AppearanceSnapshot`、`Appearances`、`AppearanceOverrides`、`AppearanceOverrides$Visibility`、`AppearanceVisuals`、`ItemVisualContext`、`AnatomyOverride`、`FlightPose` 和 `FlightPose$Mode`。它不包含 `client/api` 内部桥接实现、`ModelConfig`、渲染内部类、网络类、Mixin 或资源。公共方法签名只使用 Java、Minecraft、游戏自带的 JOML 或 API 自身的类型。`api-sources` 分类产物包含相应的公共源码；完整源码产物供主模组开发使用。
 
 ## 只读外观查询
 
@@ -35,6 +35,12 @@ API 产物包含 `top/elysianherd/magicaland/api/**` 下的全部类文件，包
 
 `Appearances.magicColor(UUID)` 返回相同的魔法颜色；没有已知外观时沿用现有默认值 `0xAA00FF`。查询结果不会暴露可变配置对象、预设名称或底层映射表。已经保存的快照不会随外观更新而变化；需要最新的同步或已应用数据时，应重新查询。
 
+## 魔法音效（API 1.7）
+
+在客户端线程调用 `Appearances.canPlayMagicSounds()`。开启“魔法音效”且主音量和玩家音量都大于零时返回 `true`。扩展应在每次更新循环声时查询，返回 `false` 时停止已有声音。音源位置、距离和活动状态由扩展判断。
+
+占位物品的 `Item` 类可实现 `top.elysianherd.magicaland.api.SilentMagicHeldItem`。主模组会分别检查两只手，跳过带此标记的物品。另一只手的普通物品、施法和飞行仍可触发[魔法音效](magic-sounds.md)。
+
 ## 持物可见性、注视与魔法活动
 
 `AppearanceOverrides.registerMainHandVisibility(ownerId, priority, provider)` 和 `registerGaze(ownerId, priority, provider)` 返回 `Registration` 注册句柄。`ownerId` 是带命名空间的小写字符串，例如 `magicaland_gameplay:remote_tool`；命名空间应标识发起注册的扩展。同一 owner 可以在任一覆盖类别下拥有多条注册。`provider` 回调接收正在渲染的玩家 UUID。
@@ -47,7 +53,7 @@ API 产物包含 `top/elysianherd/magicaland/api/**` 下的全部类文件，包
 
 `registration.close()` 只撤销该句柄对应的注册，重复调用不会产生额外影响。`unregisterOwner(ownerId)` 撤销该 owner 在全部覆盖类别中的注册，保留其他 owner 的注册。撤销后立即恢复到下一条适用回调或原有行为，并释放已撤销的回调引用。扩展可以通过 `ownerId()`、`priority()` 和 `isRegistered()` 检查自己的注册句柄。
 
-每次断线都会清空所有覆盖，并使尚未关闭的句柄失效。需要跨会话使用的扩展必须在 `ClientPlayConnectionEvents.JOIN` 中重新注册，并在 `DISCONNECT` 或功能关闭时关闭自己的句柄。无论断线回调先后顺序如何，关闭已失效句柄都是安全的。回调应根据 UUID 获取当前状态，并在世界切换时释放扩展自己持有的世界和实体引用。能力结束时，可见性返回 `DEFAULT`、注视返回 null、魔法活动返回 false 即可恢复正常视觉表现，无需反复安装回调。
+每次断线都会清空所有覆盖，并使尚未关闭的句柄失效。需要跨会话使用的扩展必须在 `ClientPlayerNetworkEvent.LoggingIn` 中重新注册，并在 `ClientPlayerNetworkEvent.LoggingOut` 或功能关闭时关闭自己的句柄。无论断线回调先后顺序如何，关闭已失效句柄都是安全的。回调应根据 UUID 获取当前状态，并在世界切换时释放扩展自己持有的世界和实体引用。能力结束时，可见性返回 `DEFAULT`、注视返回 null、魔法活动返回 false 即可恢复正常视觉表现，无需反复安装回调。
 
 ### 空手施法时的角部发光
 
@@ -62,7 +68,7 @@ Registration magic = AppearanceOverrides.registerMagicActivity("my_addon:project
 magic.close();
 ```
 
-谐律在 JOIN 时注册远控实体注视与魔法活动两条回调，断线时关闭各自句柄。工具已实际转入独立携带槽，无需隐藏本体持物。空手投影也属于魔法活动；远控实体销毁、移出当前世界或不再有效后，回调返回 false。
+谐律在连接时注册远控实体注视与魔法活动两条回调，断线时关闭各自句柄。工具已实际转入独立携带槽，无需隐藏本体持物。空手投影也属于魔法活动；远控实体销毁、移出当前世界或不再有效后，回调返回 false。
 
 ### 独立飞行表现
 
@@ -150,7 +156,7 @@ AppearanceVisuals.renderFirstPerson(owner, visual, buffers, () -> renderVanillaH
 
 独立视觉使用专用缓存，按 source UUID、持物侧与第一/第三人称区分，即使 UUID 与 owner 相同也不共享普通本体缓存。物品身份变化、间断渲染返回、世界/视角切换及断线沿用现有重置和清理规则。所有这些入口只改变显示，不移动实体、不改变物品使用状态，不控制碰撞、射线、命中或服务端判定。
 
-## 验证方式与范围
+## Fabric 版历史测试范围
 
 API 回归源码与入口由作者在本地维护，需要复跑时先取得对应版本的测试。环境需要可用的 Node 和 JDK 17 或更高版本。这是一组针对源码契约的独立测试，不会构建整个项目。测试使用轻量 Minecraft/Fabric 测试替身编译实际 API 与内部桥接源码，检查以下内容：
 
@@ -164,4 +170,4 @@ API 回归源码与入口由作者在本地维护，需要复跑时先取得对�
 
 API 测试还在轻量实体替身上执行实际 `MagicEquip` 与装备包络，覆盖空手远控点亮、回收淡出、正常持物保留、物品转入远控时持续发光、隐身和无角资格、断线清理。`tests/render/LevitationVisualIsolationTest.java` 使用真实 `ItemLevitation` 的两组缓存，验证本体与投影的独立状态、时钟、视角与清理。`LevitationMotionTest` 和 `MagicEquipMotionTest` 继续覆盖惯性与装备动画的纯计算规则。这些测试不提供游戏内画面验收。
 
-如果同级目录存在谐律仓库，测试还会扫描其 Java 源码，检查是否越过 API 边界引用主模组内部实现。谐律位于其他位置时，可将 `MAGICALAND_GAMEPLAY_REPO` 设置为该仓库路径以启用扫描。这些检查不能替代 Loom 构建、打包后 JAR 的启动检查或游戏内视觉验证。
+原 Fabric 测试在同级目录存在谐律仓库时还会扫描其 Java 源码，检查是否越过 API 边界引用主模组内部实现。谐律位于其他位置时，可将 `MAGICALAND_GAMEPLAY_REPO` 设置为该仓库路径以启用扫描。NeoForge 的构建与验证方式见[双仓开发说明](module-split.md)。

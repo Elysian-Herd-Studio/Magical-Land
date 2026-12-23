@@ -16,9 +16,9 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.slf4j.Logger;
@@ -29,7 +29,7 @@ import software.bernie.geckolib.cache.object.GeoVertex;
 
 /** 将独立分色边界映射到原模型表面，沿用原有 UV 和骨骼变换。 */
 public final class ManeSurfaceMasks {
-    private static final Identifier RESOURCE = new Identifier("magicaland", "mane_dyes/surfaces.json");
+    private static final ResourceLocation RESOURCE = ResourceLocation.fromNamespaceAndPath("magicaland", "mane_dyes/surfaces.json");
     private static final Logger LOGGER = LoggerFactory.getLogger("magicaland/mane-surfaces");
     private static final int MAX_BYTES = 20 * 1024 * 1024;
     private static final double EPSILON = .002;
@@ -45,8 +45,8 @@ public final class ManeSurfaceMasks {
         if (CACHE.containsKey(bone)) return CACHE.get(bone);
         try {
             if (masks == null) {
-                try (InputStream input = MinecraftClient.getInstance().getResourceManager()
-                        .getResourceOrThrow(RESOURCE).getInputStream()) {
+                try (InputStream input = Minecraft.getInstance().getResourceManager()
+                        .getResourceOrThrow(RESOURCE).open()) {
                     byte[] data = input.readNBytes(MAX_BYTES + 1);
                     require(data.length <= MAX_BYTES, "Surface mask exceeds 20 MiB");
                     masks = read(new StringReader(new String(data, StandardCharsets.UTF_8)));
@@ -139,7 +139,7 @@ public final class ManeSurfaceMasks {
         for (FaceMask face : mask.faces) {
             GeoQuad quad = null;
             for (GeoQuad candidate : bone.getCubes().get(face.cube).quads())
-                if (candidate != null && candidate.direction().asString().equals(face.direction)) {
+                if (candidate != null && candidate.direction().getSerializedName().equals(face.direction)) {
                     require(quad == null, "Duplicate model direction");
                     quad = candidate;
                 }
@@ -189,7 +189,7 @@ public final class ManeSurfaceMasks {
         private Mesh(IdentityHashMap<GeoQuad, List<Fragment>> fragments) { this.fragments = fragments; }
 
         public boolean emit(GeoQuad quad, Matrix4f matrix, Vector3f normal, VertexConsumer buffer,
-                int light, int overlay, float red, float green, float blue, float alpha,
+                int light, int overlay, int packedColor,
                 boolean mirrored, int[] slots, int columns, int rows) {
             List<Fragment> parts = fragments.get(quad);
             if (parts == null) return false;
@@ -200,7 +200,7 @@ public final class ManeSurfaceMasks {
                 for (int start = 0; start < part.vertices.length; start += 4) for (int i = 0; i < 4; i++) {
                     GeoVertex vertex = part.vertices[start + (mirrored ? 3 - i : i)];
                     Vector3f position = matrix.transformPosition(new Vector3f(vertex.position()));
-                    buffer.vertex(position.x, position.y, position.z, red, green, blue, alpha,
+                    buffer.addVertex(position.x, position.y, position.z, packedColor,
                             (vertex.texU() + slot % columns) / columns, (vertex.texV() + slot / columns) / rows,
                             overlay, light, normal.x, normal.y, normal.z);
                 }

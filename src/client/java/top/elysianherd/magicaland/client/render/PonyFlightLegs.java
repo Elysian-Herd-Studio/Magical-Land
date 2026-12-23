@@ -174,6 +174,18 @@ final class PonyFlightLegs {
         return t * t * (3 - 2 * t);
     }
 
+    void rotate(Matrix4f turn) {
+        rotate(left, turn);
+        rotate(right, turn);
+        turn.transformPosition(center);
+    }
+
+    private static void rotate(Arm arm, Matrix4f turn) {
+        arm.upper.mulLocal(turn);
+        arm.calf.mulLocal(turn);
+        arm.hoof.mulLocal(turn);
+    }
+
     Vector3f center() { return center; }
 
     Matrix4f transform(String name) {

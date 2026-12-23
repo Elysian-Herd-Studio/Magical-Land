@@ -1,6 +1,6 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphics;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 
 public interface PonyCustomPage {
@@ -11,7 +11,7 @@ public interface PonyCustomPage {
     default void onEnter() {}
     default void onLeave() {}
 
-    default void render(PonyCustomPageContext context, DrawContext drawContext, int mouseX, int mouseY,
+    default void render(PonyCustomPageContext context, GuiGraphics drawContext, int mouseX, int mouseY,
             float delta, float alpha) {}
 
     default boolean isPreviewActive() {

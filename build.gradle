@@ -1,71 +1,100 @@
 plugins {
-    id 'fabric-loom' version '1.16.3'
+    id 'java-library'
     id 'maven-publish'
+    id 'net.neoforged.moddev' version '2.0.151'
 }
 
 version = project.mod_version
 group = project.maven_group
+base.archivesName = project.archives_base_name
 
-base {
-    archivesName = project.archives_base_name
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+    withSourcesJar()
 }
 
-apply from: 'gradle/mod-common.gradle'
+sourceSets.main {
+    java.srcDir 'src/client/java'
+    resources.srcDir 'src/client/resources'
+}
 
-loom {
-    splitEnvironmentSourceSets()
-    mods {
-        magicaland {
-            sourceSet sourceSets.main
-            sourceSet sourceSets.client
+repositories {
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+}
+
+neoForge {
+    version = project.neo_version
+    runs {
+        client {
+            client()
+            gameDirectory = file('run/client')
+        }
+        server {
+            server()
+            programArgument '--nogui'
+            gameDirectory = file('run/server')
         }
     }
-    accessWidenerPath = file('src/main/resources/magicaland.accesswidener')
-    runs {
-        client { runDir 'run/client' }
-        server { runDir 'run/server' }
+    mods {
+        magicaland { sourceSet sourceSets.main }
     }
-}
-
-fabricApi {
-    configureDataGeneration { client = true }
 }
 
 dependencies {
-    modImplementation "software.bernie.geckolib:geckolib-fabric-1.20.1:${project.geckolib_version}"
-    clientCompileOnly 'com.eliotlash.mclib:mclib:20'
-    modImplementation "com.terraformersmc:modmenu:${project.modmenu_version}"
+    implementation "maven.modrinth:geckolib:${project.geckolib_file}"
 }
 
-// Compile-only API artifacts reuse the exact remapped classes shipped by the mod.
+def modMetadata = [version: project.version, geckolib_version: project.geckolib_version,
+                   neo_version: project.neo_version, minecraft_version: project.minecraft_version]
+tasks.named('processResources') {
+    inputs.properties modMetadata
+    // Keep the existing Blockbench export paths and use GeckoLib names in the JAR.
+    rename ~/^mare_geo\.json$/, 'mare.geo.json'
+    rename ~/^mare_animation\.json$/, 'mare.animation.json'
+    filteringCharset = 'UTF-8'
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand modMetadata
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+tasks.withType(Jar).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+tasks.named('jar') {
+    def modName = project.base.archivesName.get()
+    from('LICENSE.txt') { rename { "${it}_${modName}" } }
+}
+
 def apiJar = tasks.register('apiJar', Jar) {
-    dependsOn tasks.named('remapJar')
     archiveClassifier = 'api'
-    from({ zipTree(tasks.named('remapJar').get().archiveFile.get().asFile) }) {
-        include 'top/elysianherd/magicaland/api/**'
-    }
-    manifest {
-        attributes 'Fabric-Loom-Remap': 'true', 'Magicaland-API-Major': '1'
-    }
+    from(sourceSets.main.output) { include 'top/elysianherd/magicaland/api/**' }
+    manifest { attributes 'Magicaland-API-Major': '1' }
     from('LICENSE.txt')
 }
 
 def apiSourcesJar = tasks.register('apiSourcesJar', Jar) {
-    dependsOn tasks.named('remapSourcesJar')
     archiveClassifier = 'api-sources'
-    from({ zipTree(tasks.named('remapSourcesJar').get().archiveFile.get().asFile) }) {
-        include 'top/elysianherd/magicaland/api/**'
-    }
+    from(sourceSets.main.allJava) { include 'top/elysianherd/magicaland/api/**' }
     from('LICENSE.txt')
 }
 
-tasks.named('assemble') {
-    dependsOn apiJar, apiSourcesJar
-}
+tasks.named('assemble') { dependsOn apiJar, apiSourcesJar }
 
 publishing {
     publications {
         mavenJava(MavenPublication) {
+            artifactId = project.base.archivesName.get()
+            from components.java
             artifact apiJar
             artifact apiSourcesJar
         }

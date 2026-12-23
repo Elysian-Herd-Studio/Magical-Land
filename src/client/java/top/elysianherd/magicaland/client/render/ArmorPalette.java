@@ -43,17 +43,81 @@ public final class ArmorPalette {
         int primary = strongest(areas);
         if (areas[NEUTRAL] >= area(areas, primary)) primary = NEUTRAL;
         int body = representative(primary, weights, reds, greens, blues, families, areas);
+        return new Palette(body, accent(body, primary, total, areas, families, weights, reds, greens, blues));
+    }
+
+    private static int accent(int body, int primary, int total, int[] areas, byte[] families,
+                              int[] weights, int[] reds, int[] greens, int[] blues) {
         int[] accents = areas.clone();
         accents[NEUTRAL] = 0;
         if (primary != NEUTRAL) for (int hue = 0; hue < HUES; hue++)
             if (distance(hue, primary) < ACCENT_HUE_GAP) accents[hue] = 0;
-        int secondary = strongest(accents);
-        int secondaryArea = secondary < 0 ? 0 : area(accents, secondary);
-        // 几个高饱和噪点不抢装饰色；透明边缘按 alpha 计面积。
-        if (secondaryArea < 3 * 255 || (long) secondaryArea * 100 < (long) total * MIN_ACCENT_PERCENT)
-            return new Palette(body, body);
-        int accent = representative(secondary, weights, reds, greens, blues, families, accents);
-        return new Palette(body, accent);
+        int[] scores = new int[HUES + 1];
+        int[] silver = new int[256];
+        int bodyTone = tone(body >> 16, body >> 8 & 255, body & 255);
+        int silverWeight = 0, shaded = 0;
+        for (int bin = 0; bin < RGB_BINS; bin++) {
+            int weight = weights[bin];
+            if (weight == 0) continue;
+            int family = families[bin];
+            int r = average(reds[bin], weight), g = average(greens[bin], weight), b = average(blues[bin], weight);
+            int chroma = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
+            int light = tone(r, g, b);
+            // 暗底上的偏色阴影与亮银装饰分开统计，避开纯白反光。
+            if (primary == NEUTRAL && chroma <= 6 && light >= bodyTone + 32 && light < 245) {
+                silver[light] += weight;
+                silverWeight += weight;
+            }
+            if (accents[family] == 0) continue;
+            if (primary == NEUTRAL && chroma < 24) {
+                if (light < bodyTone) shaded += weight;
+                accents[family] -= weight;
+                families[bin] = NEUTRAL;
+                continue;
+            }
+            scores[family] += weight * (32 + Math.min(128, chroma)) / 16;
+        }
+        // 先用实际面积过滤噪点，再按色彩对比和面积选择装饰色。
+        int secondary = -1, best = 0;
+        for (int hue = 0; hue < HUES; hue++) {
+            if (scores[hue] == 0) continue;
+            int coverage = area(accents, hue);
+            if (coverage < 3 * 255 || (long) coverage * 100 < (long) total * MIN_ACCENT_PERCENT) continue;
+            int score = area(scores, hue);
+            if (secondary < 0 || score > best || score == best && scores[hue] > scores[secondary]) {
+                secondary = hue;
+                best = score;
+            }
+        }
+        if (secondary >= 0)
+            return representative(secondary, weights, reds, greens, blues, families, accents);
+        if (shaded * 10 >= total && silverWeight >= 3 * 255 && silverWeight * 100 >= total * 6) {
+            int target = (silverWeight + 1) / 2;
+            for (int i = 0; i < silver.length; i++) {
+                target -= silver[i];
+                if (target <= 0) return i * 0x010101;
+            }
+        }
+        return body;
+    }
+
+    /** 同时出现成片的装饰色和底色或其阴影，才沿用同材质的分色。 */
+    static boolean sharesTrim(int[] abgr, Palette reference) {
+        if (reference.accent() == reference.body()) return false;
+        int total = 0, trim = 0, base = 0;
+        for (int pixel : abgr) {
+            int alpha = pixel >>> 24, r = pixel & 255, g = pixel >> 8 & 255, b = pixel >> 16 & 255;
+            total += alpha;
+            if (near(r, g, b, reference.accent(), 8)) trim += alpha;
+            else if (near(r, g, b, reference.body(), 12) || near(r * 2, g * 2, b * 2, reference.body(), 24)) base += alpha;
+        }
+        int minimum = Math.max(3 * 255, total * MIN_ACCENT_PERCENT / 100);
+        return trim >= minimum && base >= minimum;
+    }
+
+    private static boolean near(int r, int g, int b, int color, int tolerance) {
+        return Math.abs(r - (color >> 16 & 255)) <= tolerance && Math.abs(g - (color >> 8 & 255)) <= tolerance
+                && Math.abs(b - (color & 255)) <= tolerance;
     }
 
     private static int sampleIndex(int index, int count, int length) {

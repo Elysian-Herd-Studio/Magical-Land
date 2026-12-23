@@ -1,12 +1,12 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import java.util.function.BooleanSupplier;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
-import net.minecraft.client.gui.tooltip.Tooltip;
-import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 import top.elysianherd.magicaland.client.gui.ponycustom.BodyPaintTools.Button;
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
@@ -16,7 +16,7 @@ import top.elysianherd.magicaland.client.render.BodyColorRamp;
 import top.elysianherd.magicaland.cutiemark.CutieMarkData;
 import static top.elysianherd.magicaland.client.gui.ponycustom.PixelCanvasHistory.SWATCH_COUNT;
 
-public final class PixelCanvasWidget extends ClickableWidget {
+public final class PixelCanvasWidget extends AbstractWidget {
     private static final Button[] TOOLS = {Button.BRUSH, Button.ERASE, Button.SAMPLE, Button.UNDO, Button.REDO, Button.PALETTE};
     private static final int GROUP_GAP = 3;
     private static final int STRIP_MARGIN = 10;
@@ -31,7 +31,7 @@ public final class PixelCanvasWidget extends ClickableWidget {
     private int hoverSwatch = -1;
 
     public PixelCanvasWidget(int x, int width, int maxHeight, PixelCanvasHistory editor, BooleanSupplier currentDraft) {
-        super(x, 0, width, side(width, maxHeight) + 4, Text.translatable("text.magicaland.customize.mark.canvas"));
+        super(x, 0, width, side(width, maxHeight) + 4, Component.translatable("text.magicaland.customize.mark.canvas"));
         this.editor = editor;
         this.currentDraft = currentDraft;
         cell = (height - 4) / CutieMarkData.SIZE;
@@ -140,14 +140,14 @@ public final class PixelCanvasWidget extends ClickableWidget {
         if (target != null) {
             if (enabled(target)) {
                 press(target);
-                if (target != Button.PALETTE) playDownSound(MinecraftClient.getInstance().getSoundManager());
+                if (target != Button.PALETTE) playDownSound(Minecraft.getInstance().getSoundManager());
             }
             return true;
         }
         int swatch = swatchAt(x, y);
         if (swatch >= 0) {
             useSwatch(swatch);
-            playDownSound(MinecraftClient.getInstance().getSoundManager());
+            playDownSound(Minecraft.getInstance().getSoundManager());
             return true;
         }
         if (!overCanvas(x, y)) return false;
@@ -204,10 +204,10 @@ public final class PixelCanvasWidget extends ClickableWidget {
         }
         return false;
     }
-    @Override public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+    @Override public void renderWidget(GuiGraphics draw, int mouseX, int mouseY, float delta) {
         renderTools(draw, mouseX, mouseY);
         renderSwatches(draw);
-        draw.drawBorder(left() - 1, top() - 1, side() + 2, side() + 2, 0xFF292626);
+        draw.renderOutline(left() - 1, top() - 1, side() + 2, side() + 2, 0xFF292626);
         int[] pixels = editor.pixels();
         for (int y = 0; y < CutieMarkData.SIZE; y++) for (int x = 0; x < CutieMarkData.SIZE; x++) {
             int color = pixels[y * CutieMarkData.SIZE + x];
@@ -219,18 +219,18 @@ public final class PixelCanvasWidget extends ClickableWidget {
         if (ColorPicker.openPicker != null) return;
         if (overCanvas(mouseX, mouseY)) { hx = pixelX(mouseX); hy = pixelY(mouseY); }
         else if (isFocused() && hover == null && hoverSwatch < 0) { hx = keyboardX; hy = keyboardY; }
-        if (hx >= 0) draw.drawBorder(left() + hx * cell, top() + hy * cell, cell, cell, 0xFFFFFFFF);
+        if (hx >= 0) draw.renderOutline(left() + hx * cell, top() + hy * cell, cell, cell, 0xFFFFFFFF);
     }
 
-    private void renderTools(DrawContext draw, int mouseX, int mouseY) {
+    private void renderTools(GuiGraphics draw, int mouseX, int mouseY) {
         Button target = ColorPicker.openPicker == null ? toolAt(mouseX, mouseY) : null;
         int swatch = ColorPicker.openPicker == null ? swatchAt(mouseX, mouseY) : -1;
         if (target != hover || swatch != hoverSwatch) {
             hover = target;
             hoverSwatch = swatch;
-            if (swatch >= 0) setTooltip(Tooltip.of(Text.literal(
+            if (swatch >= 0) setTooltip(Tooltip.create(Component.literal(
                     String.format("#%06X  [%d]", editor.recentColor(swatch) & 0xFFFFFF, swatch + 1))));
-            else setTooltip(hover == null ? null : Tooltip.of(hover.hint()));
+            else setTooltip(hover == null ? null : Tooltip.create(hover.hint()));
         }
         Button selected = switch (editor.tool()) {
             case BRUSH -> Button.BRUSH;
@@ -251,17 +251,17 @@ public final class PixelCanvasWidget extends ClickableWidget {
         }
     }
 
-    private void renderSwatches(DrawContext draw) {
+    private void renderSwatches(GuiGraphics draw) {
         for (int i = 0; i < SWATCH_COUNT; i++) {
             Rect r = swatchSlot(i);
             int color = editor.recentColor(i);
             draw.fill(r.x(), r.y(), r.right(), r.bottom(), color);
-            draw.drawBorder(r.x(), r.y(), r.width(), r.height(), i == hoverSwatch ? 0xFFFFFFFF : 0xFF3B353C);
+            draw.renderOutline(r.x(), r.y(), r.width(), r.height(), i == hoverSwatch ? 0xFFFFFFFF : 0xFF3B353C);
             if (editor.tool() == Tool.BRUSH && color == editor.color()) {
-                draw.drawBorder(r.x() + 1, r.y() + 1, r.width() - 2, r.height() - 2, 0xFFFFFFFF);
-                draw.drawBorder(r.x() + 2, r.y() + 2, r.width() - 4, r.height() - 4, 0xFF272332);
+                draw.renderOutline(r.x() + 1, r.y() + 1, r.width() - 2, r.height() - 2, 0xFFFFFFFF);
+                draw.renderOutline(r.x() + 2, r.y() + 2, r.width() - 4, r.height() - 4, 0xFF272332);
             }
         }
     }
-    @Override protected void appendClickableNarrations(NarrationMessageBuilder builder) { appendDefaultNarrations(builder); }
+    @Override protected void updateWidgetNarration(NarrationElementOutput builder) { defaultButtonNarrationText(builder); }
 }

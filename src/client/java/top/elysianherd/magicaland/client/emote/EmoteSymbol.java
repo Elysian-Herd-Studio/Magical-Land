@@ -1,6 +1,6 @@
 package top.elysianherd.magicaland.client.emote;
 
-import net.minecraft.client.render.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.joml.Matrix4f;
 
 public enum EmoteSymbol {
@@ -50,8 +50,7 @@ public enum EmoteSymbol {
     }
 
     private static void vertex(VertexConsumer out, Matrix4f matrix, float x, float y, float z, int color, boolean world) {
-        out.vertex(matrix, x, y, z).color(color);
-        if (world) out.light(0xF000F0);
-        out.next();
+        out.addVertex(matrix, x, y, z).setColor(color);
+        if (world) out.setLight(0xF000F0);
     }
 }

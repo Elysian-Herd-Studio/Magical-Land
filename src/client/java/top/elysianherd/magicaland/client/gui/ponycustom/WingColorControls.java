@@ -1,48 +1,48 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
-import net.minecraft.client.gui.tooltip.Tooltip;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.network.chat.Component;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.RegionColors;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
-import top.elysianherd.magicaland.client.gui.widget.DropdownAnimation;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 import top.elysianherd.magicaland.client.gui.widget.Toggle;
 import top.elysianherd.magicaland.client.render.BodyColorRamp;
 
 public final class WingColorControls {
-    private static final DropdownAnimation feathers = new DropdownAnimation();
-    private static boolean spread;
+    private static boolean expanded, spread;
 
     private WingColorControls() {}
 
     public static boolean previewOpen() { return spread; }
 
     public static void resetPreview() {
-        feathers.reset();
+        expanded = false;
         spread = false;
     }
 
-    public static void add(SettingsList list, ModelConfig config, int x, int width, int height) {
+    public static void add(PonyCustomPageContext context, SettingsList list, ModelConfig config,
+            int x, int width, int height) {
         var wing = PonyCustomPageHelper.createBodyColorPicker(x, 0, width, height,
-                Text.translatable("text.magicaland.config.wing_color.name"), base(config), config.wingColorLocked,
+                Component.translatable("text.magicaland.config.wing_color.name"), base(config), config.wingColorLocked,
                 color -> config.wingColor = color, locked -> config.wingColorLocked = locked);
-        var preview = new Toggle(x, 0, width, height,
-                Text.translatable("text.magicaland.customize.wings.spread"), spread,
-                toggle -> spread = toggle.getState());
-        preview.setTooltip(Tooltip.of(Text.translatable("text.magicaland.customize.wings.folded")));
-        wing.setDisclosure(feathers, show -> {
+        wing.setDisclosure(expanded, show -> {
+            expanded = show;
             spread = show;
-            preview.setState(show);
+            context.refreshKeepingScroll();
         });
         list.addWidget(wing, SettingsList.Alignment.RIGHT);
-        list.addDropdown(feathers, () -> {
-            list.addWidget(preview, SettingsList.Alignment.RIGHT);
-            for (int index = 0; index < config.wingSegments.length; index++) {
-                addSegment(list, config, x + 10, width - 10, height, index);
-            }
-        });
+        if (!expanded) return;
+
+        var preview = new Toggle(x, 0, width, height,
+                Component.translatable("text.magicaland.customize.wings.spread"), spread,
+                toggle -> spread = toggle.getState());
+        preview.setTooltip(Tooltip.create(Component.translatable("text.magicaland.customize.wings.folded")));
+        list.addWidget(preview, SettingsList.Alignment.RIGHT);
+        for (int index = 0; index < config.wingSegments.length; index++) {
+            addSegment(list, config, x + 10, width - 10, height, index);
+        }
     }
 
     private static String base(ModelConfig config) {
@@ -50,8 +50,8 @@ public final class WingColorControls {
     }
 
     private static void addSegment(SettingsList list, ModelConfig config, int x, int width, int height, int index) {
-        Text name = index < 3 ? Text.translatable("text.magicaland.customize.wings.inner", index + 1)
-                : Text.translatable("text.magicaland.customize.wings.outer", index - 2);
+        Component name = index < 3 ? Component.translatable("text.magicaland.customize.wings.inner", index + 1)
+                : Component.translatable("text.magicaland.customize.wings.outer", index - 2);
         String value = config.wingSegments[index];
         var picker = new ColorPicker(x, 0, width, height, name, value == null ? base(config) : value, color -> {
             config.wingSegments[index] = color;

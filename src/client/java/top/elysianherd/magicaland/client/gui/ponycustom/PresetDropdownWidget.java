@@ -2,17 +2,15 @@ package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import java.util.List;
 import java.util.function.Consumer;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
-import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.network.chat.Component;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
-import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
-import top.elysianherd.magicaland.client.gui.widget.PixelCheckIcon;
 
-public final class PresetDropdownWidget extends ClickableWidget {
+public final class PresetDropdownWidget extends AbstractWidget {
     private final Consumer<String> select;
     private final Runnable manage, beforeOpen;
     private boolean open;
@@ -20,13 +18,14 @@ public final class PresetDropdownWidget extends ClickableWidget {
     private int first, focusedRow;
     private long lastDirtyCheck;
     private boolean dirty;
+    private float currentAlpha = 0.15f;
     private final int popupWidth;
 
     public PresetDropdownWidget(int x, int y, int width, Consumer<String> select, Runnable manage, Runnable beforeOpen) {
         this(x, y, width, width, select, manage, beforeOpen);
     }
     public PresetDropdownWidget(int x, int y, int width, int popupWidth, Consumer<String> select, Runnable manage, Runnable beforeOpen) {
-        super(x, y, width, 20, Text.empty());
+        super(x, y, width, 20, Component.empty());
         this.popupWidth = Math.max(width, popupWidth);
         this.select = select; this.manage = manage; this.beforeOpen = beforeOpen;
     }
@@ -34,7 +33,7 @@ public final class PresetDropdownWidget extends ClickableWidget {
     public void close() { open = false; }
     private String current() { return ModelManager.getActiveModel() == null ? "" : ModelManager.getActiveModel().name; }
     private PresetMenuLayout layout() {
-        return PresetMenuLayout.of(getY(), height, MinecraftClient.getInstance().getWindow().getScaledHeight(), names.size());
+        return PresetMenuLayout.of(getY(), height, Minecraft.getInstance().getWindow().getGuiScaledHeight(), names.size());
     }
     private void show() {
         beforeOpen.run();
@@ -47,7 +46,7 @@ public final class PresetDropdownWidget extends ClickableWidget {
     @Override public boolean mouseClicked(double x, double y, int button) {
         if (!active || !visible || button != 0 || !isMouseOver(x, y)) return false;
         if (open) close(); else show();
-        playDownSound(MinecraftClient.getInstance().getSoundManager());
+        playDownSound(Minecraft.getInstance().getSoundManager());
         return true;
     }
     public boolean overlayClick(double x, double y, int button) {
@@ -87,28 +86,45 @@ public final class PresetDropdownWidget extends ClickableWidget {
         if (active && isFocused() && (key == 257 || key == 335 || key == 32 || key == 264)) { show(); return true; }
         return false;
     }
-    @Override public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+    private void fillRoundedRect(GuiGraphics context, int x, int y, int width, int height, int color) {
+        int x1 = x;
+        int y1 = y;
+        int x2 = x + width;
+        int y2 = y + height;
+        context.fill(x1 + 2, y1, x2 - 2, y1 + 1, color);
+        context.fill(x1 + 1, y1 + 1, x2 - 1, y1 + 2, color);
+        context.fill(x1, y1 + 2, x2, y2 - 2, color);
+        context.fill(x1 + 1, y2 - 2, x2 - 1, y2 - 1, color);
+        context.fill(x1 + 2, y2 - 1, x2 - 2, y2, color);
+    }
+
+    @Override public void renderWidget(GuiGraphics draw, int mouseX, int mouseY, float delta) {
         long now = System.nanoTime();
         if (now - lastDirtyCheck > 100_000_000L) { dirty = ModelManager.isPresetDirty(current()); lastDirtyCheck = now; }
-        var font = MinecraftClient.getInstance().textRenderer;
+        var font = Minecraft.getInstance().font;
         boolean hovered = this.isHovered();
-        EditorStyle.button(draw, getX(), getY(), width, height, active, hovered || open, false);
-        int textColor = active ? 0xFFFFFFFF : 0xFFAAAAAA;
+        float targetAlpha = (active && !hovered) ? 0.15f : 0.35f;
+        if (currentAlpha < targetAlpha) currentAlpha = Math.min(targetAlpha, currentAlpha + 0.05f);
+        else if (currentAlpha > targetAlpha) currentAlpha = Math.max(targetAlpha, currentAlpha - 0.05f);
+        float buttonAlpha = active ? this.alpha : this.alpha * 0.4f;
+        int alpha = (int) (currentAlpha * buttonAlpha * 255);
+        int textAlpha = (int) (buttonAlpha * 255);
+        if (alpha > 0) fillRoundedRect(draw, getX(), getY(), width, height, (alpha << 24) | 0xFFFFFF);
         int textY = getY() + (height - 8) / 2;
-        draw.drawTextWithShadow(font, font.trimToWidth(current(), Math.max(0, width - 34)), getX() + 6, textY, textColor);
-        if (dirty) draw.drawTextWithShadow(font, "*", getX() + width - 26, textY, 0xFFFFD49A);
-        draw.drawTextWithShadow(font, open ? "▴" : "▾", getX() + width - 14, textY, textColor);
-        setMessage(Text.literal(current() + (dirty ? " *" : "")));
+        draw.drawString(font, font.plainSubstrByWidth(current(), Math.max(0, width - 34)), getX() + 6, textY, (textAlpha << 24) | 0xFFFFFF);
+        if (dirty) draw.drawString(font, "*", getX() + width - 26, textY, (textAlpha << 24) | 0xFFFFD49A);
+        draw.drawString(font, open ? "▴" : "▾", getX() + width - 14, textY, (textAlpha << 24) | 0xFFFFFF);
+        setMessage(Component.literal(current() + (dirty ? " *" : "")));
     }
-    public void renderOverlay(DrawContext draw, int mouseX, int mouseY) {
+    public void renderOverlay(GuiGraphics draw, int mouseX, int mouseY) {
         if (!open) return;
         int width = popupWidth;
         var menu = layout();
-        var font = MinecraftClient.getInstance().textRenderer;
-        draw.getMatrices().push();
+        var font = Minecraft.getInstance().font;
+        draw.pose().pushPose();
         try {
-            draw.getMatrices().translate(0, 0, 600);
-            EditorStyle.frame(draw, getX(), menu.top(), width, menu.height(), 0xFF1B191C);
+            draw.pose().translate(0, 0, 600);
+            fillRoundedRect(draw, getX(), menu.top(), width, menu.height(), 0xE6182230);
             int hover = mouseX >= getX() && mouseX < getX() + width ? menu.rowAt(mouseY) : -1;
             for (int row = 0; row <= menu.rows(); row++) {
                 boolean management = row == menu.rows();
@@ -116,17 +132,15 @@ public final class PresetDropdownWidget extends ClickableWidget {
                 if (!management && index >= names.size()) continue;
                 int y = menu.top() + row * menu.rowHeight();
                 boolean highlighted = row == hover || focusedRow == index;
-                EditorStyle.button(draw, getX() + 3, y, width - 6, menu.rowHeight(), active,
-                        highlighted, focusedRow == index);
+                int rowAlpha = (int) ((highlighted ? 0.35f : 0.15f) * 255);
+                fillRoundedRect(draw, getX() + 2, y + 1, width - 4, menu.rowHeight() - 2, (rowAlpha << 24) | 0xFFFFFF);
                 if (management) {
-                    draw.drawTextWithShadow(font, font.trimToWidth(tr("manage").getString(), width - 12), getX() + 6, y + 6, 0xFFD7C2FF);
+                    draw.drawString(font, font.plainSubstrByWidth(tr("manage").getString(), width - 12), getX() + 6, y + 6, 0xFFD7C2FF);
                 } else {
                     String name = names.get(index);
-                    boolean selected = name.equals(current());
-                    int textX = getX() + 18;
-                    if (selected) PixelCheckIcon.draw(draw, getX() + 6, y + 6, 0xFFFFFFFF);
-                    draw.drawTextWithShadow(font, font.trimToWidth(name, width - 36), textX, y + 6, 0xFFFFFFFF);
-                    if (ModelManager.isPresetDirty(name)) draw.drawTextWithShadow(font, "*", getX() + width - 14, y + 6, 0xFFFFD49A);
+                    String label = (name.equals(current()) ? "✓ " : "  ") + name;
+                    draw.drawString(font, font.plainSubstrByWidth(label, width - 24), getX() + 6, y + 6, 0xFFFFFFFF);
+                    if (ModelManager.isPresetDirty(name)) draw.drawString(font, "*", getX() + width - 14, y + 6, 0xFFFFD49A);
                 }
             }
             if (names.size() > menu.rows()) {
@@ -135,8 +149,8 @@ public final class PresetDropdownWidget extends ClickableWidget {
                 int top = menu.top() + first * (track - thumb) / Math.max(1, names.size() - menu.rows());
                 draw.fill(getX() + width - 3, top, getX() + width - 1, top + thumb, 0xFFA8B7D0);
             }
-        } finally { draw.getMatrices().pop(); }
+        } finally { draw.pose().popPose(); }
     }
-    @Override protected void appendClickableNarrations(NarrationMessageBuilder builder) { appendDefaultNarrations(builder); }
-    private static Text tr(String key) { return Text.translatable("text.magicaland.customize.preset." + key); }
+    @Override protected void updateWidgetNarration(NarrationElementOutput builder) { defaultButtonNarrationText(builder); }
+    private static Component tr(String key) { return Component.translatable("text.magicaland.customize.preset." + key); }
 }

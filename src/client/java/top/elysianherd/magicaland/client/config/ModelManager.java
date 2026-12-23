@@ -1,9 +1,8 @@
 package top.elysianherd.magicaland.client.config;
 
+import top.elysianherd.magicaland.client.ClientEvents;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.loader.api.FabricLoader;
 
 import top.elysianherd.magicaland.client.config.style.PonyStyleRegistry;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
@@ -28,7 +27,7 @@ import java.util.Set;
 
 public class ModelManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final File BASE_DIR = new File(FabricLoader.getInstance().getConfigDir().toFile(), "magicaland");
+    private static final File BASE_DIR = new File(net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().toFile(), "magicaland");
     private static final File MODELS_DIR = new File(BASE_DIR, "ponies");
     private static final long SAVE_DEBOUNCE_NANOS = 200_000_000L;
     private static final Set<String> RESERVED_MODEL_NAMES = Set.of(
@@ -785,7 +784,7 @@ public class ModelManager {
             return;
         }
         saveTickRegistered = true;
-        ClientTickEvents.END_CLIENT_TICK.register(client -> flushPendingSave());
+        ClientEvents.onTick(client -> flushPendingSave());
     }
 
     private static void flushPendingSave() {

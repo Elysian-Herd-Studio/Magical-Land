@@ -1,12 +1,12 @@
 package top.elysianherd.magicaland.client.api;
 
+import top.elysianherd.magicaland.client.ClientEvents;
 import java.util.UUID;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.Entity;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
 import org.slf4j.LoggerFactory;
 import top.elysianherd.magicaland.api.client.AppearanceOverrides.Visibility;
 import top.elysianherd.magicaland.api.client.AnatomyOverride;
@@ -27,7 +27,7 @@ public final class AppearanceOverrideState {
     public static void init() {
         if (initialized) return;
         initialized = true;
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+        ClientEvents.onDisconnect(client -> {
             VISIBILITY.clear();
             GAZE.clear();
             MAGIC.clear();
@@ -81,8 +81,8 @@ public final class AppearanceOverrideState {
     }
 
     public static Entity gaze(UUID player) {
-        var world = MinecraftClient.getInstance().world;
-        return GAZE.resolve(player, target -> !target.isRemoved() && target.getWorld() == world, null);
+        var world = Minecraft.getInstance().level;
+        return GAZE.resolve(player, target -> !target.isRemoved() && target.level() == world, null);
     }
 
     public static boolean magicActive(UUID player) {

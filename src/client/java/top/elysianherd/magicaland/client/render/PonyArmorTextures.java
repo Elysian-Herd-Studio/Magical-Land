@@ -1,23 +1,18 @@
 package top.elysianherd.magicaland.client.render;
 
+import top.elysianherd.magicaland.client.ClientEvents;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
-import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.resource.ResourceType;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.ResourceLocation;
 
 final class PonyArmorTextures {
-    private static final Map<Identifier, Identifier> NEUTRAL = new HashMap<>();
-    private static final Set<Identifier> FAILED = new HashSet<>();
+    private static final Map<ResourceLocation, ResourceLocation> NEUTRAL = new HashMap<>();
+    private static final Set<ResourceLocation> FAILED = new HashSet<>();
     private static boolean initialized;
 
     private PonyArmorTextures() {}
@@ -25,39 +20,36 @@ final class PonyArmorTextures {
     static void init() {
         if (initialized) return;
         initialized = true;
-        ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-            @Override public Identifier getFabricId() { return new Identifier("magicaland", "armor_colors"); }
-            @Override public void reload(ResourceManager manager) { MinecraftClient.getInstance().execute(PonyArmorTextures::clear); }
-        });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> clear());
+        ClientEvents.onReload(ResourceLocation.fromNamespaceAndPath("magicaland", "armor_colors"), manager -> Minecraft.getInstance().execute(PonyArmorTextures::clear));
+        ClientEvents.onDisconnect(client -> clear());
+        ClientEvents.onStopping(client -> clear());
     }
 
-    static Identifier neutral(Identifier source) {
-        Identifier cached = NEUTRAL.get(source);
+    static ResourceLocation neutral(ResourceLocation source) {
+        ResourceLocation cached = NEUTRAL.get(source);
         if (cached != null) return cached;
         if (FAILED.contains(source) || NEUTRAL.size() >= 8) return null;
         NativeImage image = null;
-        NativeImageBackedTexture texture = null;
-        Identifier registered = null;
+        DynamicTexture texture = null;
+        ResourceLocation registered = null;
         try {
-            var client = MinecraftClient.getInstance();
-            try (var input = client.getResourceManager().getResourceOrThrow(source).getInputStream()) {
+            var client = Minecraft.getInstance();
+            try (var input = client.getResourceManager().getResourceOrThrow(source).open()) {
                 image = NativeImage.read(NativeImage.Format.RGBA, input);
             }
             if (image.getWidth() > 1024 || image.getHeight() > 1024) throw new IllegalArgumentException("Armor texture too large");
             for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++) {
-                image.setColor(x, y, neutralPixel(image.getColor(x, y)));
+                image.setPixelRGBA(x, y, neutralPixel(image.getPixelRGBA(x, y)));
             }
-            texture = new NativeImageBackedTexture(image);
+            texture = new DynamicTexture(image);
             image = null;
-            registered = client.getTextureManager().registerDynamicTexture("magicaland_armor", texture);
+            registered = client.getTextureManager().register("magicaland_armor", texture);
             texture.setFilter(false, false);
             texture.upload();
             NEUTRAL.put(source, registered);
             return registered;
         } catch (Exception failure) {
-            if (registered != null) MinecraftClient.getInstance().getTextureManager().destroyTexture(registered);
+            if (registered != null) Minecraft.getInstance().getTextureManager().release(registered);
             else if (texture != null) texture.close();
             else if (image != null) image.close();
             FAILED.add(source);
@@ -72,8 +64,8 @@ final class PonyArmorTextures {
     }
 
     private static void clear() {
-        var manager = MinecraftClient.getInstance().getTextureManager();
-        NEUTRAL.values().forEach(manager::destroyTexture);
+        var manager = Minecraft.getInstance().getTextureManager();
+        NEUTRAL.values().forEach(manager::release);
         NEUTRAL.clear();
         FAILED.clear();
     }

@@ -1,15 +1,15 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import java.util.function.Consumer;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
-import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.components.AbstractWidget;
 import top.elysianherd.magicaland.client.config.CoatPatterns;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 import top.elysianherd.magicaland.client.render.BodyColorRamp;
 
-final class CoatPatternRow extends ClickableWidget {
+final class CoatPatternRow extends AbstractWidget {
     private static final String[] OPTIONS = {"plain", "spots", "stripes", "rings"};
     private final boolean body;
     private final int rows;
@@ -57,14 +57,14 @@ final class CoatPatternRow extends ClickableWidget {
             return true;
         }
         if (key != 257 && key != 335 && key != 32) return false;
-        playDownSound(MinecraftClient.getInstance().getSoundManager());
+        playDownSound(Minecraft.getInstance().getSoundManager());
         select(cursor);
         return true;
     }
 
     @Override
-    public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
-        var font = MinecraftClient.getInstance().textRenderer;
+    public void renderWidget(GuiGraphics draw, int mouseX, int mouseY, float delta) {
+        var font = Minecraft.getInstance().font;
         for (int i = 0; i < count; i++) {
             String name = OPTIONS[i];
             int x = left(i), w = left(i + 1) - x - 2;
@@ -74,18 +74,18 @@ final class CoatPatternRow extends ClickableWidget {
             int scale = height == 36 ? 1 : 2;
             sample(draw, name, center, getY() + (height - 10) / 2, scale);
             String text = BodyPatternsControls.label(name).getString();
-            if (font.getWidth(text) > w - 4) {
-                float factor = (w - 4f) / font.getWidth(text);
-                draw.getMatrices().push();
-                draw.getMatrices().translate(center, getY() + height - 12, 0);
-                draw.getMatrices().scale(factor, factor, 1);
-                draw.drawCenteredTextWithShadow(font, text, 0, 0, 0xFFFFFFFF);
-                draw.getMatrices().pop();
-            } else draw.drawCenteredTextWithShadow(font, text, center, getY() + height - 12, 0xFFFFFFFF);
+            if (font.width(text) > w - 4) {
+                float factor = (w - 4f) / font.width(text);
+                draw.pose().pushPose();
+                draw.pose().translate(center, getY() + height - 12, 0);
+                draw.pose().scale(factor, factor, 1);
+                draw.drawCenteredString(font, text, 0, 0, 0xFFFFFFFF);
+                draw.pose().popPose();
+            } else draw.drawCenteredString(font, text, center, getY() + height - 12, 0xFFFFFFFF);
         }
     }
 
-    private void sample(DrawContext draw, String name, int centerX, int centerY, int scale) {
+    private void sample(GuiGraphics draw, String name, int centerX, int centerY, int scale) {
         int rowHeight = body ? scale : 1;
         int top = centerY - rows * rowHeight / 2;
         int[] palette = new int[CoatPatterns.regions(name)];
@@ -112,7 +112,7 @@ final class CoatPatternRow extends ClickableWidget {
     }
 
     @Override
-    protected void appendClickableNarrations(NarrationMessageBuilder builder) {
-        appendDefaultNarrations(builder);
+    protected void updateWidgetNarration(NarrationElementOutput builder) {
+        defaultButtonNarrationText(builder);
     }
 }

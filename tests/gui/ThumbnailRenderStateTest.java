@@ -2,7 +2,7 @@ package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.systems.VertexSorter;
+import com.mojang.blaze3d.vertex.VertexSorting;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -11,17 +11,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.zip.ZipFile;
-import net.minecraft.client.gl.ShaderProgram;
-import net.minecraft.client.gl.SimpleFramebuffer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.resource.Resource;
-import net.minecraft.resource.ResourcePack;
+import net.minecraft.client.renderer.ShaderInstance;
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import net.minecraft.client.gui.GuiGraphics;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.PackResources;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL;
 import top.elysianherd.magicaland.client.config.ModelConfig;
@@ -33,6 +34,9 @@ import static org.lwjgl.opengl.GL33C.*;
 public final class ThumbnailRenderStateTest {
     private static int checks;
     public static void main(String[] args) throws Exception {
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), java.util.Map.of());
+        net.minecraft.server.Bootstrap.bootStrap();
         check(glfwInit(), "GLFW initialization");
         glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
         glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
@@ -44,8 +48,8 @@ public final class ThumbnailRenderStateTest {
             glfwMakeContextCurrent(window);
             GL.createCapabilities();
             RenderSystem.initRenderThread();
-            SimpleFramebuffer destination = new SimpleFramebuffer(64, 64, true, false);
-            SimpleFramebuffer readSource = new SimpleFramebuffer(32, 32, true, false);
+            TextureTarget destination = new TextureTarget(64, 64, true, false);
+            TextureTarget readSource = new TextureTarget(32, 32, true, false);
             int[] textures = {GlStateManager._genTexture(), GlStateManager._genTexture(), GlStateManager._genTexture()};
             GlStateManager._glBindVertexArray(GlStateManager._glGenVertexArrays());
             GlStateManager._glBindBuffer(GL_ARRAY_BUFFER, GlStateManager._glGenBuffers());
@@ -55,8 +59,8 @@ public final class ThumbnailRenderStateTest {
                 GlStateManager._bindTexture(textures[i]);
                 RenderSystem.setShaderTexture(i, textures[2 - i]);
             }
-            GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination.fbo);
-            GlStateManager._glBindFramebuffer(GL_READ_FRAMEBUFFER, readSource.fbo);
+            GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination.frameBufferId);
+            GlStateManager._glBindFramebuffer(GL_READ_FRAMEBUFFER, readSource.frameBufferId);
             RenderSystem.viewport(2, 3, 48, 51);
             RenderSystem.enableScissor(4, 5, 36, 39);
             RenderSystem.enableBlend();
@@ -69,18 +73,18 @@ public final class ThumbnailRenderStateTest {
             RenderSystem.colorMask(true, false, true, false);
             RenderSystem.clearColor(.1f, .2f, .3f, .4f);
             RenderSystem.clearDepth(.3);
-            RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0, 64, 64, 0, -100, 100), VertexSorter.BY_Z);
+            RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0, 64, 64, 0, -100, 100), VertexSorting.ORTHOGRAPHIC_Z);
             RenderSystem.setShaderColor(.2f, .4f, .6f, .8f);
             List<String> expected = snapshot();
             try (var state = ThumbnailRenderState.capture(3)) {
                 RenderSystem.disableScissor();
                 RenderSystem.activeTexture(GL_TEXTURE0);
-                SimpleFramebuffer temporary = new SimpleFramebuffer(16, 12, true, false);
-                temporary.beginWrite(true);
+                TextureTarget temporary = new TextureTarget(16, 12, true, false);
+                temporary.bindWrite(true);
                 RenderSystem.colorMask(true, true, true, true);
                 RenderSystem.depthMask(true);
                 temporary.clear(false);
-                temporary.delete();
+                temporary.destroyBuffers();
                 check(glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING) == 0, "actual old deletion bug reproduced inside guard");
                 RenderSystem.enableDepthTest();
                 RenderSystem.enableCull();
@@ -99,11 +103,11 @@ public final class ThumbnailRenderStateTest {
             cacheField.setAccessible(true);
             List<Integer> ids = new ArrayList<>();
             Object lastTile = null;
-            SimpleFramebuffer lastFramebuffer = null;
+            TextureTarget lastFramebuffer = null;
             for (int i = 0; i < 85; i++) {
-                SimpleFramebuffer tile;
-                try (var state = ThumbnailRenderState.capture(3)) { tile = new SimpleFramebuffer(16, 12, true, false); }
-                ids.add(tile.fbo);
+                TextureTarget tile;
+                try (var state = ThumbnailRenderState.capture(3)) { tile = new TextureTarget(16, 12, true, false); }
+                ids.add(tile.frameBufferId);
                 lastFramebuffer = tile;
                 lastTile = tileCtor.newInstance(tile);
                 cache.invoke(null, keyCtor.newInstance(PonyStylePart.FRONT_MANE, Integer.toString(i), 16, 12, false), lastTile);
@@ -111,21 +115,24 @@ public final class ThumbnailRenderStateTest {
                 check(((Map<?, ?>) cacheField.get(null)).size() == Math.min(i + 1, 40), "bounded actual cache");
                 if (i >= 40) check(!glIsFramebuffer(ids.get(i - 40)), "evicted GPU resource deleted");
             }
-            ResourcePack pack = (ResourcePack) java.lang.reflect.Proxy.newProxyInstance(ResourcePack.class.getClassLoader(),
-                    new Class<?>[] {ResourcePack.class}, (proxy, method, arguments) -> method.getName().equals("getName") ? "cached vanilla test shaders" : null);
-            try (ShaderProgram shader = new ShaderProgram(id -> {
+            PackResources pack = (PackResources) java.lang.reflect.Proxy.newProxyInstance(PackResources.class.getClassLoader(),
+                    new Class<?>[] {PackResources.class}, (proxy, method, arguments) -> method.getName().equals("packId") ? "cached vanilla test shaders" : null);
+            try (ByteBufferBuilder storage = new ByteBufferBuilder(256);
+                    ShaderInstance shader = new ShaderInstance(id -> {
                 var entry = zip.getEntry("assets/" + id.getNamespace() + "/" + id.getPath());
                 return entry == null ? Optional.empty() : Optional.of(new Resource(pack, () -> zip.getInputStream(entry)));
-            }, "position_tex", VertexFormats.POSITION_TEXTURE)) {
-                var field = GameRenderer.class.getDeclaredField("positionTexProgram");
+            }, "position_tex", DefaultVertexFormat.POSITION_TEX)) {
+                var field = GameRenderer.class.getDeclaredField("positionTexShader");
                 field.setAccessible(true);
                 field.set(null, shader);
-                var context = new DrawContext(null, VertexConsumerProvider.immediate(new BufferBuilder(256)));
-                Method blit = PonyStyleThumbnails.class.getDeclaredMethod("blit", DrawContext.class, tileClass,
+                // GuiGraphics reads the sprite manager on construction. The blit itself uses no game assets.
+                var client = com.google.gson.internal.UnsafeAllocator.INSTANCE.newInstance(net.minecraft.client.Minecraft.class);
+                var context = new GuiGraphics(client, MultiBufferSource.immediate(storage));
+                Method blit = PonyStyleThumbnails.class.getDeclaredMethod("blit", GuiGraphics.class, tileClass,
                         int.class, int.class, int.class, int.class);
                 blit.setAccessible(true);
-                // draw() 自己会恢复 GUI depth test；以正常 flush 后状态作为调用边界。
-                context.draw();
+                // flush() 自己会恢复 GUI depth test；以正常 flush 后状态作为调用边界。
+                context.flush();
                 expected = snapshot();
                 blit.invoke(null, context, lastTile, 0, 0, 125, 49);
                 check(snapshot().equals(expected), "actual textured blit exact state restore");
@@ -149,30 +156,30 @@ public final class ThumbnailRenderStateTest {
                     destination.clear(false);
                     lastFramebuffer.setClearColor(.5f, 0, 0, .5f);
                     lastFramebuffer.clear(false);
-                    destination.beginWrite(true);
-                    GlStateManager._glBindFramebuffer(GL_READ_FRAMEBUFFER, destination.fbo);
+                    destination.bindWrite(true);
+                    GlStateManager._glBindFramebuffer(GL_READ_FRAMEBUFFER, destination.frameBufferId);
                     RenderSystem.enableBlend();
                     RenderSystem.blendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
                     RenderSystem.blendEquation(GL_FUNC_ADD);
                     RenderSystem.setShader(() -> shader);
-                    RenderSystem.setShaderTexture(0, lastFramebuffer.getColorAttachment());
-                    shader.bind();
+                    RenderSystem.setShaderTexture(0, lastFramebuffer.getColorTextureId());
+                    shader.apply();
                     blit.invoke(null, context, lastTile, 0, 0, 64, 48);
-                    check(glGetInteger(GL_CURRENT_PROGRAM) == shader.getGlRef(), "caller actual program restored even when blit unbinds it");
+                    check(glGetInteger(GL_CURRENT_PROGRAM) == shader.getId(), "caller actual program restored even when blit unbinds it");
                     float[] pixel = pixel();
                     check(close(pixel[0], .5f) && close(pixel[1], 0) && close(pixel[2], .5f), "premultiplied thumbnail blends without doubled alpha");
                     try (var inner = ThumbnailRenderState.capture(1)) {
                         lastFramebuffer.setClearColor(0, 1, 0, .5f);
                         lastFramebuffer.clear(false);
                     }
-                    shader.bind();
-                    check(glGetInteger(GL_CURRENT_PROGRAM) == shader.getGlRef(), "next same shader rebinds actual program");
+                    shader.apply();
+                    check(glGetInteger(GL_CURRENT_PROGRAM) == shader.getId(), "next same shader rebinds actual program");
                     check(glGetInteger(GL_BLEND_EQUATION_RGB) == GL_FUNC_ADD && glGetInteger(GL_BLEND_EQUATION_ALPHA) == GL_FUNC_ADD
                             && glGetInteger(GL_BLEND_SRC_RGB) == GL_SRC_ALPHA, "next same vanilla shader has correct blend state");
                     RenderSystem.disableDepthTest();
                     RenderSystem.disableCull();
-                    drawQuad();
-                    shader.unbind();
+                    drawQuad(storage);
+                    shader.clear();
                     pixel = pixel();
                     check(close(pixel[0], .25f) && close(pixel[1], .5f) && close(pixel[2], .25f), "next same shader really draws correct pixels");
                 }
@@ -182,9 +189,9 @@ public final class ThumbnailRenderStateTest {
             check(snapshot().equals(expected), "cache clear restores draw/read targets and all bindings");
             check(((Map<?, ?>) cacheField.get(null)).isEmpty(), "cache fully cleared");
             for (int i = 45; i < ids.size(); i++) check(!glIsFramebuffer(ids.get(i)), "clear deletes remaining resource");
-            Method create = PonyStyleThumbnails.class.getDeclaredMethod("create", ModelConfig.class, PonyStylePart.class, int.class, int.class, int.class);
+            Method create = PonyStyleThumbnails.class.getDeclaredMethod("create", ModelConfig.class, PonyStylePart.class, int.class, int.class);
             create.setAccessible(true);
-            try { create.invoke(null, new ModelConfig(), PonyStylePart.FRONT_MANE, -1, 16, 16); }
+            try { create.invoke(null, new ModelConfig(), PonyStylePart.FRONT_MANE, 16, 16); }
             catch (java.lang.reflect.InvocationTargetException failure) { check(failure.getCause() != null, "controlled missing-game create failure"); }
             check(snapshot().equals(expected), "failed create also restores full state");
             check(glGetError() == GL_NO_ERROR, "no OpenGL errors");
@@ -218,14 +225,13 @@ public final class ThumbnailRenderStateTest {
     }
     private static float[] pixel() { float[] result = new float[4]; glReadPixels(32, 32, 1, 1, GL_RGBA, GL_FLOAT, result); return result; }
     private static boolean close(float first, float second) { return Math.abs(first - second) < .02f; }
-    private static void drawQuad() {
-        BufferBuilder buffer = new BufferBuilder(256);
-        buffer.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
-        buffer.vertex(0, 48, 0).texture(0, 0).next();
-        buffer.vertex(64, 48, 0).texture(1, 0).next();
-        buffer.vertex(64, 0, 0).texture(1, 1).next();
-        buffer.vertex(0, 0, 0).texture(0, 1).next();
-        BufferRenderer.draw(buffer.end());
+    private static void drawQuad(ByteBufferBuilder storage) {
+        var buffer = new BufferBuilder(storage, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+        buffer.addVertex(0, 48, 0).setUv(0, 0);
+        buffer.addVertex(64, 48, 0).setUv(1, 0);
+        buffer.addVertex(64, 0, 0).setUv(1, 1);
+        buffer.addVertex(0, 0, 0).setUv(0, 1);
+        BufferUploader.draw(buffer.buildOrThrow());
     }
     private static void check(boolean condition, String message) { checks++; if (!condition) throw new AssertionError(message); }
 }

@@ -6,14 +6,14 @@ Magical Land 提供小马模型、自定义、动画和外观同步；谐律扩�
 
 | 仓库 | 模组 ID | 内容 |
 | --- | --- | --- |
-| [Magical-Land](https://github.com/Elysian-Herd-Studio/Magical-Land) | `magicaland` | 模型、捏脸、动画、预设、挑染、可爱标志、眼神、耳动、手持物视觉、光效音效、外观同步、公共 API |
+| [Magical-Land](https://github.com/Elysian-Herd-Studio/Magical-Land/tree/1.21.1-NeoForge) | `magicaland` | 模型、捏脸、动画、预设、挑染、可爱标志、眼神、耳动、手持物视觉、光效音效、外观同步、公共 API |
 | [Magical-Land-Gameplay](https://github.com/Elysian-Herd-Studio/Magical-Land-Gameplay) | `magicaland_gameplay` | 三族能力、能力轮盘、成就系统及后续玩法 |
 
 谐律通过[公共 API](appearance-api.md)调用主模组的显示功能。配置、网络缓存和渲染内部实现由主模组管理；能力权限、库存、伤害和交互由谐律服务端判定。角和翅膀的显示状态不代表能力权限。
 
-- 客户端安装 Magical Land 及依赖：使用本地造型与编辑器。
-- 客户端和服务器都安装 Magical Land 及依赖：同步玩家造型、动画与注视。
-- 使用谐律：客户端和服务器都安装兼容的主模组、谐律及依赖。
+- 客户端安装 Magical Land 和 GeckoLib 后即可使用本地造型与编辑器。
+- 独立服务器增加同版本的 Magical Land 即可同步玩家造型、动画与注视。主包的服务端代码独立于 GeckoLib。
+- 启用谐律时，客户端与服务器都安装 Minecraft 1.21.1 NeoForge 版的主包和谐律。客户端另需 GeckoLib。
 - 玩家安装普通 JAR；`api` 产物仅供开发编译。由旧一体包升级时先移除旧包。
 
 ## 版本与源码
@@ -22,35 +22,29 @@ Magical Land 提供小马模型、自定义、动画和外观同步；谐律扩�
 
 谐律的 `appearance_version` 指定编译和开发运行所需的主模组版本，`appearance_compatibility` 指定安装兼容范围。API 破坏性变更需同步调整依赖与测试，具体接口版本见 [API 文档](appearance-api.md#依赖与兼容性)。
 
-角色预设与可爱标志沿用已有格式。谐律的协议和存档兼容规则见[开发说明](https://github.com/Elysian-Herd-Studio/Magical-Land-Gameplay/blob/1.20.1-Fabric/docs/repository-boundary.md)。
+角色预设与可爱标志沿用已有格式。组织的[玩法仓库](https://github.com/Elysian-Herd-Studio/Magical-Land-Gameplay)当前提供 Minecraft 1.20.1 Fabric 分支。联调本分支时请使用与主包匹配的 NeoForge 1.21.1 版谐律。
 
-## 独立构建与联合开发
+## NeoForge 主包构建
 
-两仓使用 Gradle 9.4.1 wrapper、Loom 1.16.3，Java 输出仍为 17。请使用能运行这些开发工具的现代 JDK。以下是两个仓库的构建与联合调试步骤。
+主包使用 Gradle 9.4.1、ModDevGradle 和 Java 21。Gradle 可以自动获取 Java 21 工具链。两个源码目录共同打包，客户端入口通过 `Dist.CLIENT` 限定加载范围。美术导出的 `mare_geo.json` 和 `mare_animation.json` 在打包时分别改名为 `mare.geo.json` 和 `mare.animation.json`。
 
-Magical Land 仓库：
+在主包仓库运行以下命令生成安装包、公共 API 和源码包。安装使用 `build/libs` 中的普通 JAR。
 
 ```powershell
 .\gradlew.bat build
-.\gradlew.bat publishMavenJavaPublicationToLocalDevelopmentRepository
 ```
 
-默认发布到 `build/repo`，坐标为 `top.elysianherd:magicaland:<mod_version>`。其中 `mod_version` 取自主仓库 `gradle.properties`。同时提供普通安装 JAR、`api`、`sources` 和 `api-sources` 产物；运行时使用完整主模组。
+开发客户端和服务端分别使用 `runClient` 和 `runServer`，运行目录是 `run/client` 与 `run/server`。扩展开发可用 `publishMavenJavaPublicationToLocalDevelopmentRepository` 发布到本地 `build/repo`，再通过[依赖坐标](appearance-api.md#依赖与兼容性)引入。
 
-谐律仓库：
+## 联合开发
 
-```powershell
-.\gradlew.bat build -PappearanceMavenRepo=C:/absolute/path/to/appearance/build/repo
-.\gradlew.bat runClient -PappearanceMavenRepo=C:/absolute/path/to/appearance/build/repo
-```
-
-首次构建谐律前，先发布其 `appearance_version` 指定的主模组及 API。也可在主仓库执行 `publishToMavenLocal`，通过 Maven Local 提供依赖。
-
-两个仓库可分开或在同一个编辑器工作区打开。各自 `runClient`/`runServer` 使用独立 `run/client`/`run/server`；谐律通过发布物加载主模组，主仓库的运行配置单独启动 Magical Land。避免跨仓共享 `sourceSets`、复制美术资源或共用正在运行的存档。
+联调时，两个项目需使用相同的 Minecraft 和 NeoForge 版本。先在主包运行 `publishMavenJavaPublicationToLocalDevelopmentRepository`，再在谐律运行 `build`。可在谐律构建时用 `-PappearanceMavenRepo=C:/absolute/path/to/appearance/build/repo` 指向主包本地仓库。两个项目各自使用独立的运行目录和存档。
 
 ## 验证与后续
 
-独立 Java 回归测试需单独执行，Gradle 构建成功不代表它们已通过。协作测试与个人维护工具的存放规则见[文档维护](development/documentation.md)。
+[NeoForge 1.21.1 迁移测试](reports/2026-12-21-neoforge-1.21.1.md)记录了成品包、预设兼容性、双客户端同步和独立服务端的验证结果。
+
+Gradle 负责构建，独立 Java 回归测试另行运行。协作测试与个人维护工具的存放规则见[文档维护](development/documentation.md)。
 
 历史过程见[迁移记录](repository-migration.md)与[双仓构建记录](reports/2026-09-10-split-build.md)。
 

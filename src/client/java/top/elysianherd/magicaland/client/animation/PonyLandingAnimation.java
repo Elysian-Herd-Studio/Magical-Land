@@ -1,60 +1,49 @@
 package top.elysianherd.magicaland.client.animation;
 
-public final class PonyLandingAnimation {
-    public enum Landing { NONE, NORMAL, HEAVY }
+import static top.elysianherd.magicaland.animation.AirAction.*;
+import top.elysianherd.magicaland.animation.AirAction;
 
-    private float maxFallDistance;
-    private float fallDistanceOffset;
-    private boolean flewSinceGround;
-    private boolean wasOnGround = true;
-    private int landStartTime;
-    private int lastTick = Integer.MIN_VALUE;
-    private Landing landing = Landing.NONE;
+final class PonyLandingAnimation {
+    private PonyLandingAnimation() {}
 
-    public Landing update(int tick, float fallDistance, boolean onGround, boolean flying,
-                          boolean touchingWater, boolean interrupted) {
-        if (tick < lastTick) reset();
-        lastTick = tick;
-        float distance = Float.isFinite(fallDistance) ? Math.max(0, fallDistance) : 0;
-        if (touchingWater) {
-            clearFall();
-            landing = Landing.NONE;
-        } else if (!onGround) {
-            if (flying) {
-                maxFallDistance = 0;
-                // 托举不改原版 fallDistance，动画只计算托举后新增的下坠。
-                fallDistanceOffset = distance;
-                flewSinceGround = true;
-            } else {
-                if (distance < fallDistanceOffset) fallDistanceOffset = 0;
-                maxFallDistance = Math.max(maxFallDistance, distance - fallDistanceOffset);
-            }
-        } else {
-            if (!wasOnGround && (maxFallDistance > .5f || flewSinceGround)) {
-                landing = maxFallDistance >= 3 ? Landing.HEAVY : Landing.NORMAL;
-                landStartTime = tick;
-            }
-            clearFall();
-        }
-        wasOnGround = onGround;
-        if (interrupted || flying || touchingWater || !onGround
-                || (long) tick - landStartTime >= (landing == Landing.HEAVY ? 20 : 10)) {
-            landing = Landing.NONE;
-        }
-        return landing;
+    static AirAction drop(double height) {
+        return height >= 8 ? HIGH : height >= 3 ? MEDIUM : LOW;
     }
 
-    public boolean isLanding() { return landing != Landing.NONE; }
-
-    private void clearFall() {
-        maxFallDistance = 0;
-        fallDistanceOffset = 0;
-        flewSinceGround = false;
+    static AirAction contact(double distance, boolean jump, boolean sprint) {
+        if (jump && distance < 1.8) return sprint ? RUN_LAND : JUMP_LAND;
+        if (distance <= .5) return null;
+        return switch (drop(distance)) {
+            case HIGH -> HEAVY;
+            case MEDIUM -> FIRM;
+            default -> LIGHT;
+        };
     }
 
-    private void reset() {
-        clearFall();
-        wasOnGround = true;
-        landing = Landing.NONE;
+    static int recovery(AirAction action, boolean moving) {
+        if (!moving || action == RUN_LAND) return action.ticks;
+        return action == HEAVY ? 6 : action == FIRM ? 4 : 3;
+    }
+
+    static int remaining(double gap, double velocity) {
+        double dy = Math.min(-.001, velocity);
+        for (int i = 1; i <= 24; i++) {
+            gap += dy;
+            if (gap <= 1e-5) return i;
+            dy = (dy - .08) * .98;
+        }
+        return 25;
+    }
+
+    static double sample(AirAction action, double elapsed, int left, double partial) {
+        // 远离地面时重复空中蹬腿，最后三刻留给伸蹄。
+        double time = elapsed + partial;
+        if (left <= 3) return Math.max(0, action.ticks - left + partial);
+        double approach = action.ticks - left + partial;
+        if (action == HIGH) approach += Math.max(0, Math.rint((time - approach) / 7.5)) * 7.5;
+        double weight = Math.clamp((7 - left + partial) / 4, 0, 1);
+        time += (approach - time) * weight;
+        if (action == HIGH && time > 17) time = 9.5 + (time - 9.5) % 7.5;
+        return Math.clamp(time, 0, action.ticks - .001);
     }
 }

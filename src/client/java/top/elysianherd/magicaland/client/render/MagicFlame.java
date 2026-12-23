@@ -1,17 +1,15 @@
 package top.elysianherd.magicaland.client.render;
 
+import top.elysianherd.magicaland.client.ClientEvents;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.world.entity.Entity;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -22,7 +20,6 @@ public final class MagicFlame {
     private static final Map<Entity, MagicFlameMotion> MOTION = new WeakHashMap<>();
     private static boolean initialized;
     private static Object world;
-    private static Matrix3f worldBasis;
     record Vertex(Vector3f point, float u, float v, float alpha, float whiten) {}
     private record Quad(List<Vertex> vertices, float depth) {}
     private MagicFlame() {}
@@ -30,46 +27,44 @@ public final class MagicFlame {
     static void init() {
         if (initialized) return;
         initialized = true;
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (world != client.world) { clear(); world = client.world; }
+        ClientEvents.onTick(client -> {
+            if (world != client.level) { clear(); world = client.level; }
             var iterator = MOTION.entrySet().iterator();
             while (iterator.hasNext()) {
                 var entry = iterator.next();
                 Entity source = entry.getKey();
-                if (source == null || source.isRemoved() || source.getWorld() != client.world
-                        || client.player != null && source.squaredDistanceTo(client.player) > 96 * 96) iterator.remove();
-                else entry.getValue().tick(source.age, point(source));
+                if (source == null || source.isRemoved() || source.level() != client.level
+                        || client.player != null && source.distanceToSqr(client.player) > 96 * 96) iterator.remove();
+                else entry.getValue().tick(source.tickCount, point(source));
             }
         });
-        WorldRenderEvents.START.register(context -> worldBasis = new Matrix3f(context.matrixStack().peek().getPositionMatrix()));
-        WorldRenderEvents.END.register(context -> worldBasis = null);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
+        ClientEvents.onDisconnect(client -> clear());
     }
-    private static void clear() { MOTION.clear(); world = null; worldBasis = null; }
+    private static void clear() { MOTION.clear(); world = null; }
     private static MagicFlameMotion.Point point(Entity entity) { return new MagicFlameMotion.Point(entity.getX(), entity.getY(), entity.getZ()); }
 
-    public static void render(MatrixStack matrices, Entity source, int color, float tickDelta) {
+    public static void render(PoseStack matrices, Entity source, int color, float tickDelta) {
         if (source == null || source.isRemoved() || !Float.isFinite(tickDelta)) return;
-        var client = MinecraftClient.getInstance();
-        if (source.getWorld() != client.world || !HornAuraPass.isWorld()) return;
-        if (world != client.world) { MOTION.clear(); world = client.world; }
+        var client = Minecraft.getInstance();
+        if (source.level() != client.level || !HornAuraPass.isWorld()) return;
+        if (world != client.level) { MOTION.clear(); world = client.level; }
         MagicFlameMotion motion = MOTION.get(source);
         if (motion == null && MOTION.size() < MAX_TRACKED) {
-            motion = new MagicFlameMotion(); motion.tick(source.age, point(source)); MOTION.put(source, motion);
+            motion = new MagicFlameMotion(); motion.tick(source.tickCount, point(source)); MOTION.put(source, motion);
         }
-        double ticks = source.age + (double) tickDelta;
+        double ticks = source.tickCount + (double) tickDelta;
         var frame = motion == null ? MagicFlameMotion.frame(MagicFlameMotion.Point.ZERO, ticks, source.getId())
                 : motion.sample(tickDelta, ticks, source.getId());
         submit(matrices, color, ticks, frame);
     }
-    static void stationary(MatrixStack matrices, int color, double ticks, int seed) {
+    static void stationary(PoseStack matrices, int color, double ticks, int seed) {
         submit(matrices, color, ticks, MagicFlameMotion.frame(MagicFlameMotion.Point.ZERO, ticks, seed));
     }
-    private static void submit(MatrixStack matrices, int color, double ticks, MagicFlameMotion.Frame frame) {
+    private static void submit(PoseStack matrices, int color, double ticks, MagicFlameMotion.Frame frame) {
         if (!Double.isFinite(ticks)) return;
         Matrix4f view = new Matrix4f(RenderSystem.getModelViewMatrix());
-        Matrix4f root = new Matrix4f(matrices.peek().getPositionMatrix());
-        Matrix3f basis = worldBasis == null ? new Matrix3f(root) : new Matrix3f(worldBasis);
+        Matrix4f root = new Matrix4f(matrices.last().pose());
+        Matrix3f basis = HornAuraPass.isWorld() ? new Matrix3f() : new Matrix3f(root);
         List<Vertex> vertices = geometry(root, basis, view, frame);
         if (vertices.isEmpty()) return;
         Vector3f normal = new Matrix4f(view).invert().transformDirection(new Vector3f(0, 0, 1)).normalize();
@@ -78,10 +73,10 @@ public final class MagicFlame {
         HornAuraPass.submit(buffer -> {
             for (Vertex vertex : vertices) {
                 float white = vertex.whiten;
-                buffer.vertex(vertex.point.x, vertex.point.y, vertex.point.z)
-                        .color(red + (1 - red) * white, green + (1 - green) * white, blue + (1 - blue) * white, vertex.alpha)
-                        .texture(vertex.u, vertex.v).overlay(clock, 5).light(0, 0)
-                        .normal(normal.x, normal.y, normal.z).next();
+                buffer.addVertex(vertex.point.x, vertex.point.y, vertex.point.z)
+                        .setColor(red + (1 - red) * white, green + (1 - green) * white, blue + (1 - blue) * white, vertex.alpha)
+                        .setUv(vertex.u, vertex.v).setUv1(clock, 5).setUv2(0, 0)
+                        .setNormal(normal.x, normal.y, normal.z);
             }
         });
     }

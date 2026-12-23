@@ -1,7 +1,7 @@
 package top.elysianherd.magicaland.client.render;
 
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.util.math.MatrixStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.GeoQuad;
@@ -40,31 +40,29 @@ public final class ManeMirror {
         };
     }
 
-    public static Scope begin(MatrixStack stack, ModelConfig config, String bone) {
+    public static Scope begin(PoseStack stack, ModelConfig config, String bone) {
         return rootEnabled(config, bone) ? new Scope(stack) : null;
     }
 
-    public static void reflect(MatrixStack stack) {
-        // 不用 MatrixStack.scale：其负行列式归一化会翻错法线。
-        stack.peek().getPositionMatrix().scale(-1, 1, 1);
-        stack.peek().getNormalMatrix().scale(-1, 1, 1);
+    public static void reflect(PoseStack stack) {
+        stack.scale(-1, 1, 1);
     }
 
     public static void emitReversed(GeoQuad quad, Matrix4f matrix, Vector3f normal, VertexConsumer buffer,
-            int light, int overlay, float red, float green, float blue, float alpha) {
+            int light, int overlay, int packedColor) {
         var vertices = quad.vertices();
         for (int i = vertices.length - 1; i >= 0; i--) {
             var vertex = vertices[i];
             Vector3f position = matrix.transformPosition(new Vector3f(vertex.position()));
-            buffer.vertex(position.x, position.y, position.z, red, green, blue, alpha,
+            buffer.addVertex(position.x, position.y, position.z, packedColor,
                     vertex.texU(), vertex.texV(), overlay, light, normal.x, normal.y, normal.z);
         }
     }
 
     public static final class Scope implements AutoCloseable {
-        private final MatrixStack stack;
+        private final PoseStack stack;
         private boolean closed;
-        private Scope(MatrixStack stack) { this.stack = stack; stack.push(); reflect(stack); }
-        @Override public void close() { if (!closed) { stack.pop(); closed = true; } }
+        private Scope(PoseStack stack) { this.stack = stack; stack.pushPose(); reflect(stack); }
+        @Override public void close() { if (!closed) { stack.popPose(); closed = true; } }
     }
 }

@@ -1,8 +1,8 @@
 package top.elysianherd.magicaland.client.gui.tab;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import top.elysianherd.magicaland.client.gui.ConfigScreen;
 import top.elysianherd.magicaland.client.gui.tab.settings.GeneralPage;
 import top.elysianherd.magicaland.client.gui.tab.settings.GamePage;
@@ -22,8 +22,8 @@ public class Settings implements TabContent {
             "text.magicaland.config.tab.game",
             "text.magicaland.config.tab.network"
     };
-    private static final Text[] TAB_LABELS = {
-            Text.translatable(TAB_KEYS[0]), Text.translatable(TAB_KEYS[1]), Text.translatable(TAB_KEYS[2])
+    private static final Component[] TAB_LABELS = {
+            Component.translatable(TAB_KEYS[0]), Component.translatable(TAB_KEYS[1]), Component.translatable(TAB_KEYS[2])
     };
     private static final SettingsPage[] PAGES = {
             new GeneralPage(),
@@ -57,9 +57,9 @@ public class Settings implements TabContent {
         int listTop = y + topMargin + TAB_BAR_HEIGHT + TAB_BAR_GAP;
         int listBottom = y + height - bottomMargin;
 
-        listWidget = new SettingsList(MinecraftClient.getInstance(), width, height,
+        listWidget = new SettingsList(Minecraft.getInstance(), width,
                 listTop, listBottom, 24);
-        listWidget.setLeftPos(x);
+        listWidget.setX(x);
 
         int tabWidth = buttonWidth / TAB_KEYS.length;
         int totalWidth = tabWidth * TAB_KEYS.length;
@@ -72,7 +72,7 @@ public class Settings implements TabContent {
     }
 
     @Override
-    public void render(DrawContext context, int x, int y, int width, int height, int mouseX, int mouseY, float delta,
+    public void render(GuiGraphics context, int x, int y, int width, int height, int mouseX, int mouseY, float delta,
             float alpha) {
         tabBar.render(context, mouseX, mouseY, true);
         if (listWidget != null) {

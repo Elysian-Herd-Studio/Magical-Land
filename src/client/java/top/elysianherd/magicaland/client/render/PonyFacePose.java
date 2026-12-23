@@ -1,7 +1,9 @@
 package top.elysianherd.magicaland.client.render;
 
+import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.cache.object.GeoCube;
+import top.elysianherd.magicaland.client.animation.ClientWeather;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
 
 import java.util.HashMap;
@@ -14,7 +16,8 @@ final class PonyFacePose implements AutoCloseable {
     private static final float INWARD_LIMIT = .15f;
     private final Map<String, GeoBone> bones = new HashMap<>();
     private final Map<GeoBone, SavedPose> saved = new IdentityHashMap<>();
-    private Map<GeoBone, List<GeoCube>> scopeEyes;
+    private Map<GeoBone, List<GeoCube>> eyeOverrides;
+    private Map<GeoBone, EyeApertures.Eye> weatherWindows;
 
     private PonyFacePose(GeoBone root) {
         collect(root);
@@ -40,8 +43,8 @@ final class PonyFacePose implements AutoCloseable {
     }
 
     static List<GeoCube> eyeCubes(PonyFacePose face, GeoBone bone) {
-        return face == null || face.scopeEyes == null ? bone.getCubes()
-                : face.scopeEyes.getOrDefault(bone, bone.getCubes());
+        return face == null || face.eyeOverrides == null ? bone.getCubes()
+                : face.eyeOverrides.getOrDefault(bone, bone.getCubes());
     }
 
     boolean scope(String styleId, float lift, boolean left) {
@@ -54,8 +57,8 @@ final class PonyFacePose implements AutoCloseable {
         if (normal == null || closed == null || looking == null || blinking == null) return false;
         float travel = "Style02CommonFace".equals(normal.getName()) ? 2.22f : 3.19f;
         float offset = travel * (1 - wink);
-        scopeEyes = PonyScopeEye.split(normal, closed, blinking, left, offset, wink);
-        if (scopeEyes == null) return false;
+        eyeOverrides = PonyScopeEye.split(normal, closed, blinking, left, offset, wink);
+        if (eyeOverrides == null) return false;
 
         // 镜筒贴眼时锁定视线，暂时覆盖冲刺表情和双眼眨眼。
         scale("emot", 1);
@@ -70,6 +73,45 @@ final class PonyFacePose implements AutoCloseable {
             eye.updatePosition(0, 0, 0);
         }
         return true;
+    }
+
+    EyeApertures.Eye aperture(GeoBone bone) {
+        return weatherWindows == null ? EyeApertures.forPupil(bone) : weatherWindows.get(bone);
+    }
+
+    boolean weather(String styleId, ClientWeather.Face face, BakedGeoModel model) {
+        var styles = PonyExpressions.eyeStyles();
+        var style = styleId == null ? styles.get("01") : styles.getOrDefault(styleId, styles.get("01"));
+        GeoBone normal = bones.get(style.bones().get("normal"));
+        GeoBone left = pupil(styleId, true), right = pupil(styleId, false);
+        if (normal == null || left == null || right == null) return false;
+        var l = PonyWeatherEyes.select(model, face, true, style, bones);
+        var r = PonyWeatherEyes.select(model, face, false, style, bones);
+        if (l == null || r == null) return false;
+
+        // 借用常规眼型的染色通道，眼仁按各自的新眼白裁剪。
+        eyeOverrides = new IdentityHashMap<>();
+        weatherWindows = new IdentityHashMap<>();
+        eyeOverrides.put(normal, PonyWeatherEyes.combine(l, r));
+        scale("emot", 1);
+        scale("shut", 0);
+        for (String role : List.of("angry", "happy", "scrunched", "closed")) scale(style.bones().get(role), 0);
+        scale(normal.getName(), 1);
+        normal.updatePosition(0, 0, 0);
+        normal.updateRotation(0, 0, 0);
+        weatherPupil(left, l, true, face.gaze());
+        weatherPupil(right, r, false, face.gaze());
+        return true;
+    }
+
+    private void weatherPupil(GeoBone pupil, PonyWeatherEyes eye, boolean left, float gaze) {
+        eyeOverrides.put(pupil, eye.iris());
+        weatherWindows.put(pupil, eye.aperture());
+        save(pupil);
+        pupil.updateScale(1, 1, 1);
+        pupil.updateRotation(0, 0, 0);
+        float range = left == (gaze > 0) ? .27f : INWARD_LIMIT;
+        pupil.updatePosition(gaze * range, 0, 0);
     }
 
     boolean allowsGaze() {

@@ -1,5 +1,6 @@
 package top.elysianherd.magicaland.client.render;
 
+import top.elysianherd.magicaland.client.ClientEvents;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
@@ -14,17 +15,10 @@ import java.util.HashSet;
 import java.util.Set;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
-import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.resource.ResourceType;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import top.elysianherd.magicaland.client.config.ModelConfig;
@@ -33,14 +27,14 @@ import top.elysianherd.magicaland.client.config.style.PonyStyleRegistry;
 import top.elysianherd.magicaland.client.render.ManeDye.TextureKey;
 
 public final class ManeTintTextures {
-    private static final Identifier LEGACY_SHEET = new Identifier("magicaland", "textures/entity/mane.png");
-    private static final Map<String, Identifier> SHEETS = new HashMap<>();
+    private static final ResourceLocation LEGACY_SHEET = ResourceLocation.fromNamespaceAndPath("magicaland", "textures/entity/mane.png");
+    private static final Map<String, ResourceLocation> SHEETS = new HashMap<>();
     private static final Logger LOGGER = LoggerFactory.getLogger("magicaland/mane-shading");
     private static final int MAX_ENTRIES = 128;
     private static final long MAX_BYTES = 64L * 1024 * 1024;
     private static final Map<CacheKey, Entry> CACHE = new LinkedHashMap<>(16, 0.75f, true);
-    private static final Map<Identifier, NativeImage> SOURCES = new HashMap<>();
-    private static final Set<Identifier> FAILED = new HashSet<>(), SURFACE_FAILED = new HashSet<>();
+    private static final Map<ResourceLocation, NativeImage> SOURCES = new HashMap<>();
+    private static final Set<ResourceLocation> FAILED = new HashSet<>(), SURFACE_FAILED = new HashSet<>();
     private static final Map<String, ManeDyeMask> DYE_MASKS = new HashMap<>();
     private static final Set<String> FAILED_MASKS = new HashSet<>();
     private static long tick, bytes;
@@ -48,34 +42,31 @@ public final class ManeTintTextures {
 
     private ManeTintTextures() {}
 
-    public record Surface(Identifier texture, int columns, int rows, int[] slots) {}
-    private record CacheKey(Identifier sheet, TextureKey palette, boolean surface) {}
+    public record Surface(ResourceLocation texture, int columns, int rows, int[] slots) {}
+    private record CacheKey(ResourceLocation sheet, TextureKey palette, boolean surface) {}
     record SurfacePalette(List<ManePalette.Colors> colors, int[] slots, int columns, int rows) {}
 
     public static void init() {
         if (initialized) return;
         initialized = true;
-        ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-            @Override public Identifier getFabricId() { return new Identifier("magicaland", "mane_shading"); }
-            @Override public void reload(ResourceManager manager) { MinecraftClient.getInstance().execute(ManeTintTextures::clear); }
-        });
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientEvents.onReload(ResourceLocation.fromNamespaceAndPath("magicaland", "mane_shading"), manager -> Minecraft.getInstance().execute(ManeTintTextures::clear));
+        ClientEvents.onTick(client -> {
             tick++;
             Iterator<Entry> entries = CACHE.values().iterator();
             while (entries.hasNext()) {
                 Entry entry = entries.next();
                 if (tick - entry.used > 100 || ((CACHE.size() >= MAX_ENTRIES * 3 / 4 || bytes >= MAX_BYTES * 3 / 4) && tick - entry.used > 5)) {
-                    client.getTextureManager().destroyTexture(entry.id);
+                    client.getTextureManager().release(entry.id);
                     bytes -= entry.bytes;
                     entries.remove();
                 }
             }
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> clear());
+        ClientEvents.onDisconnect(client -> clear());
+        ClientEvents.onStopping(client -> clear());
     }
 
-    static Identifier sheetForBone(String name, ManePalette.Part part) {
+    static ResourceLocation sheetForBone(String name, ManePalette.Part part) {
         if (!name.startsWith("Style") || name.length() < 8) return LEGACY_SHEET;
         PonyStylePart stylePart = switch (part) {
             case FRONT -> PonyStylePart.FRONT_MANE;
@@ -87,18 +78,18 @@ public final class ManeTintTextures {
         var style = PonyStyleRegistry.byId(stylePart, name.substring(5, suffix));
         if (style == null) return LEGACY_SHEET;
         return SHEETS.computeIfAbsent(style.maneSheet,
-                key -> new Identifier("magicaland", "textures/entity/mane/" + key + ".png"));
+                key -> ResourceLocation.fromNamespaceAndPath("magicaland", "textures/entity/mane/" + key + ".png"));
     }
 
-    public static Identifier get(ModelConfig config, ManePalette.Part part, Identifier sheet) {
+    public static ResourceLocation get(ModelConfig config, ManePalette.Part part, ResourceLocation sheet) {
         if (config == null || part == null || FAILED.contains(sheet)) return null;
         boolean legacy = "legacy".equals(config.maneShadingMode), requested = ManeDye.enabled(config, part);
         if (legacy && !requested) return null;
         NativeImage image = null;
-        NativeImageBackedTexture texture = null;
-        Identifier registered = null;
+        DynamicTexture texture = null;
+        ResourceLocation registered = null;
         try {
-            MinecraftClient client = MinecraftClient.getInstance();
+            Minecraft client = Minecraft.getInstance();
             NativeImage source = loadSource(client, sheet);
             ManeDyeMask mask = requested ? mask(client, ManeDye.maskName(config, part), part,
                     source.getWidth(), source.getHeight()) : null;
@@ -116,18 +107,18 @@ public final class ManeTintTextures {
             image = new NativeImage(NativeImage.Format.RGBA, source.getWidth(), source.getHeight(), false);
             for (int y = 0; y < source.getHeight(); y++) for (int x = 0; x < source.getWidth(); x++) {
                 int channel = mask == null ? 0 : mask.channel(part, x, y, source.getWidth(), source.getHeight());
-                image.setColor(x, y, ManeDye.recolor(source.getColor(x, y), channel, legacy, bases, ramps));
+                image.setPixelRGBA(x, y, ManeDye.recolor(source.getPixelRGBA(x, y), channel, legacy, bases, ramps));
             }
-            texture = new NativeImageBackedTexture(image);
+            texture = new DynamicTexture(image);
             image = null;
-            registered = client.getTextureManager().registerDynamicTexture("magicaland_mane", texture);
+            registered = client.getTextureManager().register("magicaland_mane", texture);
             texture.setFilter(false, false);
             texture.upload();
             CACHE.put(key, new Entry(registered, tick, cost));
             bytes += cost;
             return registered;
         } catch (Exception exception) {
-            if (registered != null) MinecraftClient.getInstance().getTextureManager().destroyTexture(registered);
+            if (registered != null) Minecraft.getInstance().getTextureManager().release(registered);
             else if (texture != null) texture.close();
             else if (image != null) image.close();
             FAILED.add(sheet);
@@ -151,7 +142,7 @@ public final class ManeTintTextures {
         return new SurfacePalette(List.copyOf(unique), slots, columns, rows);
     }
 
-    public static Surface getSurface(ModelConfig config, ManePalette.Part part, Identifier sheet) {
+    public static Surface getSurface(ModelConfig config, ManePalette.Part part, ResourceLocation sheet) {
         if (config == null || part == null || FAILED.contains(sheet) || SURFACE_FAILED.contains(sheet) || !ManeDye.enabled(config, part)) return null;
         RenderSystem.assertOnRenderThread();
         boolean legacy = "legacy".equals(config.maneShadingMode);
@@ -166,10 +157,10 @@ public final class ManeTintTextures {
             return new Surface(existing.id, columns, rows, slots);
         }
         NativeImage image = null;
-        NativeImageBackedTexture texture = null;
-        Identifier registered = null;
+        DynamicTexture texture = null;
+        ResourceLocation registered = null;
         try {
-            MinecraftClient client = MinecraftClient.getInstance();
+            Minecraft client = Minecraft.getInstance();
             NativeImage source = loadSource(client, sheet);
             int width = source.getWidth(), height = source.getHeight();
             long cost = (long) width * height * columns * rows * 4;
@@ -180,17 +171,17 @@ public final class ManeTintTextures {
             for (int tile = 0; tile < columns * rows; tile++) {
                 int channel = Math.min(tile, unique.size() - 1), left = tile % columns * width, top = tile / columns * height;
                 for (int y = 0; y < height; y++) for (int x = 0; x < width; x++)
-                    image.setColor(left + x, top + y, ManeDye.recolor(source.getColor(x, y), channel, legacy, bases, ramps));
+                    image.setPixelRGBA(left + x, top + y, ManeDye.recolor(source.getPixelRGBA(x, y), channel, legacy, bases, ramps));
             }
             texture = new SurfaceTexture(image);
             image = null;
-            registered = client.getTextureManager().registerDynamicTexture("magicaland_mane_surface", texture);
+            registered = client.getTextureManager().register("magicaland_mane_surface", texture);
             texture.setFilter(false, false);
             CACHE.put(key, new Entry(registered, tick, cost));
             bytes += cost;
             return new Surface(registered, columns, rows, slots);
         } catch (Exception exception) {
-            if (registered != null) MinecraftClient.getInstance().getTextureManager().destroyTexture(registered);
+            if (registered != null) Minecraft.getInstance().getTextureManager().release(registered);
             else if (texture != null) texture.close();
             else if (image != null) image.close();
             SURFACE_FAILED.add(sheet);
@@ -199,10 +190,10 @@ public final class ManeTintTextures {
         }
     }
 
-    private static NativeImage loadSource(MinecraftClient client, Identifier sheet) throws java.io.IOException {
+    private static NativeImage loadSource(Minecraft client, ResourceLocation sheet) throws java.io.IOException {
         NativeImage source = SOURCES.get(sheet);
         if (source != null) return source;
-        try (InputStream input = client.getResourceManager().getResourceOrThrow(sheet).getInputStream()) {
+        try (InputStream input = client.getResourceManager().getResourceOrThrow(sheet).open()) {
             source = NativeImage.read(NativeImage.Format.RGBA, input);
         }
         if ((long) source.getWidth() * source.getHeight() > 1024 * 1024) {
@@ -213,26 +204,26 @@ public final class ManeTintTextures {
         return source;
     }
 
-    private static boolean reserve(MinecraftClient client, long cost) {
+    private static boolean reserve(Minecraft client, long cost) {
         if (cost > MAX_BYTES) return false;
         Iterator<Entry> entries = CACHE.values().iterator();
         while ((CACHE.size() >= MAX_ENTRIES || bytes + cost > MAX_BYTES) && entries.hasNext()) {
             Entry entry = entries.next();
             if (entry.used >= tick) continue;
-            client.getTextureManager().destroyTexture(entry.id);
+            client.getTextureManager().release(entry.id);
             bytes -= entry.bytes;
             entries.remove();
         }
         return CACHE.size() < MAX_ENTRIES && bytes + cost <= MAX_BYTES;
     }
 
-    private static ManeDyeMask mask(MinecraftClient client, String name, ManePalette.Part part, int width, int height) {
+    private static ManeDyeMask mask(Minecraft client, String name, ManePalette.Part part, int width, int height) {
         if (name == null || FAILED_MASKS.contains(name)) return null;
         try {
             ManeDyeMask dyeMask = DYE_MASKS.get(name);
             if (dyeMask == null) {
-                Identifier resource = new Identifier("magicaland", "mane_dyes/" + name + ".json");
-                try (InputStream input = client.getResourceManager().getResourceOrThrow(resource).getInputStream()) {
+                ResourceLocation resource = ResourceLocation.fromNamespaceAndPath("magicaland", "mane_dyes/" + name + ".json");
+                try (InputStream input = client.getResourceManager().getResourceOrThrow(resource).open()) {
                     byte[] data = input.readNBytes(262145);
                     if (data.length > 262144) throw new IllegalArgumentException("Mane dye mask exceeds 256 KiB");
                     dyeMask = ManeDyeMask.read(new StringReader(new String(data, StandardCharsets.UTF_8)), name);
@@ -248,7 +239,7 @@ public final class ManeTintTextures {
     }
 
     private static void clear() {
-        for (Entry entry : CACHE.values()) MinecraftClient.getInstance().getTextureManager().destroyTexture(entry.id);
+        for (Entry entry : CACHE.values()) Minecraft.getInstance().getTextureManager().release(entry.id);
         CACHE.clear(); bytes = 0;
         FAILED.clear(); SURFACE_FAILED.clear(); SHEETS.clear();
         DYE_MASKS.clear(); FAILED_MASKS.clear();
@@ -257,7 +248,7 @@ public final class ManeTintTextures {
         SOURCES.clear();
     }
 
-    private static final class SurfaceTexture extends NativeImageBackedTexture {
+    private static final class SurfaceTexture extends DynamicTexture {
         private final int width, height;
 
         SurfaceTexture(NativeImage image) {
@@ -265,23 +256,23 @@ public final class ManeTintTextures {
             width = image.getWidth();
             height = image.getHeight();
             // 渲染线程在父类构造时已上传图集，后续绘制只读显存。
-            setImage(null);
+            setPixels(null);
         }
 
         @Override
-        public void save(Identifier id, Path directory) throws IOException {
-            bindTexture();
+        public void dumpContents(ResourceLocation id, Path directory) throws IOException {
+            bind();
             try (var pixels = new NativeImage(width, height, false)) {
-                pixels.loadFromTextureImage(0, false);
-                pixels.writeTo(directory.resolve(id.toUnderscoreSeparatedString() + ".png"));
+                pixels.downloadTexture(0, false);
+                pixels.writeToFile(directory.resolve(id.toDebugFileName() + ".png"));
             }
         }
 
-        @Override public void close() { clearGlId(); }
+        @Override public void close() { releaseId(); }
     }
 
     private static final class Entry {
-        final Identifier id; final long bytes; long used;
-        Entry(Identifier id, long used, long bytes) { this.id = id; this.used = used; this.bytes = bytes; }
+        final ResourceLocation id; final long bytes; long used;
+        Entry(ResourceLocation id, long used, long bytes) { this.id = id; this.used = used; this.bytes = bytes; }
     }
 }

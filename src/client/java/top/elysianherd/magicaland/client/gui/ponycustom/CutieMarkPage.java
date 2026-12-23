@@ -2,31 +2,23 @@ package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.widget.SectionLabel;
-import top.elysianherd.magicaland.client.gui.widget.HorizontalTabBar;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 import top.elysianherd.magicaland.cutiemark.CutieMarkData;
 import static top.elysianherd.magicaland.client.gui.ponycustom.ActionRowWidget.action;
 
 public final class CutieMarkPage implements PonyCustomPage {
     private final Map<ModelConfig, PixelCanvasHistory> histories = new IdentityHashMap<>();
-    private final HorizontalTabBar sideTabs = createSideTabs();
     private Object session;
     private PixelCanvasHistory editor;
     private ModelConfig selected;
     private boolean confirmingLink;
     private PonyCustomPageContext context;
-
-    private static HorizontalTabBar createSideTabs() {
-        var tabs = new HorizontalTabBar(new Text[] {tr("left"), tr("right")}, 2, 0, 20);
-        tabs.setInverted(true);
-        return tabs;
-    }
 
     @Override public void onEnter() { confirmingLink = false; }
     @Override public void onLeave() { if (editor != null) editor.finishStroke(); confirmingLink = false; }
@@ -63,16 +55,11 @@ public final class CutieMarkPage implements PonyCustomPage {
         context.focusCutieMark(editor.left());
         int x = context.getX() + 10, width = context.getControlWidth();
         if (confirmingLink) {
-            Text prompt = Text.translatable("text.magicaland.customize.mark.link_confirm", tr(editor.left() ? "left" : "right"));
-            int textHeight = MinecraftClient.getInstance().textRenderer.wrapLines(prompt, width - 12).size() * 11 + 8;
+            Component prompt = Component.translatable("text.magicaland.customize.mark.link_confirm", tr(editor.left() ? "left" : "right"));
+            int textHeight = Minecraft.getInstance().font.split(prompt, width - 12).size() * 11 + 8;
             list.addWidget(new SectionLabel(x, 0, width, textHeight, prompt) {
-                @Override public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
-                    var font = MinecraftClient.getInstance().textRenderer;
-                    int textY = getY() + 4;
-                    for (var line : font.wrapLines(getMessage(), getWidth() - 12)) {
-                        draw.drawText(font, line, getX() + 6, textY, 0xFF613019, false);
-                        textY += font.fontHeight + 2;
-                    }
+                @Override public void renderWidget(GuiGraphics draw, int mouseX, int mouseY, float delta) {
+                    PonyCustomPageHelper.drawWrapped(draw, getMessage(), getX() + 6, getY() + 4, getWidth() - 12, 0xFF613019);
                 }
             }, SettingsList.Alignment.RIGHT);
             list.addWidget(new ActionRowWidget(x, width,
@@ -80,7 +67,7 @@ public final class CutieMarkPage implements PonyCustomPage {
                     action(tr("cancel"), () -> { confirmingLink = false; context.refreshKeepingScroll(); })), SettingsList.Alignment.RIGHT);
             return;
         }
-        list.addWidget(new CutieMarkTabs(x, width, config, editor, sideTabs, context::focusCutieMark, () -> {
+        list.addWidget(new CutieMarkTabs(x, width, config, editor, context::focusCutieMark, () -> {
             editor.finishStroke();
             if (editor.linked()) editor.setLinked(false);
             else { confirmingLink = true; context.refreshKeepingScroll(); }
@@ -91,5 +78,5 @@ public final class CutieMarkPage implements PonyCustomPage {
                 () -> ModelManager.isEditing() && ModelManager.getActiveModel() == config);
         list.addWidget(canvas, SettingsList.Alignment.RIGHT);
     }
-    static Text tr(String key) { return Text.translatable("text.magicaland.customize.mark." + key); }
+    static Component tr(String key) { return Component.translatable("text.magicaland.customize.mark." + key); }
 }

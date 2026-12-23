@@ -1,11 +1,9 @@
 package top.elysianherd.magicaland.client.gui;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.Element;
-import net.minecraft.client.gui.ParentElement;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphics;
+import top.elysianherd.magicaland.client.gui.widget.SettingsList;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
 import top.elysianherd.magicaland.client.gui.widget.TabButton;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
@@ -13,7 +11,7 @@ import top.elysianherd.magicaland.client.gui.widget.ViewCube;
 import top.elysianherd.magicaland.client.gui.tab.TabContent;
 import top.elysianherd.magicaland.client.gui.tab.Settings;
 import top.elysianherd.magicaland.client.gui.tab.About;
-import net.fabricmc.loader.api.FabricLoader;
+import net.neoforged.fml.ModList;
 
 public class ConfigScreen extends Screen {
     private final Screen parent;
@@ -36,8 +34,8 @@ public class ConfigScreen extends Screen {
             this.content = content;
         }
 
-        public Text getText() {
-            return Text.translatable(translationKey);
+        public Component getText() {
+            return Component.translatable(translationKey);
         }
 
         public TabContent getContent() {
@@ -50,24 +48,24 @@ public class ConfigScreen extends Screen {
     }
 
     public ConfigScreen(Screen parent, Tab initialTab) {
-        super(Text.translatable("text.magicaland.console.title"));
+        super(Component.translatable("text.magicaland.console.title"));
         this.parent = parent;
         if (initialTab != null) {
             this.currentTab = initialTab;
         }
-        FabricLoader.getInstance().getModContainer("magicaland").ifPresent(container -> {
-            this.modVersion = container.getMetadata().getVersion().getFriendlyString();
+        ModList.get().getModContainerById("magicaland").ifPresent(container -> {
+            this.modVersion = container.getModInfo().getVersion().toString();
         });
         this.currentTab.getContent().onEnter();
     }
 
-    public void addConsoleWidget(net.minecraft.client.gui.widget.ClickableWidget widget) {
-        this.addDrawableChild(widget);
+    public void addConsoleWidget(net.minecraft.client.gui.components.AbstractWidget widget) {
+        this.addRenderableWidget(widget);
     }
 
-    public <T extends net.minecraft.client.gui.Element & net.minecraft.client.gui.Drawable & net.minecraft.client.gui.Selectable> void addConsoleElement(
+    public <T extends net.minecraft.client.gui.components.events.GuiEventListener & net.minecraft.client.gui.components.Renderable & net.minecraft.client.gui.narration.NarratableEntry> void addConsoleElement(
             T element) {
-        this.addDrawableChild(element);
+        this.addRenderableWidget(element);
     }
 
     public void reinitScreen() {
@@ -75,7 +73,7 @@ public class ConfigScreen extends Screen {
             ColorPicker.openPicker.open = false;
             ColorPicker.openPicker = null;
         }
-        this.clearChildren();
+        this.clearWidgets();
         this.init();
     }
 
@@ -112,11 +110,11 @@ public class ConfigScreen extends Screen {
                                 ColorPicker.openPicker = null;
                             }
 
-                            this.clearChildren();
+                            this.clearWidgets();
                             this.init();
                         }
                     });
-            this.addDrawableChild(tabButton);
+            this.addRenderableWidget(tabButton);
 
             if (isSelected) {
                 this.targetIndicatorY = y;
@@ -128,13 +126,13 @@ public class ConfigScreen extends Screen {
             y += tabHeight + tabSpacing;
         }
 
-        this.addDrawableChild(new CustomButton(padding, this.height - 54, leftWidth - padding * 2, 20,
-                Text.translatable("text.magicaland.pony_manager.title"), false,
-                button -> this.client.setScreen(new PonyManagerScreen(this))));
+        this.addRenderableWidget(new CustomButton(padding, this.height - 54, leftWidth - padding * 2, 20,
+                Component.translatable("text.magicaland.pony_manager.title"), false,
+                button -> this.minecraft.setScreen(new PonyManagerScreen(this))));
 
-        this.addDrawableChild(new CustomButton(padding, this.height - 30, leftWidth - padding * 2, 20,
-                Text.translatable("text.magicaland.config.button.back"), false,
-                button -> close()));
+        this.addRenderableWidget(new CustomButton(padding, this.height - 30, leftWidth - padding * 2, 20,
+                Component.translatable("text.magicaland.config.button.back"), false,
+                button -> onClose()));
 
         if (this.currentTab.getContent() instanceof ViewCube.RotationTarget rotationTarget) {
             int cubeTop = y + 8;
@@ -146,7 +144,7 @@ public class ConfigScreen extends Screen {
                 if (this.viewCube == null) {
                     this.viewCube = new ViewCube(cubeX, cubeBottom - cubeSize, cubeSize, cubeSize, rotationTarget);
                 }
-                this.addDrawableChild(this.viewCube);
+                this.addRenderableWidget(this.viewCube);
             }
         }
 
@@ -157,22 +155,22 @@ public class ConfigScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        this.renderBackground(context);
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        this.renderBackground(context, mouseX, mouseY, delta);
         int leftWidth = 100;
         int rightWidth = this.width - leftWidth;
         int padding = 10;
         int rightX = leftWidth + padding;
 
-        context.getMatrices().push();
-        context.getMatrices().translate(20.0f, 20.0f, 0.0f);
-        context.getMatrices().scale(0.5f, 0.5f, 1.0f);
-        context.drawTextWithShadow(this.textRenderer, Text.literal("Magical Land v" + this.modVersion + " · Fabric"), 0,
+        context.pose().pushPose();
+        context.pose().translate(20.0f, 20.0f, 0.0f);
+        context.pose().scale(0.5f, 0.5f, 1.0f);
+        context.drawString(this.font, Component.literal("Magical Land v" + this.modVersion + " · NeoForge"), 0,
                 0,
                 0xAAAAAA);
-        context.getMatrices().pop();
+        context.pose().popPose();
 
-        context.drawTextWithShadow(this.textRenderer, this.title, 20, 28, 0xFFFFFF);
+        context.drawString(this.font, this.title, 20, 28, 0xFFFFFF);
 
         if (this.indicatorY != -1) {
             float diff = this.targetIndicatorY - this.indicatorY;
@@ -193,12 +191,13 @@ public class ConfigScreen extends Screen {
 
         boolean suppressRightChildren = this.currentTab.getContent().suppressChildRendering();
 
-        for (net.minecraft.client.gui.Element element : this.children()) {
-            if (element instanceof net.minecraft.client.gui.widget.ClickableWidget widget) {
+        for (net.minecraft.client.gui.components.events.GuiEventListener element : this.children()) {
+            if (element instanceof net.minecraft.client.gui.components.AbstractWidget widget && !(widget instanceof SettingsList)) {
                 if (widget.getX() >= leftWidth) {
                     if (suppressRightChildren) {
                         continue;
                     } else {
+                        widget.setAlpha(1.0f);
                         widget.render(context, mouseX, mouseY, delta);
                     }
                 }
@@ -207,25 +206,23 @@ public class ConfigScreen extends Screen {
 
         context.disableScissor();
 
-        for (net.minecraft.client.gui.Element element : this.children()) {
-            if (element instanceof net.minecraft.client.gui.widget.ClickableWidget widget) {
+        for (net.minecraft.client.gui.components.events.GuiEventListener element : this.children()) {
+            if (element instanceof net.minecraft.client.gui.components.AbstractWidget widget && !(widget instanceof SettingsList)) {
                 if (widget.getX() < leftWidth) {
                     widget.render(context, mouseX, mouseY, delta);
                 }
             }
         }
-        
+
         this.currentTab.getContent().postRender(context, rightX, 0, rightWidth - padding, this.height, mouseX, mouseY,
                 delta, 1.0f);
         if (ColorPicker.openPicker != null && ColorPicker.openPicker.open) {
-            setTooltip(java.util.List.of());
+            clearTooltipForNextRenderPass();
         }
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        TextFieldWidget field = focusedTextField();
-        if (field != null && !field.isMouseOver(mouseX, mouseY)) field.setFocused(false);
         if (ColorPicker.openPicker != null && ColorPicker.openPicker.open) {
             if (ColorPicker.openPicker.isMouseOver(mouseX, mouseY)) {
                 if (ColorPicker.openPicker.mouseClicked(mouseX, mouseY, button)) {
@@ -244,8 +241,8 @@ public class ConfigScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
-        return super.mouseScrolled(mouseX, mouseY, amount);
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double amount) {
+        return super.mouseScrolled(mouseX, mouseY, horizontal, amount);
     }
 
     @Override
@@ -254,10 +251,6 @@ public class ConfigScreen extends Screen {
             ColorPicker.openPicker.open = false;
             ColorPicker.openPicker = null;
             return true;
-        }
-        if (keyCode == 256) {
-            TextFieldWidget field = focusedTextField();
-            if (field != null && field.keyPressed(keyCode, scanCode, modifiers)) return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
@@ -277,27 +270,14 @@ public class ConfigScreen extends Screen {
         return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
     }
 
-    private TextFieldWidget focusedTextField() {
-        Element element = getFocused();
-        while (element instanceof ParentElement parent) element = parent.getFocused();
-        return element instanceof TextFieldWidget field && field.isFocused() ? field : null;
-    }
-
     @Override
-    public void tick() {
-        super.tick();
-        TextFieldWidget field = focusedTextField();
-        if (field != null) field.tick();
-    }
-
-    @Override
-    public void close() {
+    public void onClose() {
         if (ColorPicker.openPicker != null) {
             ColorPicker.openPicker.open = false;
             ColorPicker.openPicker = null;
         }
         this.currentTab.getContent().onExit();
-        this.client.setScreen(this.parent);
+        this.minecraft.setScreen(this.parent);
     }
 
     @Override

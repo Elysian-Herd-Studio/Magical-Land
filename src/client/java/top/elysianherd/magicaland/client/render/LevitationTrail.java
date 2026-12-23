@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
-import net.minecraft.client.render.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -136,9 +136,9 @@ public final class LevitationTrail {
     }
 
     private static void vertex(VertexConsumer buffer, Corner corner, int color, int clock, Vector3f normal) {
-        buffer.vertex(corner.point.x, corner.point.y, corner.point.z)
-                .color((color >>> 16 & 255) / 255f, (color >>> 8 & 255) / 255f, (color & 255) / 255f, corner.alpha)
-                .texture(corner.u, corner.v).overlay(clock, 3).light(0xF000F0)
-                .normal(normal.x, normal.y, normal.z).next();
+        buffer.addVertex(corner.point.x, corner.point.y, corner.point.z)
+                .setColor((color >>> 16 & 255) / 255f, (color >>> 8 & 255) / 255f, (color & 255) / 255f, corner.alpha)
+                .setUv(corner.u, corner.v).setUv1(clock, 3).setLight(0xF000F0)
+                .setNormal(normal.x, normal.y, normal.z);
     }
 }

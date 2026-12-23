@@ -1,7 +1,7 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import java.util.function.Supplier;
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 import top.elysianherd.magicaland.client.config.CoatPatterns;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
@@ -18,8 +18,8 @@ final class BodyPatternsControls {
         hind = right = false;
     }
 
-    static Text label(String key, Object... args) {
-        return Text.translatable("text.magicaland.customize.coat." + key, args);
+    static Component label(String key, Object... args) {
+        return Component.translatable("text.magicaland.customize.coat." + key, args);
     }
 
     void addBody(PonyCustomPageContext context, SettingsList list, ModelConfig c, int x, int width) {
@@ -124,7 +124,7 @@ final class BodyPatternsControls {
     }
 
     private static void addSlot(SettingsList list, ModelConfig c, int x, int width, int leg, int zone,
-            Text title, Supplier<String> automatic, boolean split) {
+            Component title, Supplier<String> automatic, boolean split) {
         String[] colors = leg < 0 ? c.coatPatternColors : c.limbPatternColors;
         int index = leg < 0 ? zone : leg * CoatPatterns.LEG_SLOTS + 1 + zone;
         String value = colors[index];

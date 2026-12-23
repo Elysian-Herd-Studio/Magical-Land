@@ -3,7 +3,7 @@ package top.elysianherd.magicaland.client.render;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-import net.minecraft.util.UseAction;
+import net.minecraft.world.item.UseAnim;
 
 import static top.elysianherd.magicaland.client.render.PonyCarryMotion.smooth;
 
@@ -23,7 +23,7 @@ final class PonyMealPose {
         this.meal = meal;
         this.side = left ? -1 : 1;
         this.wing = wing;
-        drinking = meal.action() == UseAction.DRINK;
+        drinking = meal.action() == UseAnim.DRINK;
         if (drinking) {
             float t = .42f + 1.73f * meal.ticks() / meal.duration() + (meal.completed() ? meal.finish() : 0);
             tilt = smooth(t, .42f, .98f) - smooth(t, 1.93f, wing ? 2.22f : 2.48f);

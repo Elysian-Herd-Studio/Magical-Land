@@ -1,7 +1,7 @@
 package top.elysianherd.magicaland.client.render;
 
-import net.minecraft.util.Hand;
-import net.minecraft.util.UseAction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.UseAnim;
 
 /** 以玩家 tick 驱动交接，渲染和蹄声读取同一份状态。 */
 final class PonyCarryMotion {
@@ -9,11 +9,11 @@ final class PonyCarryMotion {
         static final Transfer NONE = new Transfer(false, 0, 0, 0, 0, -1);
     }
 
-    record Meal(Hand hand, UseAction action, float ticks, int duration, int firstBite,
+    record Meal(InteractionHand hand, UseAnim action, float ticks, int duration, int firstBite,
                 float open, float reach, float finish, boolean completed) {
-        static final Meal NONE = new Meal(null, UseAction.NONE, 0, 1, 0, 0, 0, 0, false);
+        static final Meal NONE = new Meal(null, UseAnim.NONE, 0, 1, 0, 0, 0, 0, false);
 
-        static Meal active(Hand hand, UseAction action, float ticks, int duration, boolean snack) {
+        static Meal active(InteractionHand hand, UseAnim action, float ticks, int duration, boolean snack) {
             // 原版在扣除使用时间前播放咀嚼声，渲染读到的是扣除后的时间。
             int wait = snack ? 0 : 7;
             int first = wait + Math.floorMod(duration - wait, 4) + 1;
@@ -27,14 +27,14 @@ final class PonyCarryMotion {
 
         float flightLift() {
             float up = smooth(ticks, 0, Math.min(7.6f, duration * .38f));
-            float wait = waitAfterUse(action == UseAction.DRINK, completed);
+            float wait = waitAfterUse(action == UseAnim.DRINK, completed);
             return up * (1 - smooth(finish, wait, wait + .39f));
         }
 
         Meal release(float age) { return release(age, false); }
 
         Meal release(float age, boolean flying) {
-            boolean drink = action == UseAction.DRINK;
+            boolean drink = action == UseAnim.DRINK;
             boolean done = ticks >= duration - 1;
             float end = drink ? .315f : .35f;
             float durationOut = flying ? waitAfterUse(drink, done) + .39f : drink || !done ? end : .52f;
@@ -59,11 +59,11 @@ final class PonyCarryMotion {
     private boolean flying, scope;
     private double changeTick, scopeTick;
     private float scopeStart, passStart;
-    private Hand scopeHand;
+    private InteractionHand scopeHand;
     private Object previousItem, passing;
     private Transfer beforeFlight = Transfer.NONE;
 
-    void flight(int tick, boolean air, Object item, Hand glass, boolean looking) {
+    void flight(int tick, boolean air, Object item, InteractionHand glass, boolean looking) {
         boolean fresh = tick < lastTick || (long) tick - lastTick > 2;
         if (fresh || scopeHand != glass) {
             scopeStart = 0;
@@ -147,7 +147,7 @@ final class PonyCarryMotion {
         return carried == item && this.left == left ? transfer(tick) : Transfer.NONE;
     }
 
-    Hand hand() { return lastMeal.hand(); }
+    InteractionHand hand() { return lastMeal.hand(); }
     Object food() { return food; }
 
     private void clearMeal() {

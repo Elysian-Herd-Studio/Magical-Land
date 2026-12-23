@@ -1,18 +1,18 @@
 package top.elysianherd.magicaland.client.gui.tab;
 
-import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.neoforged.fml.ModList;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import top.elysianherd.magicaland.client.gui.ConfigScreen;
 
 public class About implements TabContent {
 
-    private static final Identifier ICON = new Identifier("magicaland", "icon-full.png");
-    private static final String VERSION = FabricLoader.getInstance().getModContainer("magicaland")
-            .map(container -> container.getMetadata().getVersion().getFriendlyString())
+    private static final ResourceLocation ICON = ResourceLocation.fromNamespaceAndPath("magicaland", "icon-full.png");
+    private static final String VERSION = ModList.get().getModContainerById("magicaland")
+            .map(container -> container.getModInfo().getVersion().toString())
             .orElse("Unknown");
 
     @Override
@@ -21,25 +21,25 @@ public class About implements TabContent {
     }
 
     @Override
-    public void render(DrawContext context, int x, int y, int width, int height, int mouseX, int mouseY, float delta,
+    public void render(GuiGraphics context, int x, int y, int width, int height, int mouseX, int mouseY, float delta,
             float alpha) {
-        TextRenderer textRenderer = MinecraftClient.getInstance().textRenderer;
+        Font textRenderer = Minecraft.getInstance().font;
 
         int iconWidth = 128;
         int iconHeight = 64;
         int iconX = x + (width - iconWidth) / 2;
         int iconY = y + (height - iconHeight - 40) / 2;
 
-        context.drawTexture(ICON, iconX, iconY, 0, 0, iconWidth, iconHeight, iconWidth, iconHeight);
+        context.blit(ICON, iconX, iconY, 0, 0, iconWidth, iconHeight, iconWidth, iconHeight);
 
-        Text descriptionText = Text.translatable("text.magicaland.console.about.description");
-        int descriptionX = x + (width - textRenderer.getWidth(descriptionText)) / 2;
+        Component descriptionText = Component.translatable("text.magicaland.console.about.description");
+        int descriptionX = x + (width - textRenderer.width(descriptionText)) / 2;
         int descriptionY = iconY + iconHeight + 10;
-        context.drawTextWithShadow(textRenderer, descriptionText, descriptionX, descriptionY, 0xFFFFFF);
+        context.drawString(textRenderer, descriptionText, descriptionX, descriptionY, 0xFFFFFF);
 
-        Text versionText = Text.literal("Version " + VERSION);
-        int versionX = x + (width - textRenderer.getWidth(versionText)) / 2;
-        int versionY = descriptionY + textRenderer.fontHeight + 5;
-        context.drawTextWithShadow(textRenderer, versionText, versionX, versionY, 0xAAAAAA);
+        Component versionText = Component.literal("Version " + VERSION);
+        int versionX = x + (width - textRenderer.width(versionText)) / 2;
+        int versionY = descriptionY + textRenderer.lineHeight + 5;
+        context.drawString(textRenderer, versionText, versionX, versionY, 0xAAAAAA);
     }
 }

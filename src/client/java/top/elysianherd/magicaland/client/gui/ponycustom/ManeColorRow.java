@@ -1,17 +1,16 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import java.util.function.IntConsumer;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
-import net.minecraft.client.gui.screen.narration.NarrationPart;
-import net.minecraft.client.gui.tooltip.Tooltip;
-import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.narration.NarratedElementType;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.network.chat.Component;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
-import top.elysianherd.magicaland.client.gui.widget.DropdownAnimation;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 import top.elysianherd.magicaland.client.render.BodyPalette;
@@ -19,7 +18,7 @@ import top.elysianherd.magicaland.client.render.ManeDye;
 import top.elysianherd.magicaland.client.render.ManePalette;
 import top.elysianherd.magicaland.client.render.ManePalette.Part;
 
-final class ManeColorRow extends ClickableWidget {
+final class ManeColorRow extends AbstractWidget {
     static final int ROWS = 3;
     private static final int NUMBER_WIDTH = 18;
     private static final int LOCK = 20;
@@ -33,29 +32,31 @@ final class ManeColorRow extends ClickableWidget {
     private final int cellWidth;
     private final ColorPicker[] pickers;
     private final int[] regions;
-    private final DropdownAnimation disclosure;
+    private final Runnable disclosure;
+    private final boolean expanded;
     private final IntConsumer preview;
     private int cursor;
     private int tooltipIndex = -1;
 
     ManeColorRow(int x, int width, PonyCustomPageContext context, ModelConfig config, Part part,
-            SettingsList list, DropdownAnimation disclosure) {
-        this(x, width, context, config, part, list, disclosure, -1, null);
+            SettingsList list, boolean expanded, Runnable disclosure) {
+        this(x, width, context, config, part, list, expanded, disclosure, -1, null);
     }
 
     ManeColorRow(int x, int width, PonyCustomPageContext context, ModelConfig config, Part part, int row,
             SettingsList list, IntConsumer preview) {
-        this(x, width, context, config, part, list, null, row, preview);
+        this(x, width, context, config, part, list, false, null, row, preview);
     }
 
     private ManeColorRow(int x, int width, PonyCustomPageContext context, ModelConfig config, Part part,
-            SettingsList list, DropdownAnimation disclosure, int row, IntConsumer preview) {
+            SettingsList list, boolean expanded, Runnable disclosure, int row, IntConsumer preview) {
         super(x, 0, width, BUTTON, ManePartTabs.label(part));
         this.context = context;
         this.config = config;
         this.part = part;
         this.row = row;
         this.list = list;
+        this.expanded = expanded;
         this.disclosure = disclosure;
         this.preview = preview;
         int columns = row < 0 ? 1 : ManeDye.controlCount(config, part) / ROWS;
@@ -74,6 +75,7 @@ final class ManeColorRow extends ClickableWidget {
                         else ManeDye.setColor(config, part, region, value);
                         ModelManager.requestSaveActiveModel();
                     });
+            pickers[i].setFullSwatch(true);
             pickers[i].setExternalOverlay(true);
         }
         setMessage(pickers[0].getMessage());
@@ -81,9 +83,9 @@ final class ManeColorRow extends ClickableWidget {
 
     private int controlIndex(int column) { return row + column * ROWS; }
 
-    private Text label(int index) {
+    private Component label(int index) {
         return index < 0 ? ManePartTabs.label(part)
-                : Text.translatable("text.magicaland.config.mane_dye.region", index + 1);
+                : Component.translatable("text.magicaland.config.mane_dye.region", index + 1);
     }
 
     private boolean hasLock() { return row >= 0 || part != Part.FRONT; }
@@ -105,7 +107,7 @@ final class ManeColorRow extends ClickableWidget {
         else ManeDye.setLinked(config, part, region, true);
         ModelManager.saveActiveModel();
         context.refreshKeepingScroll();
-        playDownSound(MinecraftClient.getInstance().getSoundManager());
+        playDownSound(Minecraft.getInstance().getSoundManager());
     }
 
     private int disclosureWidth() { return disclosure == null ? 0 : EditorStyle.DISCLOSURE_WIDTH; }
@@ -119,23 +121,36 @@ final class ManeColorRow extends ClickableWidget {
         }
     }
 
-    private Text disclosureHint() {
-        return Text.translatable("text.magicaland.customize.styles." + (disclosure.isOpen() ? "collapse_streaks" : "expand_streaks"));
+    ColorPicker swatchAt(double x, double y) {
+        if (!active || !visible || !clicked(x, y)) return null;
+        layout();
+        for (int i = 0; i < pickers.length; i++) {
+            ColorPicker picker = pickers[i];
+            if (!picker.overSwatch(x, y)) continue;
+            int region = regions[i];
+            picker.setLocked(locked(region));
+            if (picker.isLocked()) picker.setColorSilent(BodyPalette.hex(color(region)));
+            return picker;
+        }
+        return null;
+    }
+
+    private Component disclosureHint() {
+        return Component.translatable("text.magicaland.customize.styles." + (expanded ? "collapse_streaks" : "expand_streaks"));
     }
 
     private void toggleDisclosure() {
-        disclosure.setOpen(!disclosure.isOpen());
-        if (tooltipIndex == -2) setTooltip(Tooltip.of(disclosureHint()));
-        playDownSound(MinecraftClient.getInstance().getSoundManager());
+        disclosure.run();
+        playDownSound(Minecraft.getInstance().getSoundManager());
     }
 
     @Override
-    public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+    public void renderWidget(GuiGraphics draw, int mouseX, int mouseY, float delta) {
         layout();
         boolean over = ColorPicker.openPicker == null && list.isMouseOver(mouseX, mouseY) && clicked(mouseX, mouseY);
         boolean overArrow = disclosure != null && over && mouseX < left(0);
         if (disclosure != null) {
-            EditorStyle.disclosure(draw, getX(), getY(), height, disclosure.progress(), overArrow, 0xFF222222);
+            EditorStyle.disclosure(draw, getX(), getY(), height, expanded, overArrow, 0xFF222222);
         }
         int tip = overArrow ? -2 : -1;
         for (int i = 0; i < pickers.length; i++) {
@@ -159,28 +174,28 @@ final class ManeColorRow extends ClickableWidget {
         }
         if (tip != tooltipIndex) {
             tooltipIndex = tip;
-            Text hint = null;
+            Component hint = null;
             if (overArrow) hint = disclosureHint();
             else if (tip >= 0) {
                 String action = locked(regions[tip]) ? "unlock" : "lock";
-                hint = Text.translatable("text.magicaland.customize.styles." + action,
+                hint = Component.translatable("text.magicaland.customize.styles." + action,
                         ManePartTabs.label(row < 0 ? Part.FRONT : part));
             }
-            setTooltip(hint == null ? null : Tooltip.of(hint));
+            setTooltip(hint == null ? null : Tooltip.create(hint));
         }
         if (isFocused()) {
-            draw.drawBorder(left(cursor) - 1, top() - 1, cellWidth + 2, BUTTON + 2, 0xFFFFFFFF);
+            draw.renderOutline(left(cursor) - 1, top() - 1, cellWidth + 2, BUTTON + 2, 0xFFFFFFFF);
         }
     }
 
-    private void drawNumber(DrawContext draw, int x, int number, boolean hovered) {
-        var font = MinecraftClient.getInstance().textRenderer;
+    private void drawNumber(GuiGraphics draw, int x, int number, boolean hovered) {
+        var font = Minecraft.getInstance().font;
         String text = Integer.toString(number);
         if (hovered) draw.fill(x, top() + 2, x + NUMBER_WIDTH - 2, top() + BUTTON - 2, 0xFFFFD234);
-        draw.drawText(font, text, x + (NUMBER_WIDTH - 2 - font.getWidth(text)) / 2, top() + 6, 0xFF27252B, false);
+        draw.drawString(font, text, x + (NUMBER_WIDTH - 2 - font.width(text)) / 2, top() + 6, 0xFF27252B, false);
     }
 
-    private void drawSwatch(DrawContext draw, ColorPicker picker, int region, boolean locked, boolean hovered) {
+    private void drawSwatch(GuiGraphics draw, ColorPicker picker, int region, boolean locked, boolean hovered) {
         int rgb = color(region);
         int x = picker.getX(), y = picker.getY(), right = x + picker.getWidth();
         draw.fill(x, y, right, y + BUTTON, 0xFFFFFFFF);
@@ -188,14 +203,14 @@ final class ManeColorRow extends ClickableWidget {
         draw.fill(x + 1, y + 1, right - 2, y + BUTTON - 2, 0xFF939197);
         draw.fill(x + 3, y + 3, right - 3, y + BUTTON - 3, locked ? 0xFF706F76 : 0xFF000000 | rgb);
         if (region >= 0) return;
-        var font = MinecraftClient.getInstance().textRenderer;
-        String caption = locked ? Text.translatable("text.magicaland.customize.styles.follow_front").getString()
+        var font = Minecraft.getInstance().font;
+        String caption = locked ? Component.translatable("text.magicaland.customize.styles.follow_front").getString()
                 : BodyPalette.hex(rgb);
         int ink = !locked && (rgb >> 16 & 255) * 3 + (rgb >> 8 & 255) * 6 + (rgb & 255) > 1480
                 ? 0xFF1E1B23 : 0xFFFFFFFF;
-        int w = font.getWidth(caption);
+        int w = font.width(caption);
         if (w + 8 <= picker.getWidth())
-            draw.drawText(font, caption, (x + right - w) / 2, y + 6, ink, ink == 0xFFFFFFFF);
+            draw.drawString(font, caption, (x + right - w) / 2, y + 6, ink, ink == 0xFFFFFFFF);
         else if (locked) draw.fill((x + right) / 2 - 4, y + 6, (x + right) / 2 + 4, y + 14, 0xFF000000 | rgb);
     }
 
@@ -232,7 +247,7 @@ final class ManeColorRow extends ClickableWidget {
         if (key == 262 || key == 263) {
             if (row < 0) {
                 if (disclosure == null) return false;
-                if (disclosure.isOpen() != (key == 262)) toggleDisclosure();
+                if (expanded != (key == 262)) toggleDisclosure();
             } else {
                 cursor = key == 262 ? pickers.length - 1 : 0;
                 setMessage(pickers[cursor].getMessage());
@@ -256,8 +271,8 @@ final class ManeColorRow extends ClickableWidget {
     }
 
     @Override
-    protected void appendClickableNarrations(NarrationMessageBuilder builder) {
-        appendDefaultNarrations(builder);
-        if (disclosure != null) builder.put(NarrationPart.USAGE, disclosureHint());
+    protected void updateWidgetNarration(NarrationElementOutput builder) {
+        defaultButtonNarrationText(builder);
+        if (disclosure != null) builder.add(NarratedElementType.USAGE, disclosureHint());
     }
 }

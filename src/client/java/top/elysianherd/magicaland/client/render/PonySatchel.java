@@ -1,29 +1,29 @@
 package top.elysianherd.magicaland.client.render;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.model.json.ModelTransformationMode;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.world.item.ItemDisplayContext;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4f;
 import software.bernie.geckolib.cache.GeckoLibCache;
 import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.util.RenderUtils;
+import software.bernie.geckolib.util.RenderUtil;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 
 final class PonySatchel {
-    private static final Identifier MODEL = new Identifier("magicaland", "geo/armor/satchel.geo.json");
-    private static final Identifier LEATHER = new Identifier("magicaland", "textures/armor/leather.png");
-    private static final Identifier TINT = new Identifier("magicaland", "textures/armor/satchel_tint.png");
+    private static final ResourceLocation MODEL = ResourceLocation.fromNamespaceAndPath("magicaland", "geo/armor/satchel.geo.json");
+    private static final ResourceLocation LEATHER = ResourceLocation.fromNamespaceAndPath("magicaland", "textures/armor/leather.png");
+    private static final ResourceLocation TINT = ResourceLocation.fromNamespaceAndPath("magicaland", "textures/armor/satchel_tint.png");
     private static final float DEG = (float) (Math.PI / 180);
 
     private PonySatchel() {}
 
-    static void render(PonyRenderer renderer, MatrixStack matrices, GeoBone body, VertexConsumerProvider buffers,
-                       ModelConfig config, PonyHeldItems.Frame frame, EquipmentSlot mount,
+    static void render(PonyRenderer renderer, PoseStack matrices, GeoBone body, MultiBufferSource buffers,
+                       ModelConfig config, PonyHeldItems.Frame frame, ItemStack preview, EquipmentSlot mount,
                        int light, int overlay) {
         if (config == null || config.showHorn || config.showWings) return;
         var model = GeckoLibCache.getBakedModels().get(MODEL);
@@ -33,15 +33,15 @@ final class PonySatchel {
         var bag = model.getBone(chest ? "chest_bag" : "bag").orElse(null);
         var clasp = model.getBone(chest ? "chest_clasp" : "clasp").orElse(null);
         if (bag == null || clasp == null) return;
-        boolean left = !frame.mainLeft();
+        boolean left = !preview.isEmpty() || !frame.mainLeft();
         boolean dyed = !config.satchelColorLocked && !ModelConfig.DEFAULT_SATCHEL_COLOR.equalsIgnoreCase(config.satchelColor);
-        Identifier texture = dyed ? TINT : LEATHER;
+        ResourceLocation texture = dyed ? TINT : LEATHER;
         int color = dyed ? renderer.parseHexColor(config.satchelColor) : 0xFFFFFF;
 
-        matrices.push();
+        matrices.pushPose();
         try {
-            RenderUtils.prepMatrixForBone(matrices, body);
-            matrices.push();
+            RenderUtil.prepMatrixForBone(matrices, body);
+            matrices.pushPose();
             try {
                 if (!left) ManeMirror.reflect(matrices);
                 if (strap != null)
@@ -49,19 +49,19 @@ final class PonySatchel {
                 if (mount == EquipmentSlot.LEGS) matrices.translate(-.13 / 16, 0, -.28 / 16);
                 PonyArmorRenderer.renderPart(renderer, matrices, bag, buffers, texture, color, false, light, overlay, null);
                 PonyArmorRenderer.renderPart(renderer, matrices, clasp, buffers, LEATHER, 0xFFFFFF, false, light, overlay, null);
-            } finally { matrices.pop(); }
+            } finally { matrices.popPose(); }
 
-            var item = frame.stowedItem();
+            var item = preview.isEmpty() ? frame.stowedItem() : preview;
             if (item.isEmpty()) return;
-            var client = MinecraftClient.getInstance();
+            var client = Minecraft.getInstance();
             var player = frame.player();
-            var world = player.getWorld();
-            int seed = player.getId() * 2 + 1;
+            var world = player == null ? client.level : player.level();
+            int seed = player == null ? 73 : player.getId() * 2 + 1;
             var items = client.getItemRenderer();
-            boolean flat = !items.getModel(item, world, player, seed).hasDepth();
+            boolean flat = !items.getModel(item, world, player, seed).isGui3d();
             PonyCarryPose.multiply(matrices, itemPose(mount, left, flat, item));
-            items.renderItem(player, item, ModelTransformationMode.NONE, left, matrices, buffers, world, light, overlay, seed);
-        } finally { matrices.pop(); }
+            items.renderStatic(player, item, ItemDisplayContext.NONE, left, matrices, buffers, world, light, overlay, seed);
+        } finally { matrices.popPose(); }
     }
 
     static Matrix4f itemPose(EquipmentSlot mount, boolean left, boolean flat, ItemStack item) {
@@ -75,8 +75,8 @@ final class PonySatchel {
         pose.rotateZ(side * 7 * DEG).rotateX((chest ? -10 : -15) * DEG)
                 .rotateZ(-side * 5.9f * DEG).rotateX(56 * DEG).rotateY(side * 90 * DEG);
         if (!flat) return pose.scale(.15f, .15f, .072f);
-        if (item.isOf(Items.CARROT) || item.isOf(Items.GOLDEN_CARROT)) pose.rotateZ(-side * 36 * DEG);
-        if (item.isOf(Items.TORCH) || item.isOf(Items.SOUL_TORCH) || item.isOf(Items.REDSTONE_TORCH))
+        if (item.is(Items.CARROT) || item.is(Items.GOLDEN_CARROT)) pose.rotateZ(-side * 36 * DEG);
+        if (item.is(Items.TORCH) || item.is(Items.SOUL_TORCH) || item.is(Items.REDSTONE_TORCH))
             return pose.scale(.32f).translate(0, .17f, 0);
         return pose.scale(.269f);
     }

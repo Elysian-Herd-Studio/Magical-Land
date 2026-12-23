@@ -1,47 +1,46 @@
 package top.elysianherd.magicaland.client.emote;
 
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.util.Util;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.Util;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.neoforged.fml.ModList;
 import org.lwjgl.glfw.GLFW;
+import top.elysianherd.magicaland.client.ClientEvents;
 
 final class EmoteKeys {
     static final long HOLD_MS = 240;
-    static KeyBinding bar, wheel;
+    static KeyMapping bar, wheel;
     private static long pending = -1;
 
     private EmoteKeys() {}
 
     static void register() {
         bar = bind("emote", GLFW.GLFW_KEY_G);
-        wheel = bind("emote_wheel", FabricLoader.getInstance().isModLoaded("magicaland_gameplay") ? GLFW.GLFW_KEY_H : GLFW.GLFW_KEY_R);
-        ClientTickEvents.END_CLIENT_TICK.register(EmoteKeys::tick);
+        wheel = bind("emote_wheel", ModList.get().isLoaded("magicaland_gameplay") ? GLFW.GLFW_KEY_H : GLFW.GLFW_KEY_R);
+        ClientEvents.onTick(EmoteKeys::tick);
     }
 
-    private static KeyBinding bind(String name, int key) {
-        return KeyBindingHelper.registerKeyBinding(new KeyBinding("key.magicaland." + name, InputUtil.Type.KEYSYM,
+    private static KeyMapping bind(String name, int key) {
+        return ClientEvents.key(new KeyMapping("key.magicaland." + name, InputConstants.Type.KEYSYM,
                 key, "category.magicaland.keys"));
     }
 
-    private static void tick(MinecraftClient client) {
-        boolean openBar = bar.wasPressed(), openWheel = wheel.wasPressed();
+    private static void tick(Minecraft client) {
+        boolean openBar = bar.consumeClick(), openWheel = wheel.consumeClick();
         if (pending < 0 && !openBar && !openWheel) return;
-        if (client.currentScreen != null || client.getOverlay() != null || !client.isWindowFocused() || !EmoteClient.canOpen()) {
+        if (client.screen != null || client.getOverlay() != null || !client.isWindowActive() || !EmoteClient.canOpen()) {
             pending = -1;
             return;
         }
-        long now = Util.getMeasuringTimeMs();
+        long now = Util.getMillis();
         if (openWheel) {
             pending = -1;
             client.setScreen(new EmoteWheelScreen(wheel, now));
             return;
         }
         if (pending < 0) pending = now;
-        if (!bar.isPressed()) {
+        if (!bar.isDown()) {
             pending = -1;
             client.setScreen(new EmoteWheelScreen());
         } else if (now - pending >= HOLD_MS) {
@@ -50,13 +49,13 @@ final class EmoteKeys {
         }
     }
 
-    // 进入 Screen 会清空 KeyBinding 的按下状态。
-    static boolean held(KeyBinding mapping) {
-        InputUtil.Key key = KeyBindingHelper.getBoundKeyOf(mapping);
-        long window = MinecraftClient.getInstance().getWindow().getHandle();
-        return switch (key.getCategory()) {
-            case MOUSE -> GLFW.glfwGetMouseButton(window, key.getCode()) == GLFW.GLFW_PRESS;
-            case KEYSYM -> key.getCode() >= 0 && InputUtil.isKeyPressed(window, key.getCode());
+    // 进入 Screen 会清空 KeyMapping 的按下状态。
+    static boolean held(KeyMapping mapping) {
+        InputConstants.Key key = mapping.getKey();
+        long window = Minecraft.getInstance().getWindow().getWindow();
+        return switch (key.getType()) {
+            case MOUSE -> GLFW.glfwGetMouseButton(window, key.getValue()) == GLFW.GLFW_PRESS;
+            case KEYSYM -> key.getValue() >= 0 && InputConstants.isKeyDown(window, key.getValue());
             case SCANCODE -> true;
         };
     }

@@ -2,8 +2,9 @@ package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.config.style.PonyStyleDefinition;
@@ -15,16 +16,16 @@ import top.elysianherd.magicaland.client.gui.widget.CustomButton;
 public final class PonyCustomPageHelper {
     private PonyCustomPageHelper() {}
 
-    public static void drawWrapped(net.minecraft.client.gui.DrawContext context, Text text, int x, int y, int width, int color) {
-        var font = net.minecraft.client.MinecraftClient.getInstance().textRenderer;
-        for (var line : font.wrapLines(text, width)) {
-            context.drawTextWithShadow(font, line, x, y, color);
-            y += font.fontHeight + 2;
+    public static void drawWrapped(net.minecraft.client.gui.GuiGraphics context, Component text, int x, int y, int width, int color) {
+        var font = net.minecraft.client.Minecraft.getInstance().font;
+        for (var line : font.split(text, width)) {
+            context.drawString(font, line, x, y, color);
+            y += font.lineHeight + 2;
         }
     }
 
     /** 显示稳定的款式编号，暂缺款式不会使后续款式重新编号。 */
-    public static CustomButton createStyleButton(int x, int y, int width, int height, Text label,
+    public static CustomButton createStyleButton(int x, int y, int width, int height, Component label,
             PonyStylePart part, String currentId, Consumer<String> onStyleChanged) {
         List<PonyStyleDefinition> styles = PonyStyleRegistry.stylesFor(part);
         int[] indexHolder = { Math.max(0, indexOf(styles, currentId)) };
@@ -39,7 +40,7 @@ public final class PonyCustomPageHelper {
     }
 
     private static String styleValueText(PonyStylePart part, String id) {
-        String noun = Text.translatable(part.genericNameLangKey).getString();
+        String noun = Component.translatable(part.genericNameLangKey).getString();
         return noun + id;
     }
 
@@ -52,19 +53,26 @@ public final class PonyCustomPageHelper {
         return 0;
     }
 
-    public static ColorPicker createBodyColorPicker(int x, int y, int width, int height, Text label,
+    public static ColorPicker createBodyColorPicker(int x, int y, int width, int height, Component label,
             String initialColor, boolean initiallyLocked,
             Consumer<String> onColorChanged, Consumer<Boolean> onLockChanged) {
         ModelConfig config = ModelManager.getActiveModel();
+        return createLinkedColorPicker(x, y, width, height, label, initialColor, initiallyLocked,
+                () -> config.bodyColor, onColorChanged, onLockChanged);
+    }
+
+    static ColorPicker createLinkedColorPicker(int x, int y, int width, int height, Component label,
+            String initialColor, boolean initiallyLocked, Supplier<String> automaticColor,
+            Consumer<String> onColorChanged, Consumer<Boolean> onLockChanged) {
         ColorPicker picker = new ColorPicker(x, y, width, height, label, initialColor, color -> {
             onColorChanged.accept(color);
             ModelManager.requestSaveActiveModel();
         });
-        picker.setAutomaticColor(() -> config.bodyColor);
+        picker.setAutomaticColor(automaticColor);
         picker.setLocked(initiallyLocked);
         picker.setOnLockChanged(locked -> {
             onLockChanged.accept(locked);
-            onColorChanged.accept(config.bodyColor);
+            onColorChanged.accept(automaticColor.get());
             ModelManager.saveActiveModel();
         });
         return picker;

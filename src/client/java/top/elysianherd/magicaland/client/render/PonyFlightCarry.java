@@ -1,9 +1,9 @@
 package top.elysianherd.magicaland.client.render;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.util.Hand;
-import net.minecraft.util.UseAction;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.UseAnim;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -28,9 +28,9 @@ final class PonyFlightCarry {
                     float flightPitch, float wave, float nod, double tick, float v, float lift, boolean flat,
                     PonySprintCarry.Pose sprint) {
         var stack = frame.airItem();
-        left = (frame.airHand() == Hand.MAIN_HAND) == frame.mainLeft();
+        left = (frame.airHand() == InteractionHand.MAIN_HAND) == frame.mainLeft();
         spareOccupied = frame.mainGrip() != PonyHeldItems.Grip.NONE && frame.offGrip() != PonyHeldItems.Grip.NONE;
-        if (stack.isOf(Items.SPYGLASS)) {
+        if (stack.is(Items.SPYGLASS)) {
             releasing = null;
             scope = lift;
             float angle = 1.55f + .9f * (float) Math.sin(tick * .2);
@@ -54,7 +54,7 @@ final class PonyFlightCarry {
 
         scope = 0;
         boolean feeding = meal.hand() != null;
-        boolean drink = meal.action() == UseAction.DRINK;
+        boolean drink = meal.action() == UseAnim.DRINK;
         var eating = feeding ? new PonyMealPose(meal, left, false) : null;
         float catchAt = smooth(v, .43f, .75f) * (1 - smooth(v, .83f, 1.22f));
         float reach = smooth(v, .34f, .575f);
@@ -144,6 +144,18 @@ final class PonyFlightCarry {
                 ? PonyCarryPose.blend(heldItem, sprintItem(stack, flat, sprint, u), weight) : heldItem;
     }
 
+    // 胸口仰起时，夹物的双蹄和物品一起绕肩下垂。送到嘴边或眼前时交还接触点求解。
+    void hang(float pitch, float pass, PonyCarryMotion.Meal meal) {
+        if (item == null || releasing != null) return;
+        float hold = smooth(pass, .84f, 1.28f) * (1 - scope);
+        if (meal.hand() != null) hold *= 1 - meal.flightLift();
+        float angle = -Math.clamp(pitch * .62f, 0, 38 * DEG) * hold;
+        if (angle == 0) return;
+        var turn = new Matrix4f().translation(0, 13, -4).rotateX(angle).translate(0, -13, 4);
+        legs.rotate(turn);
+        item.mulLocal(turn);
+    }
+
     private Vector3f gripCenter(boolean flat, float u) {
         return new Vector3f(legs.center()).add(0, flat ? -1.95f + 4.995f * u : -1.42f + 3.67f * u,
                 flat ? -.95f + 1.24f * u : -.54f + .26f * u);
@@ -168,7 +180,7 @@ final class PonyFlightCarry {
     }
 
     private static boolean bottle(ItemStack stack) {
-        return stack.isOf(Items.GLASS_BOTTLE) || stack.isOf(Items.POTION) || stack.isOf(Items.HONEY_BOTTLE);
+        return stack.is(Items.GLASS_BOTTLE) || stack.is(Items.POTION) || stack.is(Items.HONEY_BOTTLE);
     }
 
     private static Matrix4f sprite(ItemStack stack, Vector3f center, float angle, float scale) {
@@ -178,8 +190,8 @@ final class PonyFlightCarry {
 
     private static Matrix4f offsetSprite(ItemStack stack, Matrix4f pose) {
         if (bottle(stack)) pose.translate(-.5f, 3, 0);
-        if (stack.isOf(Items.MILK_BUCKET) || stack.isOf(Items.BUCKET)) pose.translate(0, -1, 0);
-        if (stack.isOf(Items.APPLE) || stack.isOf(Items.GOLDEN_APPLE) || stack.isOf(Items.ENCHANTED_GOLDEN_APPLE))
+        if (stack.is(Items.MILK_BUCKET) || stack.is(Items.BUCKET)) pose.translate(0, -1, 0);
+        if (stack.is(Items.APPLE) || stack.is(Items.GOLDEN_APPLE) || stack.is(Items.ENCHANTED_GOLDEN_APPLE))
             pose.translate(0, .5f, 0);
         return pose;
     }

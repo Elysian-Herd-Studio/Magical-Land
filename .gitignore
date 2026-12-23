@@ -30,5 +30,5 @@ bin
 .claude
 tools/tmp
 
-# 个人测试仅在本地维护；已跟踪的协作测试继续保留。
-/tests/
+# 仅忽略个人测试，长期回归测试随项目维护。
+/tests/local/

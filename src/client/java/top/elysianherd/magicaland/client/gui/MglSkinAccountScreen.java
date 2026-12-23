@@ -1,30 +1,29 @@
 package top.elysianherd.magicaland.client.gui;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ConfirmScreen;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.ConfirmScreen;
+import net.minecraft.client.gui.screens.Screen;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
-import top.elysianherd.magicaland.client.gui.widget.LoadingIndicator;
+import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 import top.elysianherd.magicaland.client.network.MglSkinClient;
 
 import java.io.IOException;
 import java.util.Locale;
 import java.util.Objects;
 
-public final class MglSkinAccountScreen extends Screen {
+public final class MglSkinAccountScreen extends Screen implements EditorStyle.StyledScreen {
     private final Screen parent;
     private final String accountToken, serviceUrl;
     private String username;
-    private Identifier avatarTexture;
+    private ResourceLocation avatarTexture;
     private CustomButton refreshButton;
-    private LoadingIndicator loadingIndicator;
-    private Text status = Text.empty();
+    private Component status = Component.empty();
     private int requestVersion;
     private boolean loaded, loading;
 
@@ -40,21 +39,20 @@ public final class MglSkinAccountScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        if (!sameAccount()) { close(); return; }
+        if (!sameAccount()) { onClose(); return; }
         int contentWidth = Math.min(360, width - 24);
         int left = (width - contentWidth) / 2;
-        refreshButton = addDrawableChild(new CustomButton(left, 6, 64, 20,
+        refreshButton = addRenderableWidget(new CustomButton(left, 6, 64, 20,
                 text("refresh"), false, button -> refresh()));
         refreshButton.active = !loading;
-        addDrawableChild(new CustomButton(left + contentWidth - 64, 6, 64, 20,
-                text("back"), false, button -> close()));
+        addRenderableWidget(new CustomButton(left + contentWidth - 64, 6, 64, 20,
+                text("back"), false, button -> onClose()));
         int formWidth = Math.min(280, width - 32);
         int formLeft = (width - formWidth) / 2;
-        addDrawableChild(new CustomButton(formLeft, avatarY() + 96, formWidth, 24,
+        addRenderableWidget(new CustomButton(formLeft, avatarY() + 96, formWidth, 24,
                 text("account_edit"), false, button -> openEditor()));
-        addDrawableChild(new CustomButton(formLeft, avatarY() + 124, formWidth, 24,
+        addRenderableWidget(new CustomButton(formLeft, avatarY() + 124, formWidth, 24,
                 text("logout"), false, button -> confirmLogout()));
-        loadingIndicator = new LoadingIndicator(0, statusY(), width, textRenderer.fontHeight, 0xFFAAAAAA);
         if (!loaded) refresh();
     }
 
@@ -65,14 +63,14 @@ public final class MglSkinAccountScreen extends Screen {
     }
 
     private boolean currentRequest(int version) {
-        return version == requestVersion && client != null && client.currentScreen == this && sameAccount();
+        return version == requestVersion && minecraft != null && minecraft.screen == this && sameAccount();
     }
 
     private void refresh() {
         if (loading) return;
-        if (!sameAccount()) { close(); return; }
+        if (!sameAccount()) { onClose(); return; }
         loaded = loading = true;
-        status = Text.empty();
+        status = text("account_loading");
         refreshButton.active = false;
         clearAvatar();
         int version = ++requestVersion;
@@ -87,17 +85,17 @@ public final class MglSkinAccountScreen extends Screen {
             if (profile.hasAvatar()) {
                 MglSkinClient.fetchAvatar(data -> {
                     if (!currentRequest(version)) return;
-                    finishLoad(loadAvatar(data) ? Text.empty() : text("avatar_error"));
+                    finishLoad(loadAvatar(data) ? Component.empty() : text("avatar_error"));
                 }, error -> {
-                    if (currentRequest(version)) finishLoad(Text.literal(error));
+                    if (currentRequest(version)) finishLoad(Component.literal(error));
                 });
-            } else finishLoad(Text.empty());
+            } else finishLoad(Component.empty());
         }, error -> {
-            if (currentRequest(version)) finishLoad(Text.literal(error));
+            if (currentRequest(version)) finishLoad(Component.literal(error));
         });
     }
 
-    private void finishLoad(Text message) {
+    private void finishLoad(Component message) {
         loading = false;
         status = message;
         refreshButton.active = true;
@@ -105,21 +103,21 @@ public final class MglSkinAccountScreen extends Screen {
 
     private boolean loadAvatar(byte[] data) {
         NativeImage image = null;
-        NativeImageBackedTexture texture = null;
-        Identifier registered = null;
+        DynamicTexture texture = null;
+        ResourceLocation registered = null;
         try {
             image = NativeImage.read(data);
             if (image.getWidth() != 128 || image.getHeight() != 128)
                 throw new IOException("Invalid avatar dimensions");
-            texture = new NativeImageBackedTexture(image);
+            texture = new DynamicTexture(image);
             image = null;
-            registered = client.getTextureManager().registerDynamicTexture("magicaland_account_avatar", texture);
+            registered = minecraft.getTextureManager().register("magicaland_account_avatar", texture);
             texture.upload();
             texture.setFilter(true, false);
             avatarTexture = registered;
             return true;
         } catch (IOException | RuntimeException error) {
-            if (registered != null) client.getTextureManager().destroyTexture(registered);
+            if (registered != null) minecraft.getTextureManager().release(registered);
             else if (texture != null) texture.close();
             else if (image != null) image.close();
             return false;
@@ -128,32 +126,32 @@ public final class MglSkinAccountScreen extends Screen {
 
     private void clearAvatar() {
         if (avatarTexture == null) return;
-        client.getTextureManager().destroyTexture(avatarTexture);
+        minecraft.getTextureManager().release(avatarTexture);
         avatarTexture = null;
     }
 
     private void openEditor() {
-        if (!sameAccount()) { close(); return; }
-        status = Text.empty();
-        MglSkinClient.openAccountPage(error -> status = Text.literal(error));
+        if (!sameAccount()) { onClose(); return; }
+        status = Component.empty();
+        MglSkinClient.openAccountPage(error -> status = Component.literal(error));
     }
 
     private void confirmLogout() {
-        if (!sameAccount()) { close(); return; }
-        client.setScreen(new ConfirmScreen(confirmed -> {
-            if (!sameAccount()) { close(); return; }
+        if (!sameAccount()) { onClose(); return; }
+        minecraft.setScreen(new ConfirmScreen(confirmed -> {
+            if (!sameAccount()) { onClose(); return; }
             if (confirmed) {
                 MglSkinClient.logout();
-                close();
-            } else client.setScreen(this);
+                onClose();
+            } else minecraft.setScreen(this);
         }, text("logout_title"), text("logout_confirm"), text("logout"),
-                Text.translatable("text.magicaland.config.button.cancel")));
+                Component.translatable("text.magicaland.config.button.cancel")));
     }
 
     @Override
     public void tick() {
         super.tick();
-        if (!sameAccount()) close();
+        if (!sameAccount()) onClose();
     }
 
     @Override
@@ -165,12 +163,11 @@ public final class MglSkinAccountScreen extends Screen {
     }
 
     private int avatarY() { return Math.max(38, (height - 182) / 2); }
-    private int statusY() { return avatarY() + 160; }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        renderBackground(context);
-        context.drawCenteredTextWithShadow(textRenderer, title, width / 2, 12, 0xFFFFFFFF);
+    public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        super.renderBackground(context, mouseX, mouseY, delta);
+        context.drawCenteredString(font, title, width / 2, 12, 0xFFFFFFFF);
         int formWidth = Math.min(280, width - 32);
         int avatarY = avatarY();
         int avatarX = width / 2 - 32;
@@ -178,34 +175,29 @@ public final class MglSkinAccountScreen extends Screen {
         if (avatarTexture != null) {
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
-            context.drawTexture(avatarTexture, avatarX, avatarY, 64, 64, 0, 0, 128, 128, 128, 128);
+            context.blit(avatarTexture, avatarX, avatarY, 64, 64, 0, 0, 128, 128, 128, 128);
             RenderSystem.disableBlend();
         } else {
             String initial = username.isBlank() ? "?"
                     : username.substring(0, username.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT);
-            context.getMatrices().push();
-            context.getMatrices().translate(width / 2.0, avatarY + 32, 0);
-            context.getMatrices().scale(2, 2, 1);
-            context.drawCenteredTextWithShadow(textRenderer, initial, 0, -textRenderer.fontHeight / 2, 0xFFFFFFFF);
-            context.getMatrices().pop();
+            context.pose().pushPose();
+            context.pose().translate(width / 2.0, avatarY + 32, 0);
+            context.pose().scale(2, 2, 1);
+            context.drawCenteredString(font, initial, 0, -font.lineHeight / 2, 0xFFFFFFFF);
+            context.pose().popPose();
         }
-        context.drawCenteredTextWithShadow(textRenderer, textRenderer.trimToWidth(username, formWidth),
+        context.drawCenteredString(font, font.plainSubstrByWidth(username, formWidth),
                 width / 2, avatarY + 74, 0xFFFFFFFF);
-        if (loading) {
-            loadingIndicator.render(context, mouseX, mouseY, delta);
-        } else {
-            int statusY = statusY();
-            var lines = textRenderer.wrapLines(status, formWidth);
-            int visibleLines = Math.max(0, (height - statusY - 8) / textRenderer.fontHeight);
-            for (int i = 0; i < Math.min(visibleLines, lines.size()); i++) context.drawCenteredTextWithShadow(textRenderer,
-                    lines.get(i), width / 2, statusY + i * textRenderer.fontHeight, 0xFFAAAAAA);
-        }
-        super.render(context, mouseX, mouseY, delta);
+        int statusY = avatarY + 160;
+        var lines = font.split(status, formWidth);
+        int visibleLines = Math.max(0, (height - statusY - 8) / font.lineHeight);
+        for (int i = 0; i < Math.min(visibleLines, lines.size()); i++) context.drawCenteredString(font,
+                lines.get(i), width / 2, statusY + i * font.lineHeight, 0xFFAAAAAA);
     }
 
-    @Override public void close() { client.setScreen(parent); }
+    @Override public void onClose() { minecraft.setScreen(parent); }
 
-    private static Text text(String key, Object... args) {
-        return Text.translatable("text.magicaland.mglskin." + key, args);
+    private static Component text(String key, Object... args) {
+        return Component.translatable("text.magicaland.mglskin." + key, args);
     }
 }

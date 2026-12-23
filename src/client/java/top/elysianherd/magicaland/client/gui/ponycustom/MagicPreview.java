@@ -2,12 +2,12 @@ package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.model.json.ModelTransformationMode;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.render.GlowingItem;
 import top.elysianherd.magicaland.client.render.ItemLevitation;
@@ -71,7 +71,7 @@ public final class MagicPreview {
         return active == null || ticks < 0 ? 0 : active.equip.progress(ticks / 20);
     }
 
-    static void draw(DrawContext context, ModelConfig config, double ticks, float progress) {
+    static void draw(GuiGraphics context, ModelConfig config, double ticks, float progress) {
         float size = MagicEquipMotion.scale(progress);
         if (active == null || size <= MagicEquipMotion.MIN_VISIBLE_SCALE) return;
         var target = MagicEquipMotion.springTarget(progress, false, false);
@@ -79,18 +79,18 @@ public final class MagicPreview {
         double flight = MagicEquipMotion.flight(progress);
         var point = ANCHOR.add(MagicEquipMotion.offset(progress, false, false))
                 .add(inertia.offset().multiply(flight));
-        var matrices = context.getMatrices();
-        var client = MinecraftClient.getInstance();
-        matrices.push();
+        var matrices = context.pose();
+        var client = Minecraft.getInstance();
+        matrices.pushPose();
         try {
             matrices.translate(point.x(), point.y(), point.z());
             ItemLevitation.applySway(matrices, active.motion.sway(flight, false));
             matrices.scale(size, size, size);
             GlowingItem.renderPreviewWithGlow(client.getItemRenderer(), active.item,
-                    ModelTransformationMode.THIRD_PERSON_RIGHT_HAND, matrices,
-                    context.getVertexConsumers(), null, 0xF000F0, 0, GlowingItem.getGlowColor(config));
+                    ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, matrices,
+                    context.bufferSource(), null, 0xF000F0, 0, GlowingItem.getGlowColor(config));
         } finally {
-            matrices.pop();
+            matrices.popPose();
         }
     }
 }

@@ -1,15 +1,13 @@
 package top.elysianherd.magicaland.client;
 
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
-import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.resource.ResourceType;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.KeyMapping;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import org.lwjgl.glfw.GLFW;
 import top.elysianherd.magicaland.client.api.AppearanceOverrideState;
 import top.elysianherd.magicaland.client.config.Config;
@@ -20,6 +18,13 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 import top.elysianherd.magicaland.client.render.*;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
+import top.elysianherd.magicaland.client.animation.ClientIdle;
+import top.elysianherd.magicaland.client.animation.ClientWeather;
+import top.elysianherd.magicaland.client.animation.ClientBrake;
+import top.elysianherd.magicaland.client.animation.ClientAirMotion;
+import top.elysianherd.magicaland.client.animation.ClientAetherFlight;
+import top.elysianherd.magicaland.client.animation.ClientSwim;
+import top.elysianherd.magicaland.client.animation.ClientWingFlight;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.sound.MagicHeldItemSounds;
@@ -28,11 +33,14 @@ import top.elysianherd.magicaland.client.sound.PonyHoofSounds;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
-public class Client implements ClientModInitializer {
-    private static KeyBinding configKeyBinding;
+@Mod(value = "magicaland", dist = Dist.CLIENT)
+public final class Client {
+    private static KeyMapping configKeyBinding;
 
-    @Override
-    public void onInitializeClient() {
+    public Client(IEventBus modBus, ModContainer container) {
+        ClientEvents.init(modBus);
+        container.registerExtensionPoint(IConfigScreenFactory.class,
+                (mod, parent) -> new ConfigScreen(parent));
         Config.load();
         AppearanceOverrideState.init();
         BodyTintTextures.init();
@@ -43,42 +51,46 @@ public class Client implements ClientModInitializer {
         GlowingItem.initLevitation();
         EyeTintTextures.init();
         TransformationParticles.init();
-        ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-            @Override public Identifier getFabricId() { return new Identifier("magicaland", "expressions"); }
-            @Override public void reload(ResourceManager manager) {
-                try (var input = manager.getResourceOrThrow(new Identifier("magicaland", "expressions.json")).getInputStream();
-                     var reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
-                    PonyExpressions.reload(reader);
-                } catch (Exception e) {
-                    org.slf4j.LoggerFactory.getLogger(Client.class).error("表情库加载失败，保留上一份有效配置", e);
-                }
+        ClientEvents.onReload(ResourceLocation.fromNamespaceAndPath("magicaland", "expressions"), manager -> {
+            try (var input = manager.getResourceOrThrow(ResourceLocation.fromNamespaceAndPath("magicaland", "expressions.json")).open();
+                 var reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
+                PonyExpressions.reload(reader);
+            } catch (Exception e) {
+                org.slf4j.LoggerFactory.getLogger(Client.class).error("表情库加载失败，保留上一份有效配置", e);
             }
         });
         ModelManager.init();
+        ClientSwim.register();
+        ClientAetherFlight.register();
         MagicHeldItemSounds.init();
+        ClientAirMotion.register();
+        ClientWingFlight.register();
+        ClientBrake.register();
         PonyHeldItems.register();
         PonyDirectionalGait.register();
-        PonyHoofSounds.init();
 
         // 注册客户端网络处理
         ClientNetworkHandler.register();
         EmoteClient.register();
         EmoteWheelScreen.register();
         PonyFlightVisuals.register();
+        ClientWeather.register();
+        ClientIdle.register();
+        PonyHoofSounds.init();
         PonyTridentVisuals.register();
         UnicornFlightRim.init();
 
-        configKeyBinding = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        configKeyBinding = ClientEvents.key(new KeyMapping(
                 "key.magicaland.config",
-                InputUtil.Type.KEYSYM,
+                InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_F9,
                 "category.magicaland.keys"));
 
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (configKeyBinding.wasPressed()) {
-                if (!(client.currentScreen instanceof ConfigScreen)
+        ClientEvents.onTick(client -> {
+            while (configKeyBinding.consumeClick()) {
+                if (!(client.screen instanceof ConfigScreen)
                         && !ModelManager.isEditing())
-                    client.setScreen(new ConfigScreen(client.currentScreen));
+                    client.setScreen(new ConfigScreen(client.screen));
             }
         });
     }

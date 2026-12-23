@@ -1,24 +1,30 @@
 package top.elysianherd.magicaland.client.render;
 
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.AbstractClientPlayerEntity;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.model.json.ModelTransformationMode;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.item.*;
-import net.minecraft.util.Arm;
-import net.minecraft.util.Hand;
-import net.minecraft.util.UseAction;
-import net.minecraft.util.math.RotationAxis;
+import top.elysianherd.magicaland.client.ClientEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.world.item.ItemDisplayContext;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.world.item.*;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.UseAnim;
+import com.mojang.math.Axis;
 import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.util.RenderUtils;
+import software.bernie.geckolib.util.RenderUtil;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
+import top.elysianherd.magicaland.client.animation.ClientWingFlight;
+import top.elysianherd.magicaland.client.animation.ClientIdle;
+import top.elysianherd.magicaland.client.animation.ClientWeather;
+import top.elysianherd.magicaland.client.animation.ClientBrake;
+import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.emote.EmoteClient;
 import top.elysianherd.magicaland.emote.EmoteDefinitions;
+import top.elysianherd.magicaland.idle.IdleSchedule;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 
 import java.util.Map;
@@ -27,44 +33,44 @@ import java.util.WeakHashMap;
 /** 非魔法持物只影响模型展示，沿用玩家已有的主副手与挥动状态。 */
 public final class PonyHeldItems {
     public enum Grip { NONE, MOUTH, HOOF, SHIELD, CARRY, WING, FOOD, AIR, SATCHEL }
-    public record Consumption(Hand hand, UseAction action, float ticks) {
-        public static final Consumption NONE = new Consumption(null, UseAction.NONE, 0);
+    public record Consumption(InteractionHand hand, UseAnim action, float ticks) {
+        public static final Consumption NONE = new Consumption(null, UseAnim.NONE, 0);
         float pitch() {
-            if (hand == null || (action != UseAction.EAT && action != UseAction.DRINK)) return 0;
-            double phase = ticks * Math.PI * 2 / (action == UseAction.DRINK ? 10 : 8);
-            return (float) Math.toRadians(action == UseAction.DRINK ? 28 + 2 * Math.sin(phase) : 24 + 3 * Math.sin(phase));
+            if (hand == null || (action != UseAnim.EAT && action != UseAnim.DRINK)) return 0;
+            double phase = ticks * Math.PI * 2 / (action == UseAnim.DRINK ? 10 : 8);
+            return (float) Math.toRadians(action == UseAnim.DRINK ? 28 + 2 * Math.sin(phase) : 24 + 3 * Math.sin(phase));
         }
     }
-    public record Frame(AbstractClientPlayerEntity player, ItemStack main, ItemStack off,
-                        Grip mainGrip, Grip offGrip, boolean mainLeft, float swing, Hand swingingHand,
+    public record Frame(AbstractClientPlayer player, ItemStack main, ItemStack off,
+                        Grip mainGrip, Grip offGrip, boolean mainLeft, float swing, InteractionHand swingingHand,
                         Consumption consumption, boolean ground, boolean wings, PonyCarryMotion.Transfer transfer) {
-        public static final Frame NONE = new Frame(null, ItemStack.EMPTY, ItemStack.EMPTY, Grip.NONE, Grip.NONE, false, 0, Hand.MAIN_HAND, Consumption.NONE, false, false, PonyCarryMotion.Transfer.NONE);
+        public static final Frame NONE = new Frame(null, ItemStack.EMPTY, ItemStack.EMPTY, Grip.NONE, Grip.NONE, false, 0, InteractionHand.MAIN_HAND, Consumption.NONE, false, false, PonyCarryMotion.Transfer.NONE);
         boolean flying() { return mainGrip == Grip.AIR || offGrip == Grip.AIR; }
         boolean hasSatchel() {
             return offGrip == Grip.SATCHEL || ground && !wings && offGrip == Grip.HOOF && stowable(off);
         }
         ItemStack stowedItem() { return offGrip == Grip.SATCHEL ? off : ItemStack.EMPTY; }
-        Hand airHand() {
-            return offGrip == Grip.AIR || main.isEmpty() && offGrip == Grip.WING ? Hand.OFF_HAND : Hand.MAIN_HAND;
+        InteractionHand airHand() {
+            return offGrip == Grip.AIR || main.isEmpty() && offGrip == Grip.WING ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         }
-        ItemStack airItem() { return airHand() == Hand.OFF_HAND ? off : main; }
+        ItemStack airItem() { return airHand() == InteractionHand.OFF_HAND ? off : main; }
         Item singleItem() {
             if (main.isEmpty() == off.isEmpty()) return null;
             if (!flying() && mainGrip != Grip.CARRY && mainGrip != Grip.WING && offGrip != Grip.WING) return null;
             var stack = airItem();
-            return stack.isEmpty() || stack.isOf(Items.SPYGLASS) ? null : stack.getItem();
+            return stack.isEmpty() || stack.is(Items.SPYGLASS) ? null : stack.getItem();
         }
-        boolean feeding(Hand hand) {
+        boolean feeding(InteractionHand hand) {
             if (hand == null) return false;
-            Grip grip = hand == Hand.MAIN_HAND ? mainGrip : offGrip;
+            Grip grip = hand == InteractionHand.MAIN_HAND ? mainGrip : offGrip;
             return grip == Grip.FOOD || grip == Grip.WING || grip == Grip.AIR;
         }
         PonyCarryMotion.Meal activeMeal() {
             if (!feeding(consumption.hand())) return PonyCarryMotion.Meal.NONE;
-            var stack = player.getActiveItem();
-            var food = stack.getItem().getFoodComponent();
+            var stack = player.getUseItem();
+            var food = stack.getFoodProperties(player);
             return PonyCarryMotion.Meal.active(consumption.hand(), consumption.action(), consumption.ticks(),
-                    Math.max(1, stack.getMaxUseTime()), food != null && food.isSnack());
+                    Math.max(1, stack.getUseDuration(player)), food != null && food.eatDurationTicks() < 32);
         }
         public boolean raises(boolean left) {
             return supports(left) || transfer.left() == left && transfer.raise() > .05f;
@@ -73,13 +79,13 @@ public final class PonyHeldItems {
             return mainLeft == left && hoof(mainGrip) || mainLeft != left && hoof(offGrip);
         }
         public float mouthSwing() {
-            return swingingHand == Hand.MAIN_HAND && mainGrip == Grip.MOUTH
-                    || swingingHand == Hand.OFF_HAND && offGrip == Grip.MOUTH ? swing : 0;
+            return swingingHand == InteractionHand.MAIN_HAND && mainGrip == Grip.MOUTH
+                    || swingingHand == InteractionHand.OFF_HAND && offGrip == Grip.MOUTH ? swing : 0;
         }
         float consumingPitch(boolean left) {
             boolean main = mainLeft == left;
             return (main ? mainGrip : offGrip) == Grip.HOOF
-                    && consumption.hand() == (main ? Hand.MAIN_HAND : Hand.OFF_HAND) ? consumption.pitch() : 0;
+                    && consumption.hand() == (main ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND) ? consumption.pitch() : 0;
         }
     }
 
@@ -91,7 +97,7 @@ public final class PonyHeldItems {
 
     public static boolean mouthItem(ItemStack stack) {
         Item item = stack.getItem();
-        return !stack.isEmpty() && (item instanceof ToolItem || item instanceof TridentItem
+        return !stack.isEmpty() && (item instanceof TieredItem || item instanceof TridentItem
                 || item instanceof ShearsItem || item instanceof FishingRodItem || item instanceof FlintAndSteelItem
                 || item instanceof BrushItem);
     }
@@ -100,21 +106,21 @@ public final class PonyHeldItems {
         if (stack.getItem() instanceof ShieldItem) return Grip.SHIELD;
         return mouthAvailable && mouthItem(stack) ? Grip.MOUTH : Grip.HOOF;
     }
-    private static final Map<AbstractClientPlayerEntity, PonyCarryMotion> MOTION = new WeakHashMap<>();
+    private static final Map<AbstractClientPlayer, PonyCarryMotion> MOTION = new WeakHashMap<>();
 
     public static void register() {
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.world == null || !Config.getInstance().replacePlayerModel) {
+        ClientEvents.onTick(client -> {
+            if (client.level == null || !Config.getInstance().replacePlayerModel) {
                 MOTION.clear();
                 PonyBodyYaw.clear();
                 return;
             }
             if (client.isPaused()) return;
-            MOTION.keySet().removeIf(p -> p.isRemoved() || p.getWorld() != client.world);
-            for (var player : client.world.getPlayers()) {
+            MOTION.keySet().removeIf(p -> p.isRemoved() || p.level() != client.level);
+            for (var player : client.level.players()) {
                 if (player.isUsingItem() || PonyBodyYaw.tracking(player))
                     PonyBodyYaw.tick(player, groundPose(player));
-                if (player.getMainHandStack().isEmpty() && player.getOffHandStack().isEmpty()
+                if (player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty()
                         && !player.isUsingItem() && !MOTION.containsKey(player)) continue;
                 var frame = frame(player, PonyFlightVisuals.config(player), 0);
                 if (!frame.ground && !frame.flying()) {
@@ -132,18 +138,25 @@ public final class PonyHeldItems {
                     continue;
                 }
                 if (state == null) state = MOTION.computeIfAbsent(player, p -> new PonyCarryMotion());
-                var old = state.hand() == null ? ItemStack.EMPTY : player.getStackInHand(state.hand());
+                var old = state.hand() == null ? ItemStack.EMPTY : player.getItemInHand(state.hand());
 
-                Hand glass = frame.flying() && frame.airItem().isOf(Items.SPYGLASS) ? frame.airHand() : null;
-                state.flight(player.age, frame.flying(), active ? null : item,
-                        glass, glass != null && player.isUsingItem() && player.getActiveHand() == glass);
-                state.observe(player.age, frame.mainGrip == Grip.CARRY && !active ? frame.main.getItem() : null,
-                        supportLeft(frame.mainLeft, frame.offGrip), frame.flying() || moving(player), active ? player.getActiveItem().getItem() : null,
+                InteractionHand glass = frame.flying() && frame.airItem().is(Items.SPYGLASS) ? frame.airHand() : null;
+                state.flight(player.tickCount, frame.flying(), active ? null : item,
+                        glass, glass != null && player.isUsingItem() && player.getUsedItemHand() == glass);
+                // 蹄托进食沿用起步时的交接，食物留在原蹄上直到送到嘴边。
+                boolean feeding = frame.mainGrip == Grip.FOOD;
+                boolean carrying = feeding || frame.mainGrip == Grip.CARRY && !active;
+                state.observe(player.tickCount, carrying ? frame.main.getItem() : null,
+                        supportLeft(frame.mainLeft, frame.offGrip), feeding || frame.flying() || moving(player)
+                                || ClientAirMotion.clip(player) != null || ClientBrake.clip(player) != null
+                                || ClientWeather.needsHooves(player)
+                                || ClientIdle.action(player) == IdleSchedule.Action.SCRATCH,
+                        active ? player.getUseItem().getItem() : null,
                         use, sameMeal(frame, state) && remainder(old, state));
-                boolean dash = frame.wings && item != null && frame.flying() && PonyFlightVisuals.sprinting(player);
-                boolean busy = !frame.flying() || state.meal(player.age).hand() != null
-                        || Float.isFinite(state.passTime(player.age, item));
-                state.sprint.observe(player.age, frame.wings ? item : null, dash, busy);
+                boolean dash = frame.wings && item != null && frame.flying() && ClientWingFlight.dashing(player);
+                boolean busy = !frame.flying() || state.meal(player.tickCount).hand() != null
+                        || Float.isFinite(state.passTime(player.tickCount, item));
+                state.sprint.observe(player.tickCount, frame.wings ? item : null, dash, busy);
             }
         });
     }
@@ -154,31 +167,36 @@ public final class PonyHeldItems {
 
     private static boolean remainder(ItemStack stack, PonyCarryMotion state) {
         return stack.isEmpty() || stack.getItem() == state.food()
-                || stack.isOf(Items.GLASS_BOTTLE) || stack.isOf(Items.BUCKET) || stack.isOf(Items.BOWL);
+                || stack.is(Items.GLASS_BOTTLE) || stack.is(Items.BUCKET) || stack.is(Items.BOWL);
     }
 
-    private static boolean moving(AbstractClientPlayerEntity player) {
-        if (player == MinecraftClient.getInstance().player)
-            return player.forwardSpeed != 0 || player.sidewaysSpeed != 0;
-        String action = ClientNetworkHandler.getRemoteAnimation(player.getUuid(), "controller");
+    private static boolean moving(AbstractClientPlayer player) {
+        if (player == Minecraft.getInstance().player)
+            return player.zza != 0 || player.xxa != 0;
+        String action = ClientNetworkHandler.getRemoteAnimation(player.getUUID(), "controller");
         if (action != null && !action.isEmpty())
             return action.contains("walk") || action.equals("run") || PonyDirectionalGait.sneaking(action);
-        return Math.abs(player.getX() - player.prevX) + Math.abs(player.getZ() - player.prevZ) > .001;
+        return Math.abs(player.getX() - player.xo) + Math.abs(player.getZ() - player.zo) > .001;
     }
 
-    static boolean flat(ItemStack stack, AbstractClientPlayerEntity player) {
-        return !MinecraftClient.getInstance().getItemRenderer().getModel(stack, player.getWorld(), player, player.getId()).hasDepth();
+    public static boolean needsHoofSupport(AbstractClientPlayer player) {
+        Frame pose = frame(player, PonyFlightVisuals.config(player), 0);
+        return hoof(pose.mainGrip) || hoof(pose.offGrip);
+    }
+
+    static boolean flat(ItemStack stack, AbstractClientPlayer player) {
+        return !Minecraft.getInstance().getItemRenderer().getModel(stack, player.level(), player, player.getId()).isGui3d();
     }
 
     static Grip groundGrip(ItemStack stack, Grip grip, boolean primary, boolean mouthFree, boolean wing, boolean using) {
-        if (grip != Grip.HOOF || mouthItem(stack) || stack.getItem() instanceof RangedWeaponItem) return grip;
+        if (grip != Grip.HOOF || mouthItem(stack) || stack.getItem() instanceof ProjectileWeaponItem) return grip;
         if (wing && (!using || mouthFree)) return Grip.WING;
         if (!primary || !mouthFree) return Grip.HOOF;
         return using ? Grip.FOOD : Grip.CARRY;
     }
 
     static boolean stowable(ItemStack stack) {
-        return grip(stack, true) == Grip.HOOF && !(stack.getItem() instanceof RangedWeaponItem);
+        return grip(stack, true) == Grip.HOOF && !(stack.getItem() instanceof ProjectileWeaponItem);
     }
 
     static boolean canClamp(ItemStack stack) {
@@ -187,37 +205,37 @@ public final class PonyHeldItems {
 
     static PonyCarryMotion motion(Frame frame) { return MOTION.get(frame.player); }
 
-    private static boolean groundPose(AbstractClientPlayerEntity player) {
+    private static boolean groundPose(AbstractClientPlayer player) {
         if (!PonyFlightVisuals.eligible(player) || player.isSwimming()
                 || PonyFlightVisuals.flying(player) || !EmoteClient.action(player).isEmpty()) return false;
-        if (player == MinecraftClient.getInstance().player) return true;
-        String action = ClientNetworkHandler.getRemoteAnimation(player.getUuid(), "controller");
+        if (player == Minecraft.getInstance().player) return true;
+        String action = ClientNetworkHandler.getRemoteAnimation(player.getUUID(), "controller");
         return !"swim".equals(action) && !"swim_hold".equals(action);
     }
 
-    public static Frame frame(AbstractClientPlayerEntity player, ModelConfig config, float partialTick) {
+    public static Frame frame(AbstractClientPlayer player, ModelConfig config, float partialTick) {
         if (config == null || config.showHorn || player == null || !player.isAlive()
                 || player.isInvisible() || player.isSpectator() || player.isSleeping()) return Frame.NONE;
-        var main = player.getMainHandStack();
-        var off = player.getOffHandStack();
-        var use = consumption(player.isUsingItem(), player.getActiveHand(), player.getActiveItem(),
-                player.getItemUseTimeLeft(), partialTick);
+        var main = player.getMainHandItem();
+        var off = player.getOffhandItem();
+        var use = consumption(player, player.isUsingItem(), player.getUsedItemHand(), player.getUseItem(),
+                player.getUseItemRemainingTicks(), partialTick);
         Grip primary = grip(main, true), secondary = grip(off, primary != Grip.MOUTH);
         boolean ground = groundPose(player);
         String emote = EmoteClient.action(player);
         boolean air = !ground && !player.isSwimming() && PonyFlightVisuals.flying(player) && emote.isEmpty();
         boolean wings = (ground || air) && config.showWings;
         if (ground) {
-            if (!wings && stowable(off) && !(player.isUsingItem() && player.getActiveHand() == Hand.OFF_HAND))
+            if (!wings && stowable(off) && !(player.isUsingItem() && player.getUsedItemHand() == InteractionHand.OFF_HAND))
                 secondary = Grip.SATCHEL;
             else
                 secondary = groundGrip(off, secondary, false, primary != Grip.MOUTH,
-                        wings && secondary == Grip.HOOF && flat(off, player), use.hand() == Hand.OFF_HAND);
+                        wings && secondary == Grip.HOOF && flat(off, player), use.hand() == InteractionHand.OFF_HAND);
             primary = groundGrip(main, primary, true, secondary != Grip.MOUTH,
-                    wings && primary == Grip.HOOF && flat(main, player), use.hand() == Hand.MAIN_HAND);
-            if (secondary == Grip.WING && use.hand() == Hand.OFF_HAND && primary == Grip.CARRY)
+                    wings && primary == Grip.HOOF && flat(main, player), use.hand() == InteractionHand.MAIN_HAND);
+            if (secondary == Grip.WING && use.hand() == InteractionHand.OFF_HAND && primary == Grip.CARRY)
                 primary = Grip.HOOF;
-        } else if ("nod".equals(emote) || "shake".equals(emote) || EmoteDefinitions.reaction(emote)) {
+        } else if ("wave".equals(emote) || "nod".equals(emote) || "shake".equals(emote) || EmoteDefinitions.reaction(emote)) {
             // 动作占用前蹄时保留嘴里的工具与挎包，暂停蹄托持物。
             if (hoof(primary)) primary = Grip.NONE;
             if (!config.showWings && stowable(off)) secondary = Grip.SATCHEL;
@@ -225,19 +243,19 @@ public final class PonyHeldItems {
         } else if (air) {
             if (off.isEmpty() && canClamp(main)) primary = Grip.AIR;
             else if (main.isEmpty() && canClamp(off)) secondary = Grip.AIR;
-            else if (main.isOf(Items.SPYGLASS) && (!off.isOf(Items.SPYGLASS)
-                    || !player.isUsingItem() || player.getActiveHand() != Hand.OFF_HAND)) primary = Grip.AIR;
-            else if (off.isOf(Items.SPYGLASS)) secondary = Grip.AIR;
+            else if (main.is(Items.SPYGLASS) && (!off.is(Items.SPYGLASS)
+                    || !player.isUsingItem() || player.getUsedItemHand() != InteractionHand.OFF_HAND)) primary = Grip.AIR;
+            else if (off.is(Items.SPYGLASS)) secondary = Grip.AIR;
         }
         var state = MOTION.get(player);
-        double tick = player.age + (double) partialTick;
-        boolean mainLeft = player.getMainArm() == Arm.LEFT;
-        var transfer = primary == Grip.CARRY && state != null
+        double tick = player.tickCount + (double) partialTick;
+        boolean mainLeft = player.getMainArm() == HumanoidArm.LEFT;
+        var transfer = (primary == Grip.CARRY || primary == Grip.FOOD) && state != null
                 ? state.transfer(tick, main.getItem(), supportLeft(mainLeft, secondary)) : PonyCarryMotion.Transfer.NONE;
         if (primary == Grip.AIR && state != null && !main.isEmpty() && use.hand() == null)
             transfer = state.launchTransfer(tick, main.getItem());
         return new Frame(player, main, off, primary, secondary, mainLeft,
-                player.getHandSwingProgress(partialTick), player.preferredHand == null ? Hand.MAIN_HAND : player.preferredHand,
+                player.getAttackAnim(partialTick), player.swingingArm == null ? InteractionHand.MAIN_HAND : player.swingingArm,
                 use, ground, wings, transfer);
     }
 
@@ -245,64 +263,65 @@ public final class PonyHeldItems {
         var state = MOTION.get(frame.player);
         if (frame.consumption.hand() != null) return frame.activeMeal();
         if (state == null || state.hand() == null || !sameMeal(frame, state)) return PonyCarryMotion.Meal.NONE;
-        var stack = frame.player.getStackInHand(state.hand());
-        Grip grip = state.hand() == Hand.MAIN_HAND ? frame.mainGrip : frame.offGrip;
+        var stack = frame.player.getItemInHand(state.hand());
+        Grip grip = state.hand() == InteractionHand.MAIN_HAND ? frame.mainGrip : frame.offGrip;
         if (hoof(grip) || grip == Grip.MOUTH || grip == Grip.SATCHEL || !remainder(stack, state))
             return PonyCarryMotion.Meal.NONE;
         return state.meal(tick);
     }
 
-    static Consumption consumption(boolean using, Hand hand, ItemStack stack, int timeLeft, float partialTick) {
+    static Consumption consumption(AbstractClientPlayer player, boolean using, InteractionHand hand, ItemStack stack, int timeLeft, float partialTick) {
         if (!using || hand == null || stack.isEmpty() || timeLeft <= 0) return Consumption.NONE;
-        UseAction action = stack.getUseAction();
-        if (action != UseAction.EAT && action != UseAction.DRINK) return Consumption.NONE;
+        UseAnim action = stack.getUseAnimation();
+        if (action != UseAnim.EAT && action != UseAnim.DRINK) return Consumption.NONE;
         float partial = Float.isFinite(partialTick) ? Math.max(0, Math.min(1, partialTick)) : 0;
-        float ticks = Math.max(0, Math.min(stack.getMaxUseTime(), stack.getMaxUseTime() - timeLeft + partial));
+        int duration = stack.getUseDuration(player);
+        float ticks = Math.max(0, Math.min(duration, duration - timeLeft + partial));
         return new Consumption(hand, action, ticks);
     }
 
-    static void renderAtBone(MatrixStack matrices, GeoBone bone, VertexConsumerProvider buffers,
+    static void renderAtBone(PoseStack matrices, GeoBone bone, MultiBufferSource buffers,
                              Frame frame, int light, int overlay) {
         if (frame.player == null || bone.isHidden()) return;
         renderHand(matrices, bone, buffers, frame, frame.main, frame.mainGrip, frame.mainLeft, light, overlay, 0);
         renderHand(matrices, bone, buffers, frame, frame.off, frame.offGrip, !frame.mainLeft, light, overlay, 1);
     }
 
-    private static void renderHand(MatrixStack matrices, GeoBone bone, VertexConsumerProvider buffers,
+    private static void renderHand(PoseStack matrices, GeoBone bone, MultiBufferSource buffers,
                                    Frame frame, ItemStack stack, Grip grip, boolean left, int light, int overlay, int hand) {
         if (grip != Grip.MOUTH && !hoof(grip)) return;
         String anchor = grip == Grip.MOUTH ? "Head" : left ? "LFrontHoof" : "RFrontHoof";
         if (!anchor.equals(bone.getName())) return;
-        matrices.push();
+        matrices.pushPose();
         try {
-            RenderUtils.prepMatrixForBone(matrices, bone);
+            RenderUtil.prepMatrixForBone(matrices, bone);
             if (grip == Grip.MOUTH) {
                 matrices.translate(0, 22.05 / 16, -11.5 / 16);
                 if (stack.getItem() instanceof TridentItem) {
-                    matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(left ? -12 : 12));
-                    matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(left ? 90 : -90));
+                    matrices.mulPose(Axis.YP.rotationDegrees(left ? -12 : 12));
+                    matrices.mulPose(Axis.ZP.rotationDegrees(left ? 90 : -90));
                     matrices.scale(.68f, .68f, .68f);
                     // NONE 使用三维三叉戟；抵消物品渲染偏移，让柄中段落在嘴边。
                     matrices.translate(.5, 1.40625, .5);
                 } else {
-                    matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(left ? -15 : 15));
-                    matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(left ? 25 : -25));
+                    matrices.mulPose(Axis.YP.rotationDegrees(left ? -15 : 15));
+                    matrices.mulPose(Axis.ZP.rotationDegrees(left ? 25 : -25));
                     matrices.scale(.68f, .68f, .68f);
                     // 普通工具的柄靠近图标左下角，把柄而非图标中心放到嘴边。
                     matrices.translate(.25, .25, 0);
                 }
             } else if (grip == Grip.SHIELD) {
                 matrices.translate((bone.getPivotX() + (left ? -2.8 : 2.8)) / 16, 1.5 / 16, -3.5 / 16);
-                matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(180));
-                matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(left ? -90 : 90));
+                matrices.mulPose(Axis.XP.rotationDegrees(180));
+                matrices.mulPose(Axis.YP.rotationDegrees(left ? -90 : 90));
                 matrices.scale(.65f, .65f, .65f);
             } else {
                 matrices.translate(bone.getPivotX() / 16, -3.6 / 16, -3.5 / 16);
-                matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(180));
+                matrices.mulPose(Axis.XP.rotationDegrees(180));
                 matrices.scale(.45f, .45f, .45f);
             }
-            MinecraftClient.getInstance().getItemRenderer().renderItem(frame.player, stack, ModelTransformationMode.NONE,
-                    left, matrices, buffers, frame.player.getWorld(), light, overlay, frame.player.getId() * 2 + hand);
-        } finally { matrices.pop(); }
+            Minecraft.getInstance().getItemRenderer().renderStatic(frame.player, stack, ItemDisplayContext.NONE,
+                    left, matrices, buffers, frame.player.level(), light, overlay, frame.player.getId() * 2 + hand);
+        } finally { matrices.popPose(); }
     }
 }

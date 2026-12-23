@@ -31,7 +31,7 @@ public final class EmoteDefinitions {
     }
 
     public static int durationTicks(String action) {
-        if ("wave".equals(action)) return TRANSITION_TICKS + 35;
+        if ("wave".equals(action)) return TRANSITION_TICKS + 40;
         if ("ballet".equals(action)) return TRANSITION_TICKS + 160;
         if ("nod".equals(action)) return TRANSITION_TICKS + 24;
         if ("shake".equals(action)) return TRANSITION_TICKS + 28;

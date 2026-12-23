@@ -1,12 +1,13 @@
 package top.elysianherd.magicaland;
 
-import net.fabricmc.api.ModInitializer;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
 import top.elysianherd.magicaland.network.NetworkHandler;
 
-public class Magical_Land implements ModInitializer {
-
-    @Override
-    public void onInitialize() {
+@Mod("magicaland")
+public final class Magical_Land {
+    public Magical_Land(IEventBus modBus) {
+        modBus.addListener(NetworkHandler::registerPayloads);
         NetworkHandler.registerServer();
     }
 }

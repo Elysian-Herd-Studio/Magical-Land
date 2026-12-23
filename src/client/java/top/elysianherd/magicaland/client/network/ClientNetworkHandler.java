@@ -4,27 +4,35 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
-import net.minecraft.client.MinecraftClient;
-import top.elysianherd.magicaland.client.config.Config;
-import top.elysianherd.magicaland.client.config.ModelConfig;
-import top.elysianherd.magicaland.client.config.ModelManager;
-import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
-import top.elysianherd.magicaland.client.animation.ClientGaze;
-import top.elysianherd.magicaland.network.NetworkHandler;
-import top.elysianherd.magicaland.network.TransformationMessage;
-import top.elysianherd.magicaland.client.emote.EmoteClient;
-import top.elysianherd.magicaland.client.render.TransformationParticles;
-import top.elysianherd.magicaland.cutiemark.CutieMarkData;
-import top.elysianherd.magicaland.bodypaint.BodyPaintData;
-import top.elysianherd.magicaland.sound.HoofStepProtocol;
 
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.neoforged.neoforge.network.PacketDistributor;
+import top.elysianherd.magicaland.bodypaint.BodyPaintData;
+import top.elysianherd.magicaland.client.ClientEvents;
+import top.elysianherd.magicaland.client.animation.ClientGaze;
+import top.elysianherd.magicaland.client.animation.ClientIdle;
+import top.elysianherd.magicaland.client.animation.ClientWeather;
+import top.elysianherd.magicaland.client.animation.ClientBrake;
+import top.elysianherd.magicaland.client.config.Config;
+import top.elysianherd.magicaland.client.config.ModelConfig;
+import top.elysianherd.magicaland.client.config.ModelManager;
+import top.elysianherd.magicaland.client.emote.EmoteClient;
+import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
+import top.elysianherd.magicaland.client.render.TransformationParticles;
+import top.elysianherd.magicaland.cutiemark.CutieMarkData;
+import top.elysianherd.magicaland.emote.ServerEmotes;
+import top.elysianherd.magicaland.gaze.GazeMessage;
+import top.elysianherd.magicaland.idle.ServerIdle;
+import top.elysianherd.magicaland.idle.WeatherSnapshot;
+import top.elysianherd.magicaland.network.NetworkHandler;
+import top.elysianherd.magicaland.animation.SprintBrake;
+import top.elysianherd.magicaland.network.TransformationMessage;
+import top.elysianherd.magicaland.sound.HoofStepProtocol;
 
 public class ClientNetworkHandler {
 
@@ -36,8 +44,6 @@ public class ClientNetworkHandler {
     private static final Map<String, String> pendingAnimations = new ConcurrentHashMap<>();
     private static final GeckoPlayerAnimatable localAnimationTracker = new GeckoPlayerAnimatable();
 
-    private static int ticksSinceJoin = -1;
-    private static final int HANDSHAKE_TIMEOUT_TICKS = 60;
     private static final long MODEL_SEND_INTERVAL_NANOS = 100_000_000L;
     private static final long ANIMATION_SEND_INTERVAL_NANOS = 50_000_000L;
     private static String lastSentModelJson;
@@ -51,84 +57,73 @@ public class ClientNetworkHandler {
 
     public static boolean supportsHoofSteps() { return NetworkHandler.serverHasMod && serverHoofSteps; }
 
+    public static boolean supportsIdleSync() {
+        return lastSentModelJson != null && NetworkHandler.serverHasMod && Config.getInstance().broadcastOwnModel
+                && canSend(ServerIdle.Snapshot.TYPE);
+    }
+
+    public static boolean supportsWeatherSync() {
+        return lastSentModelJson != null && NetworkHandler.serverHasMod && Config.getInstance().broadcastOwnModel
+                && canSend(WeatherSnapshot.TYPE);
+    }
+
     public static void register() {
         ClientGaze.register();
 
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientEvents.onTick(client -> {
             flushPendingModelRemoval();
             flushPendingModel();
             flushPendingAnimations();
 
-            if (ticksSinceJoin >= 0) {
-                ticksSinceJoin++;
-                if (ticksSinceJoin > HANDSHAKE_TIMEOUT_TICKS) {
-                    ticksSinceJoin = -1;
-                }
-            }
             if (NetworkHandler.serverHasMod && Config.getInstance().broadcastOwnModel && client.player != null) {
                 localAnimationTracker.syncLocalAnimationState(client.player);
             }
         });
 
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
-            NetworkHandler.serverHasMod = false;
-            serverHoofSteps = false;
-            ticksSinceJoin = 0;
-            remoteModels.clear();
-            remoteAnimations.clear();
-            localAnimations.clear();
-            pendingAnimations.clear();
-            lastSentModelJson = null;
-            lastAppliedAppearance = GSON.toJson(ModelManager.getAppliedModel());
-            pendingModelJson = null;
-            pendingModelTransformation = false;
-            pendingModelRemoval = false;
-            lastModelSendNanos = 0L;
-            lastAnimationSendNanos = 0L;
-        });
+        ClientEvents.onJoin(client -> resetConnection(true));
+        ClientEvents.onDisconnect(client -> resetConnection(false));
 
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            NetworkHandler.serverHasMod = false;
-            serverHoofSteps = false;
-            ticksSinceJoin = -1;
-            remoteModels.clear();
-            remoteAnimations.clear();
-            localAnimations.clear();
-            pendingAnimations.clear();
-            lastSentModelJson = null;
-            lastAppliedAppearance = null;
-            pendingModelJson = null;
-            pendingModelTransformation = false;
-            pendingModelRemoval = false;
-            lastModelSendNanos = 0L;
-            lastAnimationSendNanos = 0L;
-            localAnimationTracker.setPlayer(null);
-        });
-
-        ClientPlayNetworking.registerGlobalReceiver(NetworkHandler.CHANNEL,
-                (client, handler, buf, responseSender) -> {
-                    String json;
+        NetworkHandler.setClientReceiver((payload, context) -> {
+            var client = Minecraft.getInstance();
+            if (client.getConnection() != context.listener()) return;
+            switch (payload) {
+                case NetworkHandler.Sync sync -> {
                     try {
-                        json = buf.readString(NetworkHandler.MAX_MESSAGE_LENGTH);
+                        if (sync.json().length() > NetworkHandler.MAX_MESSAGE_LENGTH) return;
+                        JsonElement parsed = JsonParser.parseString(sync.json());
+                        if (parsed.isJsonObject()) handleMessage(parsed.getAsJsonObject());
                     } catch (RuntimeException ignored) {
-                        return;
                     }
+                }
+                case GazeMessage gaze -> ClientGaze.receive(client, gaze);
+                case ServerIdle.Snapshot idle -> ClientIdle.receive(client, idle);
+                case WeatherSnapshot weather -> ClientWeather.receive(client, weather);
+                case ServerEmotes.Snapshot emote -> EmoteClient.receive(client, emote);
+                default -> { }
+            }
+        });
+    }
 
-                    JsonObject msg;
-                    try {
-                        JsonElement parsed = JsonParser.parseString(json);
-                        if (!parsed.isJsonObject()) {
-                            return;
-                        }
-                        msg = parsed.getAsJsonObject();
-                    } catch (RuntimeException ignored) {
-                        return;
-                    }
+    private static void resetConnection(boolean connected) {
+        NetworkHandler.serverHasMod = false;
+        serverHoofSteps = false;
+        remoteModels.clear();
+        remoteAnimations.clear();
+        localAnimations.clear();
+        pendingAnimations.clear();
+        lastSentModelJson = null;
+        lastAppliedAppearance = connected ? GSON.toJson(ModelManager.getAppliedModel()) : null;
+        pendingModelJson = null;
+        pendingModelTransformation = false;
+        pendingModelRemoval = false;
+        lastModelSendNanos = 0L;
+        lastAnimationSendNanos = 0L;
+        localAnimationTracker.setPlayer(null);
+    }
 
-                    client.execute(() -> {
-                        if (client.getNetworkHandler() == handler) handleMessage(msg);
-                    });
-                });
+    public static boolean canSend(CustomPacketPayload.Type<?> type) {
+        var connection = Minecraft.getInstance().getConnection();
+        return connection != null && connection.hasChannel(type);
     }
 
     public static void sendModelToServer() {
@@ -137,7 +132,7 @@ public class ClientNetworkHandler {
 
     public static void publishSavedModel() {
         ModelConfig config = ModelManager.getAppliedModel();
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         String appearance = config == null ? null : GSON.toJson(config);
         try {
             if (config != null && client.player != null
@@ -154,7 +149,7 @@ public class ClientNetworkHandler {
 
     private static void queueAppliedModel(boolean transformation) {
         if (!Config.getInstance().broadcastOwnModel || !NetworkHandler.serverHasMod
-                || !ClientPlayNetworking.canSend(NetworkHandler.CHANNEL)) {
+                || !canSend(NetworkHandler.Sync.TYPE)) {
             return;
         }
 
@@ -189,7 +184,7 @@ public class ClientNetworkHandler {
     public static void sendAnimation(String controller, String animation) {
         if (!Config.getInstance().broadcastOwnModel || !NetworkHandler.serverHasMod
                 || !NetworkHandler.isAllowedAnimation(controller, animation)
-                || !ClientPlayNetworking.canSend(NetworkHandler.CHANNEL)) {
+                || !canSend(NetworkHandler.Sync.TYPE)) {
             return;
         }
 
@@ -210,7 +205,7 @@ public class ClientNetworkHandler {
         pendingModelRemoval = false;
         lastSentModelJson = null;
 
-        if (!NetworkHandler.serverHasMod || !ClientPlayNetworking.canSend(NetworkHandler.CHANNEL)) {
+        if (!NetworkHandler.serverHasMod || !canSend(NetworkHandler.Sync.TYPE)) {
             return;
         }
 
@@ -244,7 +239,6 @@ public class ClientNetworkHandler {
                     NetworkHandler.serverHasMod = true;
                     serverHoofSteps = HoofStepProtocol.supported(msg);
                     ClientGaze.setServerSupported(msg.has("gaze_version") && msg.get("gaze_version").getAsInt() == 1);
-                    ticksSinceJoin = -1;
                     sendModelToServer();
                 }
                 case "model_update" -> {
@@ -253,13 +247,13 @@ public class ClientNetworkHandler {
                     ModelConfig config = parseRemoteModel(modelData);
                     if (uuid != null && config != null) {
                         ModelConfig previous = remoteModels.put(uuid, config);
-                        MinecraftClient client = MinecraftClient.getInstance();
-                        if (client.player != null && !uuid.equals(client.player.getUuid())
+                        Minecraft client = Minecraft.getInstance();
+                        if (client.player != null && !uuid.equals(client.player.getUUID())
                                 && TransformationMessage.requested(msg)
                                 && TransformationMessage.modelChanged(
                                         previous == null ? null : GSON.toJson(previous), GSON.toJson(config))) {
-                            TransformationParticles.play(client.world == null ? null
-                                    : client.world.getPlayerByUuid(uuid), config);
+                            TransformationParticles.play(client.level == null ? null
+                                    : client.level.getPlayerByUUID(uuid), config);
                         }
                     }
                 }
@@ -268,6 +262,10 @@ public class ClientNetworkHandler {
                     String controller = readString(msg, "controller", 32);
                     String animation = NetworkHandler.readAnimation(msg);
                     if (uuid != null && NetworkHandler.isAllowedAnimation(controller, animation)) {
+                        if ("controller".equals(controller)) {
+                            ClientBrake.receive(uuid, animation);
+                            if (SprintBrake.CLIPS.contains(animation)) animation = "idle";
+                        }
                         remoteAnimations.computeIfAbsent(uuid, ignored -> new ConcurrentHashMap<>())
                                 .put(controller, animation);
                     }
@@ -278,6 +276,9 @@ public class ClientNetworkHandler {
                         remoteModels.remove(uuid);
                         remoteAnimations.remove(uuid);
                         EmoteClient.remove(uuid);
+                        ClientIdle.remove(uuid);
+                        ClientWeather.remove(uuid);
+                        ClientBrake.remove(uuid);
                     }
                 }
                 default -> {
@@ -327,7 +328,7 @@ public class ClientNetworkHandler {
     private static void flushPendingModel() {
         if (pendingModelJson == null || !Config.getInstance().broadcastOwnModel
                 || !NetworkHandler.serverHasMod
-                || !ClientPlayNetworking.canSend(NetworkHandler.CHANNEL)) {
+                || !canSend(NetworkHandler.Sync.TYPE)) {
             return;
         }
         long now = System.nanoTime();
@@ -346,15 +347,14 @@ public class ClientNetworkHandler {
 
     private static void flushPendingModelRemoval() {
         if (!pendingModelRemoval || !NetworkHandler.serverHasMod
-                || !ClientPlayNetworking.canSend(NetworkHandler.CHANNEL)) {
+                || !canSend(NetworkHandler.Sync.TYPE)) {
             return;
         }
 
         JsonObject msg = new JsonObject();
         msg.addProperty("type", "model_remove");
         try {
-            ClientPlayNetworking.send(NetworkHandler.CHANNEL,
-                    PacketByteBufs.create().writeString(GSON.toJson(msg), NetworkHandler.MAX_MESSAGE_LENGTH));
+            PacketDistributor.sendToServer(new NetworkHandler.Sync(GSON.toJson(msg)));
             pendingModelRemoval = false;
         } catch (RuntimeException ignored) {
         }
@@ -367,8 +367,7 @@ public class ClientNetworkHandler {
         if (transformation) msg.addProperty("transform", true);
 
         try {
-            ClientPlayNetworking.send(NetworkHandler.CHANNEL,
-                    PacketByteBufs.create().writeString(GSON.toJson(msg), NetworkHandler.MAX_MESSAGE_LENGTH));
+            PacketDistributor.sendToServer(new NetworkHandler.Sync(GSON.toJson(msg)));
             lastSentModelJson = modelJson;
             lastModelSendNanos = System.nanoTime();
         } catch (RuntimeException ignored) {
@@ -380,7 +379,7 @@ public class ClientNetworkHandler {
     private static void flushPendingAnimations() {
         if (pendingAnimations.isEmpty() || !Config.getInstance().broadcastOwnModel
                 || !NetworkHandler.serverHasMod
-                || !ClientPlayNetworking.canSend(NetworkHandler.CHANNEL)) {
+                || !canSend(NetworkHandler.Sync.TYPE)) {
             return;
         }
 
@@ -395,8 +394,7 @@ public class ClientNetworkHandler {
         JsonObject msg = NetworkHandler.animationMessage(controller, animation);
 
         try {
-            ClientPlayNetworking.send(NetworkHandler.CHANNEL,
-                    PacketByteBufs.create().writeString(GSON.toJson(msg), NetworkHandler.MAX_MESSAGE_LENGTH));
+            PacketDistributor.sendToServer(new NetworkHandler.Sync(GSON.toJson(msg)));
             pendingAnimations.remove(controller, animation);
             lastAnimationSendNanos = System.nanoTime();
         } catch (RuntimeException ignored) {

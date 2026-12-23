@@ -1,8 +1,8 @@
 package top.elysianherd.magicaland.client.animation;
 
 import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.core.animation.Animation;
-import software.bernie.geckolib.core.keyframe.BoneAnimation;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.animation.keyframe.BoneAnimation;
 
 import java.util.Arrays;
 
@@ -33,7 +33,7 @@ public final class PonyHealthEars {
         return action != null && switch (action) {
             case "weary_walk", "slow_walk_earsdown", "slowed_walk_earsdown",
                     "sneaking", "sneak", "sneak_back", "sneak_left", "sneak_right",
-                    "pp_walk", "break" -> true;
+                    "pp_walk" -> true;
             default -> false;
         };
     }
@@ -59,7 +59,7 @@ public final class PonyHealthEars {
             reset();
             return Fold.NONE;
         }
-        float missing = 1 - Math.max(0, Math.min(1, health / maxHealth));
+        float missing = foldFor(Math.max(0, health / maxHealth));
         if (!Double.isFinite(last) || ticks < last || ticks - last > 5) {
             from = target = missing;
             changed = ticks;
@@ -81,9 +81,29 @@ public final class PonyHealthEars {
         return drop > 0 ? new Fold(drop, recovery) : Fold.NONE;
     }
 
+    static float foldFor(float health) {
+        if (health >= .75f) return 0;
+        if (health >= .5f) return .16f * smooth(3 - health * 4);
+        if (health >= .25f) return .16f + .56f * smooth(2 - health * 4);
+        return .72f + .28f * smooth(1 - health * 4);
+    }
+
+    private static float smooth(float t) {
+        return t * t * (3 - 2 * t);
+    }
+
+    // 半血以下逐渐改为向上抬耳，重伤时只留很小的颤动。
+    public float flickSpread() {
+        if (!Double.isFinite(last) || reserved) return 1;
+        float drop = amount(last);
+        if (drop <= .16f) return 1;
+        if (drop < .4f) return 1 - 1.85f * smooth((drop - .16f) / .24f);
+        return -.85f + .55f * smooth(Math.min(1, (drop - .4f) / .32f));
+    }
+
     private float amount(double ticks) {
         float t = (float) Math.min(1, (ticks - changed) / 4);
-        return from + (target - from) * t * t * (3 - 2 * t);
+        return from + (target - from) * smooth(t);
     }
 
     private static final class Ear {
@@ -114,7 +134,7 @@ public final class PonyHealthEars {
             z = hurt ? hitZ : bone.getRotZ();
             float t = (float) ((ticks - start) / (hurt ? 2 : 5));
             if (t < 1) {
-                t = t * t * (3 - 2 * t);
+                t = smooth(t);
                 x = fromX + (x - fromX) * t;
                 y = fromY + (y - fromY) * t;
                 z = fromZ + (z - fromZ) * t;
@@ -135,13 +155,9 @@ public final class PonyHealthEars {
             };
             if (limit == 0) return;
             float z = ear.getRotZ();
-            // 旧动作由 Gecko 线性复位，待机抽耳则随剩余血量减幅。
-            if (recovery < 1) {
-                ear.setRotZ(z + limit * drop * recovery);
-            } else {
-                ear.updateRotation(ear.getRotX() * (1 - drop), ear.getRotY() * (1 - drop),
-                        z + (limit - z) * drop);
-            }
+            float weight = drop * recovery;
+            ear.updateRotation(ear.getRotX() * (1 - weight), ear.getRotY() * (1 - weight),
+                    z + (limit - z) * weight);
         }
     }
 }

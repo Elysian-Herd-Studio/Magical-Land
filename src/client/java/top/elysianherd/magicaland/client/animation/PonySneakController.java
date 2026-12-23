@@ -1,23 +1,35 @@
 package top.elysianherd.magicaland.client.animation;
 
 import java.util.Map;
-import net.minecraft.client.network.AbstractClientPlayerEntity;
-import net.minecraft.entity.LivingEntity;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import top.elysianherd.magicaland.client.sound.PonyHoofCadence;
-import software.bernie.geckolib.core.animatable.GeoAnimatable;
-import software.bernie.geckolib.core.animatable.model.CoreGeoBone;
-import software.bernie.geckolib.core.animatable.model.CoreGeoModel;
-import software.bernie.geckolib.core.animation.AnimationState;
-import software.bernie.geckolib.core.state.BoneSnapshot;
+import software.bernie.geckolib.animatable.GeoAnimatable;
 import software.bernie.geckolib.cache.object.GeoBone;
+import software.bernie.geckolib.model.GeoModel;
+import software.bernie.geckolib.animation.AnimationState;
+import software.bernie.geckolib.animation.state.BoneSnapshot;
 
 /** 仅主动作使用连续的局部时钟；Gecko 的直接倍率会重新缩放已播放时间。 */
 public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnimationController<T> {
     private final PonyGaitTurn turn = new PonyGaitTurn();
+    private final WingFlightPose wingPose = new WingFlightPose();
+    private WingFlightMotion.Frame flight;
+    private final SwimPose swimPose = new SwimPose();
+    private SwimMotion.Frame swim;
+    private boolean automaticEyes;
+    private final AetherPose aetherPose = new AetherPose();
+    private WinglessFrame aether;
+    private Map<String, float[]> brakeStart;
+    private Map<String, float[]> airStart;
+    private PonyJumpAnimation.Frame air;
+    private double brakeTime = Double.NaN;
+    private WeatherPose.Frame weather;
+    private boolean leavingShake;
     private PonyDirectionalGait.Motion motion;
     private double previousTick = Double.NaN, playbackTick, playbackSpeed = 1;
     private PhaseObserver phaseObserver;
-    private Map<String, CoreGeoBone> processingBones;
+    private Map<String, GeoBone> processingBones;
     private Map<String, BoneSnapshot> processingSnapshots;
 
     @FunctionalInterface
@@ -41,7 +53,7 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
     public static double speed(String action, double limbSpeed, LivingEntity player) {
         action = PonyGroundGait.playbackClip(action, player);
         if (player != null && PonyDirectionalGait.moving(action)) {
-            var m = player instanceof AbstractClientPlayerEntity client ? PonyDirectionalGait.motion(client, action) : null;
+            var m = player instanceof AbstractClientPlayer client ? PonyDirectionalGait.motion(client, action) : null;
             if (m != null) return m.step;
             if (PonyDirectionalGait.sneaking(action)) return PonyDirectionalGait.speed(player, action);
         }
@@ -50,12 +62,32 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
         return PonyGroundGait.walkSpeed(player) / reference;
     }
 
-    public void followGait(AbstractClientPlayerEntity player, String action, float partial) {
+    public void followGait(AbstractClientPlayer player, String action, float partial) {
         motion = PonyDirectionalGait.motion(player, action);
         if (motion == null) return;
         // 相位由位移时钟提供。即使顶墙停步，Gecko 也需要推进以切换动作。
         setPlaybackSpeed(1);
         seekAnimation(motion.phase(partial));
+    }
+
+    public void flight(WingFlightMotion.Frame frame) { flight = frame; }
+
+    public void swim(SwimMotion.Frame frame, boolean automatic) {
+        swim = frame;
+        automaticEyes = automatic;
+    }
+
+    public void aether(WinglessFrame frame) { aether = frame; }
+
+    public void weather(WeatherPose.Frame frame) { weather = frame; }
+
+    public void followAir(PonyJumpAnimation.Frame frame) {
+        air = frame;
+        seekAnimation(frame.time());
+    }
+
+    public void beginBrake(double time) {
+        brakeTime = time;
     }
 
     public void setPlaybackSpeed(double speed) {
@@ -64,7 +96,7 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
 
     public void normalizeRootYawForTransition() {
         if (processingBones == null || processingSnapshots == null) return;
-        CoreGeoBone root = processingBones.get("Root");
+        GeoBone root = processingBones.get("Root");
         if (root == null) return;
         BoneSnapshot initial = root.getInitialSnapshot();
         float rest = initial == null ? 0 : initial.getRotY();
@@ -72,20 +104,6 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
         normalizeYaw(processingSnapshots.get("Root"), initial, rest);
         normalizeYaw(boneSnapshots.get("Root"), initial, rest);
         if (Float.isFinite(root.getRotY())) root.setRotY(shortestYaw(root.getRotY(), rest));
-    }
-
-    public void normalizeWaveRotationsForTransition() {
-        if (processingBones == null || processingSnapshots == null) return;
-        for (String name : new String[] {"LForeLeg", "RForeLeg", "LHindLeg", "RHindLeg"}) {
-            if (!(processingBones.get(name) instanceof GeoBone bone)) continue;
-            // 烘焙骨骼会被其他玩家复用，退场只读取本玩家的上一帧快照。
-            var rotation = PonyEmotePose.localRotation(bone, processingSnapshots);
-            if (!rotation.isFinite()) continue;
-            PonyEmotePose.setRotation(bone, rotation);
-            for (BoneSnapshot snapshot : new BoneSnapshot[] {processingSnapshots.get(name), boneSnapshots.get(name)})
-                if (snapshot != null && snapshot != bone.getInitialSnapshot())
-                    snapshot.updateRotation(bone.getRotX(), bone.getRotY(), bone.getRotZ());
-        }
     }
 
     private static void normalizeYaw(BoneSnapshot snapshot, BoneSnapshot initial, float rest) {
@@ -98,9 +116,18 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
     }
 
     @Override
-    public void process(CoreGeoModel<T> model, AnimationState<T> state, Map<String, CoreGeoBone> bones,
+    public void process(GeoModel<T> model, AnimationState<T> state, Map<String, GeoBone> bones,
                         Map<String, BoneSnapshot> snapshots, double tick, boolean crashOnMissingBone) {
         motion = null;
+        if (currentAnimation != null && "idle_shake".equals(currentAnimation.animation().name()))
+            leavingShake = true;
+        weather = null;
+        flight = null;
+        aether = null;
+        swim = null;
+        air = null;
+        brakeTime = Double.NaN;
+        boolean wasRunning = currentAnimation != null && "run".equals(currentAnimation.animation().name());
         if (Double.isFinite(tick) && (!Double.isFinite(previousTick) || tick > previousTick)) {
             if (!Double.isFinite(previousTick)) playbackTick = tick;
             else playbackTick += (tick - previousTick) * playbackSpeed;
@@ -114,7 +141,7 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
             double elapsed = playbackTick - tickOffset;
             if (length > 0 && elapsed >= length) tickOffset += Math.floor(elapsed / length) * length;
         }
-        Map<String, CoreGeoBone> previousBones = processingBones;
+        Map<String, GeoBone> previousBones = processingBones;
         Map<String, BoneSnapshot> previousSnapshots = processingSnapshots;
         processingBones = bones;
         processingSnapshots = snapshots;
@@ -131,6 +158,34 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
                     motion.previous == null ? null : model.getAnimation(animatable, motion.previous),
                     currentAnimation.animation(), boneAnimationQueues);
         } else turn.reset();
+        if (air != null && air.blend() < 1 && currentAnimation != null) {
+            if (airStart == null || air.blend() == 0) airStart = PonyGaitTurn.captureBrake(snapshots);
+            if (airStart != null) {
+                var pose = PonyReactionPose.sample(currentAnimation.animation(), air.time());
+                PonyGaitTurn.write(PonyGaitTurn.blend(airStart, pose, (float) air.blend()), boneAnimationQueues);
+            }
+        } else airStart = null;
+        if (brakeTime < 1.5 && animationState == State.RUNNING && currentAnimation != null) {
+            if (wasRunning) brakeStart = PonyGaitTurn.captureBrake(snapshots);
+            if (brakeStart != null) turn.blendBrake(brakeStart, currentAnimation.animation(), brakeTime, boneAnimationQueues);
+        } else brakeStart = null;
+        if (leavingShake && (animationState != State.TRANSITIONING || weather == null || weather.cut() < 0))
+            leavingShake = false;
+        if (weather != null && currentAnimation != null) {
+            if (leavingShake) WeatherPose.clearShakeStart(boneAnimationQueues);
+            WeatherPose.apply(weather, name -> model.getAnimation(animatable, name), boneAnimationQueues);
+        }
+        if (flight != null && currentAnimation != null && "wing_hover".equals(currentAnimation.animation().name())) {
+            wingPose.apply(flight, name -> model.getAnimation(animatable, name), snapshots, boneAnimationQueues);
+        } else wingPose.reset();
+        if (aether != null && currentAnimation != null && (aether.hoisted() ? "hoist_sway" : "aether_hover").equals(currentAnimation.animation().name())) {
+            aetherPose.apply(aether, name -> model.getAnimation(animatable, name), snapshots, boneAnimationQueues);
+        } else {
+            aetherPose.release(air, currentAnimation == null ? null : currentAnimation.animation(), tick, boneAnimationQueues);
+        }
+        if (swim != null && currentAnimation != null && "lake_rest".equals(currentAnimation.animation().name())) {
+            swimPose.apply(swim, automaticEyes, tick, name -> model.getAnimation(animatable, name), snapshots, boneAnimationQueues);
+        } else swimPose.leave(air, currentAnimation == null ? null : currentAnimation.animation(), tick, boneAnimationQueues);
         if (phaseObserver != null && animationState == State.RUNNING && currentAnimation != null) {
             phaseObserver.accept(currentAnimation.animation().name(),
                     Math.max(0, playbackTick - tickOffset) * getAnimationSpeed(), state.getPartialTick());

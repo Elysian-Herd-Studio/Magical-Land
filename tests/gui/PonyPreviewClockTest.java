@@ -6,14 +6,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import software.bernie.geckolib.constant.DataTickets;
-import software.bernie.geckolib.core.animation.AnimatableManager;
-import software.bernie.geckolib.core.animation.AnimationState;
+import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animation.AnimationState;
 import top.elysianherd.magicaland.client.animation.PonyIdleEars;
 
 public final class PonyPreviewClockTest {
     private static int checks;
 
     public static void main(String[] args) throws Exception {
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), java.util.Map.of());
+        net.minecraft.server.Bootstrap.bootStrap();
         clockEdges();
         List<String> reference = null;
         for (int fps : new int[] {20, 30, 60, 144}) {
@@ -105,9 +108,9 @@ public final class PonyPreviewClockTest {
                 "magic preview shares the pony transform, equip path and horn timing");
         check(custom.contains("ponyRenderer.close()") && custom.contains("ponyRenderer = null;")
                 && renderer.contains("ponyAnimatable.reset()"), "exit discards animation manager and model time together");
-        check(renderer.contains("prepareAnimationFrame(instanceId, state)") && renderer.contains("super.handleAnimations(animatable, instanceId, state)"),
+        check(renderer.contains("prepareAnimationFrame(instanceId, state)") && renderer.contains("super.handleAnimations(animatable, instanceId, state, partialTick)"),
                 "only the local preview model uses the custom tick");
-        check(!preview.contains("ClientNetworkHandler") && !preview.contains("getWorld()") && !preview.contains("player.age"),
+        check(!preview.contains("ClientNetworkHandler") && !preview.contains("player.level()") && !preview.contains("player.tickCount"),
                 "preview animation and ears have no world/network clock dependency");
         check(preview.contains("PonyIdleEarAnimations.raw(event.variant())") && !custom.contains("\"ear_parallel\""),
                 "preview reuses authored probabilistic ear variants rather than fixed old loop");

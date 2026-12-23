@@ -1,6 +1,6 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphics;
 import top.elysianherd.magicaland.client.gui.ponycustom.BodyPaintTools.Button;
 
 public final class PaintIcon {
@@ -41,15 +41,15 @@ public final class PaintIcon {
 
     private PaintIcon() {}
 
-    public static void brush(DrawContext context, int x, int y) {
+    public static void brush(GuiGraphics context, int x, int y) {
         draw(context, Button.BRUSH, x, y, true, 0xFFFFD788);
     }
 
-    public static void undo(DrawContext context, int x, int y, boolean enabled) {
+    public static void undo(GuiGraphics context, int x, int y, boolean enabled) {
         draw(context, Button.UNDO, x, y, enabled, 0);
     }
 
-    static void draw(DrawContext context, Button button, int x, int y, boolean enabled, int color) {
+    static void draw(GuiGraphics context, Button button, int x, int y, boolean enabled, int color) {
         String[] icon = switch (button) {
             case BRUSH -> BRUSH;
             case ERASE -> ERASE;

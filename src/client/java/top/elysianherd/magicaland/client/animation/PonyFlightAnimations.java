@@ -1,16 +1,15 @@
 package top.elysianherd.magicaland.client.animation;
 
-import com.eliotlash.mclib.math.Constant;
-import com.eliotlash.mclib.math.IValue;
-import software.bernie.geckolib.core.animation.Animation;
-import software.bernie.geckolib.core.animation.RawAnimation;
-import software.bernie.geckolib.core.keyframe.BoneAnimation;
-import software.bernie.geckolib.core.keyframe.Keyframe;
-import software.bernie.geckolib.core.keyframe.KeyframeStack;
-import software.bernie.geckolib.core.keyframe.event.data.CustomInstructionKeyframeData;
-import software.bernie.geckolib.core.keyframe.event.data.ParticleKeyframeData;
-import software.bernie.geckolib.core.keyframe.event.data.SoundKeyframeData;
-import software.bernie.geckolib.core.molang.expressions.MolangValue;
+import software.bernie.geckolib.loading.math.value.Constant;
+import software.bernie.geckolib.loading.math.MathValue;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.animation.keyframe.BoneAnimation;
+import software.bernie.geckolib.animation.keyframe.Keyframe;
+import software.bernie.geckolib.animation.keyframe.KeyframeStack;
+import software.bernie.geckolib.animation.keyframe.event.data.CustomInstructionKeyframeData;
+import software.bernie.geckolib.animation.keyframe.event.data.ParticleKeyframeData;
+import software.bernie.geckolib.animation.keyframe.event.data.SoundKeyframeData;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +19,23 @@ import java.util.Set;
 
 /** 保留起飞第一帧的四肢与关节补偿，去掉振翅带动的躯干节奏。 */
 public final class PonyFlightAnimations {
+    public static final String BLINK = "internal.wing_blink";
+    private static Animation blinkSource, blink;
+
+    // 眨眼保留眼皮和瞳孔缩放，眼珠位置随飞行方向变化。
+    public static Animation blink(Animation source) {
+        if (source == null) return null;
+        if (source != blinkSource) {
+            var bones = java.util.Arrays.stream(source.boneAnimations())
+                    .map(b -> new BoneAnimation(b.boneName(), b.rotationKeyFrames(),
+                            new KeyframeStack<>(), b.scaleKeyFrames()))
+                    .toArray(BoneAnimation[]::new);
+            blink = new Animation(BLINK, source.length(), source.loopType(), bones, source.keyFrames());
+            blinkSource = source;
+        }
+        return blink;
+    }
+
     public static final String NAME = "internal.levitate";
     public static final RawAnimation RAW = RawAnimation.begin().thenLoop(NAME);
     private static final Set<String> LIMBS = Set.of("LForeLeg", "LFrontCalf", "LFrontHoof",
@@ -98,26 +114,26 @@ public final class PonyFlightAnimations {
         return new Limb(source.rx * factor, source.ry * factor, source.rz * factor, source.x * factor, source.y * factor, source.z * factor);
     }
 
-    private static KeyframeStack<Keyframe<IValue>> constant(double value) {
-        List<Keyframe<IValue>> axis = List.of(new Keyframe<>(20, new Constant(value), new Constant(value)));
+    private static KeyframeStack<Keyframe<MathValue>> constant(double value) {
+        List<Keyframe<MathValue>> axis = List.of(new Keyframe<>(20, new Constant(value), new Constant(value)));
         return new KeyframeStack<>(axis, axis, axis);
     }
 
-    private static KeyframeStack<Keyframe<IValue>> freeze(KeyframeStack<Keyframe<IValue>> source, float x, float y, float z) {
+    private static KeyframeStack<Keyframe<MathValue>> freeze(KeyframeStack<Keyframe<MathValue>> source, float x, float y, float z) {
         return new KeyframeStack<>(freeze(source.xKeyframes(), x), freeze(source.yKeyframes(), y), freeze(source.zKeyframes(), z));
     }
 
-    private static List<Keyframe<IValue>> freeze(List<Keyframe<IValue>> source, float value) {
+    private static List<Keyframe<MathValue>> freeze(List<Keyframe<MathValue>> source, float value) {
         if (source.isEmpty() && value == 0) return List.of();
         return List.of(new Keyframe<>(20, new Constant(value), new Constant(value)));
     }
 
-    private static float first(List<Keyframe<IValue>> source) {
+    private static float first(List<Keyframe<MathValue>> source) {
         if (source.isEmpty()) return 0;
         // 零时长首帧的 end 才是源动画在 t=0 的值。
         var first = source.get(0);
-        IValue value = first.length() == 0 ? first.endValue() : first.startValue();
-        if (!(value instanceof Constant || value instanceof MolangValue molang && molang.isConstant())
+        MathValue value = first.length() == 0 ? first.endValue() : first.startValue();
+        if (value == null || value.isMutable()
                 || !Double.isFinite(value.get())) return 0;
         return (float) value.get();
     }

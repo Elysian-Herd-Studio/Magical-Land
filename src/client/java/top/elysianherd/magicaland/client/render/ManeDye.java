@@ -12,6 +12,9 @@ public final class ManeDye {
     private static final int[] BACK_09_BANDS = {0, 0, 1, 2, 2, 1};
     private static final int[] BACK_09_SLOTS = {0, 2, 3};
 
+    // 仅调整界面编号，预设中的颜色仍绑定原来的遮罩通道。
+    private static final int[] TAIL_09_SLOTS = {0, 1, 3, 4, 2, 5};
+
     private ManeDye() {}
 
     private static String[] regionColors(ModelConfig config, ManePalette.Part part) {
@@ -31,6 +34,9 @@ public final class ManeDye {
     }
 
     public static int controlRegion(ModelConfig config, ManePalette.Part part, int index) {
+        if (part == ManePalette.Part.TAIL && "09".equals(config.tailStyle)) {
+            return TAIL_09_SLOTS[config.tailMirrored ? REGION_COUNT - 1 - index : index];
+        }
         return usesWideBands(config, part) ? BACK_09_SLOTS[index] : index;
     }
 

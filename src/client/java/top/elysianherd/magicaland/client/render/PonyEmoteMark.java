@@ -1,10 +1,10 @@
 package top.elysianherd.magicaland.client.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.AbstractClientPlayerEntity;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.GeoQuad;
@@ -27,7 +27,7 @@ final class PonyEmoteMark {
                 : -.08 - .21 * Math.cos(20 * time) * Math.exp(-4 * time));
     }
 
-    static PonyEmoteMark begin(AbstractClientPlayerEntity player, float partialTick) {
+    static PonyEmoteMark begin(AbstractClientPlayer player, float partialTick) {
         String action = EmoteClient.action(player);
         boolean question = "curious".equals(action) || "curious_out".equals(action);
         if (!question && !"surprise".equals(action) && !"surprise_quick".equals(action)) return null;
@@ -57,10 +57,10 @@ final class PonyEmoteMark {
         }
     }
 
-    void draw(AbstractClientPlayerEntity player, Matrix4f head, Matrix4f origin, VertexConsumerProvider buffers) {
+    void draw(AbstractClientPlayer player, Matrix4f head, Matrix4f origin, MultiBufferSource buffers) {
         if (!Float.isFinite(top)) return;
-        if (player != MinecraftClient.getInstance().player) {
-            origin.transformPosition(point.set(0, player.getHeight() + .5f, 0));
+        if (player != Minecraft.getInstance().player) {
+            origin.transformPosition(point.set(0, player.getBbHeight() + .5f, 0));
             view.transformPosition(point);
             if (point.z < -.1f) top = Math.max(top, point.y / -point.z);
         }
@@ -69,6 +69,6 @@ final class PonyEmoteMark {
         if (point.z >= -.1f) return;
         point.y = top * -point.z + gap;
         Matrix4f matrix = view.invert().translate(point).rotateZ(angle).scale(unit);
-        glyph.draw(buffers.getBuffer(RenderLayer.getTextBackground()), matrix, true);
+        glyph.draw(buffers.getBuffer(RenderType.textBackground()), matrix, true);
     }
 }

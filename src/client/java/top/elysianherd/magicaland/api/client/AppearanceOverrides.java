@@ -3,7 +3,7 @@ package top.elysianherd.magicaland.api.client;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import net.minecraft.entity.Entity;
+import net.minecraft.world.entity.Entity;
 import top.elysianherd.magicaland.client.api.AppearanceOverrideState;
 
 /** Client-thread overrides. Higher priority wins; ties prefer the earlier registration. */

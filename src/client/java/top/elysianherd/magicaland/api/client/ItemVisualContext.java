@@ -1,8 +1,8 @@
 package top.elysianherd.magicaland.api.client;
 
 import java.util.Objects;
-import net.minecraft.entity.Entity;
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 
 /** One rendered item's visual state; never changes its source entity or gameplay state. */
 public final class ItemVisualContext {

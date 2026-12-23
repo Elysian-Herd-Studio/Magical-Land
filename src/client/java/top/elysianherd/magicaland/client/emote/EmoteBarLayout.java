@@ -13,7 +13,7 @@ record EmoteBarLayout(Rect panel, List<Cell> cells, List<Heading> headings) {
     record Heading(String label, int y) {}
 
     static EmoteBarLayout create(int width, int height, int tab, boolean editing, List<String> recent) {
-        int w = Math.max(158, Math.min(196, width / 3));
+        int w = Math.clamp(width / 3, 158, 196);
         int step = (w - 20) / EmotePalette.COLUMNS;
         int h = 96 + step * 3;
         int x = width - w - 8, y = (height - h) / 2;
@@ -36,7 +36,7 @@ record EmoteBarLayout(Rect panel, List<Cell> cells, List<Heading> headings) {
         headings.add(new Heading(tab == 0 ? "all" : "faces", top));
         grid(cells, entries, x + 10, top + 12, step);
         int left = w / 3;
-        int bottom = top + 12 + step * ((entries.size() + EmotePalette.COLUMNS - 1) / EmotePalette.COLUMNS) + 6;
+        int bottom = top + 12 + step * Math.ceilDiv(entries.size(), EmotePalette.COLUMNS) + 6;
         cells.add(new Cell(editing ? Kind.UNDO : Kind.STOP, 0, editing ? "undo" : "stop",
                 new Rect(x + 7, bottom, left, 20)));
         cells.add(new Cell(editing ? Kind.CANCEL : Kind.EDIT, 0, editing ? "cancel" : "edit",

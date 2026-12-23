@@ -1,14 +1,13 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import java.util.List;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
-import top.elysianherd.magicaland.client.gui.widget.PixelCheckIcon;
 import top.elysianherd.magicaland.client.gui.widget.SectionLabel;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 
@@ -66,22 +65,12 @@ public class ModelPage implements PonyCustomPage {
         ModelConfig current = ModelManager.getActiveModel();
         for (String name : models) {
             boolean selected = current != null && name.equals(current.name);
-            String label = "   " + name + (ModelManager.isPresetDirty(name) ? " *" : "");
-            list.addWidget(new CustomButton(x, 0, width, 20, Text.literal(label), selected, button -> {
+            list.addWidget(new CustomButton(x, 0, width, 20, Component.literal((selected ? "✓ " : "") + name + (ModelManager.isPresetDirty(name) ? " *" : "")),
+                    selected, button -> {
                         if (selected) return;
                         if (ModelManager.loadModel(name)) context.reinit();
                         else { error = true; context.reinit(); }
-                    }) {
-                @Override
-                public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
-                    super.renderButton(draw, mouseX, mouseY, delta);
-                    if (!selected) return;
-                    var font = MinecraftClient.getInstance().textRenderer;
-                    String shown = font.trimToWidth(getMessage().getString(), Math.max(0, width - 10));
-                    int labelX = getX() + (width - font.getWidth(shown)) / 2;
-                    PixelCheckIcon.draw(draw, labelX + 1, getY() + 6, 0xFFFFFFFF);
-                }
-            }, SettingsList.Alignment.RIGHT);
+                    }), SettingsList.Alignment.RIGHT);
         }
         list.addWidget(new CustomButton(x, 0, width, 20, tr("preset.create"), false, button -> {
             if (beginCreate(false)) context.reinit();
@@ -114,15 +103,15 @@ public class ModelPage implements PonyCustomPage {
     }
 
     private void buildConfirmation(int x, int width) {
-        Text heading = confirmationHeading();
-        int headingHeight = MinecraftClient.getInstance().textRenderer.wrapLines(heading, width).size() * 11;
+        Component heading = confirmationHeading();
+        int headingHeight = Minecraft.getInstance().font.split(heading, width).size() * 11;
         int y = context.getY() + 18 + headingHeight;
         if (createOpen || renameOpen) {
-            TextFieldWidget field = new TextFieldWidget(MinecraftClient.getInstance().textRenderer, x, y, width,
-                    20, Text.translatable("text.magicaland.config.create_model.name_placeholder"));
+            EditBox field = new EditBox(Minecraft.getInstance().font, x, y, width,
+                    20, Component.translatable("text.magicaland.config.create_model.name_placeholder"));
             field.setMaxLength(32);
-            field.setText(draft);
-            field.setChangedListener(value -> { draft = value; error = false; });
+            field.setValue(draft);
+            field.setResponder(value -> { draft = value; error = false; });
             context.getScreen().addConsoleWidget(field);
             context.getScreen().setFocused(field);
             field.setFocused(true);
@@ -130,9 +119,9 @@ public class ModelPage implements PonyCustomPage {
         int half = (width - 4) / 2;
         int buttonsY = createOpen || renameOpen ? y + 30 : y + 4;
         context.getScreen().addConsoleWidget(new CustomButton(x, buttonsY, half, 20,
-                Text.translatable("text.magicaland.config.button.confirm"), false, button -> confirm()));
+                Component.translatable("text.magicaland.config.button.confirm"), false, button -> confirm()));
         context.getScreen().addConsoleWidget(new CustomButton(x + half + 4, buttonsY, half, 20,
-                Text.translatable("text.magicaland.config.button.cancel"), false, button -> cancel()));
+                Component.translatable("text.magicaland.config.button.cancel"), false, button -> cancel()));
     }
 
     private void confirm() {
@@ -152,9 +141,9 @@ public class ModelPage implements PonyCustomPage {
     }
     private void cancel() { finishAction(); }
 
-    private Text confirmationHeading() {
+    private Component confirmationHeading() {
         return deleteTarget == null ? tr(renameOpen ? "preset.rename" : "preset.create")
-                : Text.translatable("text.magicaland.customize.preset.delete_confirm", deleteTarget);
+                : Component.translatable("text.magicaland.customize.preset.delete_confirm", deleteTarget);
     }
 
     @Override
@@ -169,7 +158,7 @@ public class ModelPage implements PonyCustomPage {
     public boolean isEditingPreset() { return createOpen || renameOpen || deleteTarget != null; }
 
     @Override
-    public void render(PonyCustomPageContext context, DrawContext draw, int mouseX, int mouseY, float delta, float alpha) {
+    public void render(PonyCustomPageContext context, GuiGraphics draw, int mouseX, int mouseY, float delta, float alpha) {
         int x = context.getX() + 10;
         int y = context.getY() + 10;
         if (isEditingPreset()) PonyCustomPageHelper.drawWrapped(draw, confirmationHeading(), x, y,
@@ -178,5 +167,5 @@ public class ModelPage implements PonyCustomPage {
                 context.getControlWidth(), 0xFFFF9999);
     }
 
-    private static Text tr(String key) { return Text.translatable("text.magicaland.customize." + key); }
+    private static Component tr(String key) { return Component.translatable("text.magicaland.customize." + key); }
 }

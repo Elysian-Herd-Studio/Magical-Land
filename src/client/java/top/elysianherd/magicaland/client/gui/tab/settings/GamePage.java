@@ -1,7 +1,7 @@
 package top.elysianherd.magicaland.client.gui.tab.settings;
 
-import net.minecraft.text.Text;
-import net.minecraft.client.gui.tooltip.Tooltip;
+import net.minecraft.network.chat.Component;
+import net.minecraft.client.gui.components.Tooltip;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
@@ -17,38 +17,38 @@ public class GamePage implements SettingsPage {
         Config config = Config.getInstance();
 
         Toggle replaceModelToggle = new Toggle(buttonX, 0, buttonWidth, 20,
-                Text.translatable("text.magicaland.config.replace_model.name"),
+                Component.translatable("text.magicaland.config.replace_model.name"),
                 config.replacePlayerModel,
                 toggle -> {
                     config.replacePlayerModel = toggle.getState();
                     Config.save();
                 });
-        replaceModelToggle.setTooltip(Tooltip.of(
-                Text.translatable("text.magicaland.config.replace_model.tooltip")));
+        replaceModelToggle.setTooltip(Tooltip.create(
+                Component.translatable("text.magicaland.config.replace_model.tooltip")));
         list.addWidget(replaceModelToggle);
 
         Toggle magicGlowToggle = new Toggle(buttonX, 0, buttonWidth, 20,
-                Text.translatable("text.magicaland.config.first_person_magic_glow.name"),
+                Component.translatable("text.magicaland.config.first_person_magic_glow.name"),
                 config.firstPersonMagicGlow,
                 toggle -> {
                     config.firstPersonMagicGlow = toggle.getState();
                     Config.save();
                 });
-        magicGlowToggle.setTooltip(Tooltip.of(
-                Text.translatable("text.magicaland.config.first_person_magic_glow.tooltip")));
+        magicGlowToggle.setTooltip(Tooltip.create(
+                Component.translatable("text.magicaland.config.first_person_magic_glow.tooltip")));
         list.addWidget(magicGlowToggle);
 
         int activeGlowStyle = GLOW_STYLES.indexOf(config.magicGlowStyle);
         if (activeGlowStyle < 0) activeGlowStyle = 0;
         CustomButton glowStyleButton = new CustomButton(buttonX, 0, buttonWidth,
-                20, Text.translatable("text.magicaland.config.magic_glow_style.name"),
-                Text.translatable("text.magicaland.config.magic_glow_style." + GLOW_STYLES.get(activeGlowStyle)).getString(),
+                20, Component.translatable("text.magicaland.config.magic_glow_style.name"),
+                Component.translatable("text.magicaland.config.magic_glow_style." + GLOW_STYLES.get(activeGlowStyle)).getString(),
                 false, button -> {
                     int index = GLOW_STYLES.indexOf(config.magicGlowStyle);
                     if (index < 0) index = 0;
                     int next = (index + 1) % GLOW_STYLES.size();
                     config.magicGlowStyle = GLOW_STYLES.get(next);
-                    ((CustomButton) button).setValue(Text.translatable(
+                    ((CustomButton) button).setValue(Component.translatable(
                             "text.magicaland.config.magic_glow_style." + config.magicGlowStyle).getString());
                     ((CustomButton) button).setSegments(GLOW_STYLES.size(), next);
                     Config.save();
@@ -57,7 +57,7 @@ public class GamePage implements SettingsPage {
         list.addWidget(glowStyleButton);
 
         Toggle magicSoundToggle = new Toggle(buttonX, 0, buttonWidth, 20,
-                Text.translatable("text.magicaland.config.magic_sounds.name"), config.magicSounds,
+                Component.translatable("text.magicaland.config.magic_sounds.name"), config.magicSounds,
                 toggle -> {
                     config.magicSounds = toggle.getState();
                     Config.save();
@@ -65,12 +65,12 @@ public class GamePage implements SettingsPage {
         list.addWidget(magicSoundToggle);
 
         Toggle gazeToggle = new Toggle(buttonX, 0, buttonWidth, 20,
-                Text.translatable("text.magicaland.config.automatic_gaze.name"), config.automaticGaze,
+                Component.translatable("text.magicaland.config.automatic_gaze.name"), config.automaticGaze,
                 toggle -> {
                     config.automaticGaze = toggle.getState();
                     Config.save();
                 });
-        gazeToggle.setTooltip(Tooltip.of(Text.translatable("text.magicaland.config.automatic_gaze.tooltip")));
+        gazeToggle.setTooltip(Tooltip.create(Component.translatable("text.magicaland.config.automatic_gaze.tooltip")));
         list.addWidget(gazeToggle);
     }
 }

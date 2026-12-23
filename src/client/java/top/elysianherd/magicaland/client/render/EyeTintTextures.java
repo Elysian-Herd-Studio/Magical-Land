@@ -1,24 +1,18 @@
 package top.elysianherd.magicaland.client.render;
 
+import top.elysianherd.magicaland.client.ClientEvents;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
-import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.resource.ResourceType;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.ResourceLocation;
 import org.slf4j.LoggerFactory;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 
 public final class EyeTintTextures {
-    private static final Identifier SOURCE = new Identifier("magicaland", "textures/entity/base.png");
+    private static final ResourceLocation SOURCE = ResourceLocation.fromNamespaceAndPath("magicaland", "textures/entity/base.png");
     private static final int MAX_ENTRIES = 64;
     private static final long MAX_BYTES = 32L * 1024 * 1024;
     private static final Map<Palette, Entry> CACHE = new LinkedHashMap<>(16, 0.75f, true);
@@ -31,27 +25,24 @@ public final class EyeTintTextures {
     public static void init() {
         if (initialized) return;
         initialized = true;
-        ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-            @Override public Identifier getFabricId() { return new Identifier("magicaland", "iris_colors"); }
-            @Override public void reload(ResourceManager manager) { MinecraftClient.getInstance().execute(EyeTintTextures::clear); }
-        });
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientEvents.onReload(ResourceLocation.fromNamespaceAndPath("magicaland", "iris_colors"), manager -> Minecraft.getInstance().execute(EyeTintTextures::clear));
+        ClientEvents.onTick(client -> {
             tick++;
             Iterator<Entry> entries = CACHE.values().iterator();
             while (entries.hasNext()) {
                 Entry entry = entries.next();
                 if (tick - entry.used > 100 || ((CACHE.size() >= MAX_ENTRIES * 3 / 4 || bytes >= MAX_BYTES * 3 / 4) && tick - entry.used > 5)) {
-                    client.getTextureManager().destroyTexture(entry.id);
+                    client.getTextureManager().release(entry.id);
                     bytes -= entry.bytes;
                     entries.remove();
                 }
             }
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> clear());
+        ClientEvents.onDisconnect(client -> clear());
+        ClientEvents.onStopping(client -> clear());
     }
 
-    public static Identifier get(ModelConfig config, boolean pupil) {
+    public static ResourceLocation get(ModelConfig config, boolean pupil) {
         if (config == null || failed) return null;
         Palette key = new Palette(IrisPalette.base(config), IrisPalette.light(config),
                 BodyColorRamp.rgb(pupil ? config.pupilColor : config.eyelashColor), BodyColorRamp.rgb(config.scleraColor));
@@ -60,12 +51,12 @@ public final class EyeTintTextures {
         Entry existing = CACHE.get(key);
         if (existing != null) { existing.used = tick; return existing.id; }
         NativeImage image = null;
-        NativeImageBackedTexture texture = null;
-        Identifier registered = null;
+        DynamicTexture texture = null;
+        ResourceLocation registered = null;
         try {
-            MinecraftClient client = MinecraftClient.getInstance();
+            Minecraft client = Minecraft.getInstance();
             if (source == null) {
-                try (var input = client.getResourceManager().getResourceOrThrow(SOURCE).getInputStream()) {
+                try (var input = client.getResourceManager().getResourceOrThrow(SOURCE).open()) {
                     source = NativeImage.read(NativeImage.Format.RGBA, input);
                 }
                 if (source.getWidth() != source.getHeight() || source.getWidth() % 256 != 0 || source.getWidth() > 1024) {
@@ -79,19 +70,19 @@ public final class EyeTintTextures {
             image = new NativeImage(NativeImage.Format.RGBA, source.getWidth(), source.getHeight(), false);
             image.copyFrom(source);
             for (int y = 0; y < source.getHeight(); y++) for (int x = 0; x < source.getWidth(); x++) {
-                image.setColor(x, y, EyePalette.recolorAbgr(source.getColor(x, y), x, y, source.getWidth(), source.getHeight(),
+                image.setPixelRGBA(x, y, EyePalette.recolorAbgr(source.getPixelRGBA(x, y), x, y, source.getWidth(), source.getHeight(),
                         key.base, key.light, key.black, key.sclera));
             }
-            texture = new NativeImageBackedTexture(image);
+            texture = new DynamicTexture(image);
             image = null;
-            registered = client.getTextureManager().registerDynamicTexture("magicaland_iris", texture);
+            registered = client.getTextureManager().register("magicaland_iris", texture);
             texture.setFilter(false, false);
             texture.upload();
             CACHE.put(key, new Entry(registered, tick, cost));
             bytes += cost;
             return registered;
         } catch (Exception exception) {
-            if (registered != null) MinecraftClient.getInstance().getTextureManager().destroyTexture(registered);
+            if (registered != null) Minecraft.getInstance().getTextureManager().release(registered);
             else if (texture != null) texture.close();
             else if (image != null) image.close();
             failed = true;
@@ -101,14 +92,14 @@ public final class EyeTintTextures {
     }
 
     private static void clear() {
-        for (Entry entry : CACHE.values()) MinecraftClient.getInstance().getTextureManager().destroyTexture(entry.id);
+        for (Entry entry : CACHE.values()) Minecraft.getInstance().getTextureManager().release(entry.id);
         CACHE.clear(); bytes = 0; failed = false;
         if (source != null) { source.close(); source = null; }
     }
 
     private record Palette(int base, int light, int black, int sclera) {}
     private static final class Entry {
-        final Identifier id; final long bytes; long used;
-        Entry(Identifier id, long used, long bytes) { this.id = id; this.used = used; this.bytes = bytes; }
+        final ResourceLocation id; final long bytes; long used;
+        Entry(ResourceLocation id, long used, long bytes) { this.id = id; this.used = used; this.bytes = bytes; }
     }
 }

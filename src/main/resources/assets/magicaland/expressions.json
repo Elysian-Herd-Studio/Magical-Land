@@ -2,6 +2,9 @@
   "version": 1,
   "expressions": {
     "neutral": {"name": "普通", "animation": "face.neutral", "gaze": "auto"},
+    "idle_stretch": {"name": "换腿伸展", "animation": "face.idle_stretch", "gaze": "locked"},
+    "idle_scratch": {"name": "挠耳", "animation": "face.idle_scratch", "gaze": "locked"},
+    "idle_drowsy": {"name": "犯困", "animation": "face.idle_drowsy", "gaze": "locked"},
     "happy": {"name": "笑眼", "animation": "face.happy", "gaze": "off"},
     "angry": {"name": "生气", "animation": "face.angry", "gaze": "off"},
     "closed": {"name": "闭眼", "animation": "face.closed", "gaze": "off"},
@@ -18,6 +21,9 @@
   },
   "actions": {
     "idle": "neutral",
+    "idle_stretch": "idle_stretch",
+    "idle_scratch": "idle_scratch",
+    "idle_drowsy": "idle_drowsy",
     "slow_walk": "neutral",
     "slow_walk_earsdown": "neutral",
     "weary_walk": "neutral",
@@ -27,7 +33,6 @@
     "pp_walk": "happy",
     "backward_walk": "look_back",
     "run": "neutral",
-    "break": "neutral",
     "sneaking": "closed",
     "sneak": "closed",
     "swim": "neutral",

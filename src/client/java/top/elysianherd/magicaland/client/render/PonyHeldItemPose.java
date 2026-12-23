@@ -1,6 +1,6 @@
 package top.elysianherd.magicaland.client.render;
 
-import net.minecraft.client.util.math.MatrixStack;
+import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Matrix4f;
 import software.bernie.geckolib.cache.object.GeoBone;
 import top.elysianherd.magicaland.client.animation.PonyFlightAnimations;
@@ -8,7 +8,7 @@ import top.elysianherd.magicaland.client.animation.PonyFlightAnimations;
 final class PonyHeldItemPose implements AutoCloseable {
     private final GeoBone bone;
     private final float rx, ry, rz, px, py, pz, sx, sy, sz;
-    private MatrixStack stack;
+    private PoseStack stack;
     private final boolean rotationChanged, positionChanged, scaleChanged;
 
     static PonyHeldItemPose apply(GeoBone bone, PonyHeldItems.Frame frame, Weights weights, boolean reRender) {
@@ -72,11 +72,11 @@ final class PonyHeldItemPose implements AutoCloseable {
         return new PonyFlightAnimations.Limb(rx, ry, rz, source.x() * factor, source.y() * factor, source.z() * factor);
     }
 
-    static PonyHeldItemPose place(MatrixStack stack, GeoBone bone, Matrix4f body, Matrix4f local) {
+    static PonyHeldItemPose place(PoseStack stack, GeoBone bone, Matrix4f body, Matrix4f local) {
         var saved = new PonyHeldItemPose(bone);
         saved.stack = stack;
-        stack.push();
-        stack.peek().getPositionMatrix().set(body);
+        stack.pushPose();
+        stack.last().pose().set(body);
         PonyCarryPose.multiply(stack, local);
         bone.updateRotation(0, 0, 0);
         bone.updatePosition(0, 0, 0);
@@ -93,7 +93,7 @@ final class PonyHeldItemPose implements AutoCloseable {
     }
     @Override public void close() {
         if (stack != null) {
-            stack.pop();
+            stack.popPose();
             bone.updateScale(sx, sy, sz);
         }
         bone.updateRotation(rx, ry, rz); bone.updatePosition(px, py, pz); bone.resetStateChanges();

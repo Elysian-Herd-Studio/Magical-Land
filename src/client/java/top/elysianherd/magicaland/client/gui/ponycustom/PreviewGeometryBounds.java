@@ -4,20 +4,17 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
-import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
-import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.resource.ResourceType;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import top.elysianherd.magicaland.client.ClientEvents;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.loading.FileLoader;
 import software.bernie.geckolib.loading.object.BakedModelFactory;
 import software.bernie.geckolib.loading.object.GeometryTree;
-import software.bernie.geckolib.util.RenderUtils;
+import software.bernie.geckolib.util.RenderUtil;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
@@ -26,7 +23,7 @@ import top.elysianherd.magicaland.client.render.ManeMirror;
 
 /** 私有静止骨骼；坐标不包含 GeoObjectRenderer 的 (.5,.51,.5) 平移。 */
 public final class PreviewGeometryBounds {
-    private static final Identifier SOURCE = new Identifier("magicaland", "geo/mare_geo.json");
+    private static final ResourceLocation SOURCE = ResourceLocation.fromNamespaceAndPath("magicaland", "geo/mare.geo.json");
     private static final Set<String> HIDDEN = Set.of("Smeile", "Style03Smile", "ScrunchedEyes", "Angry",
             "close", "shut", "magic", "Hat", "Dress", "TailDecorate", "Opend");
     private static final Set<String> HEAD = Set.of("Head", "Neck", "LeftEar", "RightEar", "Nose");
@@ -56,7 +53,7 @@ public final class PreviewGeometryBounds {
         Bounds cached = CACHED.get(key);
         if (cached != null) return cached;
         Accumulator found = new Accumulator();
-        MatrixStack stack = new MatrixStack();
+        PoseStack stack = new PoseStack();
         Predicate<GeoBone> included = bone -> visible(bone, selected, part);
         for (GeoBone bone : source.topLevelBones()) collect(bone, stack, selected, included, found);
         Bounds result = found.result();
@@ -74,7 +71,7 @@ public final class PreviewGeometryBounds {
         Bounds cached = CACHED.get("CUTIE_MARK");
         if (cached != null) return cached;
         Accumulator found = new Accumulator();
-        MatrixStack stack = new MatrixStack();
+        PoseStack stack = new PoseStack();
         Predicate<GeoBone> included = bone -> bone.getName().equals("Body") || under(bone, "HindLegs");
         for (GeoBone bone : source.topLevelBones()) collect(bone, stack, config, included, found);
         Bounds result = found.result();
@@ -85,13 +82,10 @@ public final class PreviewGeometryBounds {
     static BakedGeoModel model() {
         if (!initialized) {
             initialized = true;
-            ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-                @Override public Identifier getFabricId() { return new Identifier("magicaland", "preview_geometry"); }
-                @Override public void reload(ResourceManager manager) { clear(); }
-            });
+            ClientEvents.onReload(ResourceLocation.fromNamespaceAndPath("magicaland", "preview_geometry"), manager -> clear());
         }
         if (model == null) {
-            var raw = FileLoader.loadModelFile(SOURCE, MinecraftClient.getInstance().getResourceManager());
+            var raw = FileLoader.loadModelFile(SOURCE, Minecraft.getInstance().getResourceManager());
             model = BakedModelFactory.getForNamespace(SOURCE.getNamespace()).constructGeoModel(GeometryTree.fromModel(raw));
             for (GeoBone bone : model.topLevelBones()) neutralize(bone);
         }
@@ -142,25 +136,25 @@ public final class PreviewGeometryBounds {
         return false;
     }
 
-    private static void collect(GeoBone bone, MatrixStack stack, ModelConfig config, Predicate<GeoBone> included, Accumulator found) {
-        stack.push();
+    private static void collect(GeoBone bone, PoseStack stack, ModelConfig config, Predicate<GeoBone> included, Accumulator found) {
+        stack.pushPose();
         try {
             if (ManeMirror.rootEnabled(config, bone.getName())) ManeMirror.reflect(stack);
-            RenderUtils.prepMatrixForBone(stack, bone);
+            RenderUtil.prepMatrixForBone(stack, bone);
             if (included.test(bone)) for (var cube : bone.getCubes()) {
-                stack.push();
+                stack.pushPose();
                 try {
-                    RenderUtils.translateToPivotPoint(stack, cube);
-                    RenderUtils.rotateMatrixAroundCube(stack, cube);
-                    RenderUtils.translateAwayFromPivotPoint(stack, cube);
+                    RenderUtil.translateToPivotPoint(stack, cube);
+                    RenderUtil.rotateMatrixAroundCube(stack, cube);
+                    RenderUtil.translateAwayFromPivotPoint(stack, cube);
                     for (var quad : cube.quads()) if (quad != null) for (var vertex : quad.vertices()) {
-                        Vector3f point = stack.peek().getPositionMatrix().transformPosition(new Vector3f(vertex.position()));
+                        Vector3f point = stack.last().pose().transformPosition(new Vector3f(vertex.position()));
                         found.add(point);
                     }
-                } finally { stack.pop(); }
+                } finally { stack.popPose(); }
             }
             for (GeoBone child : bone.getChildBones()) collect(child, stack, config, included, found);
-        } finally { stack.pop(); }
+        } finally { stack.popPose(); }
     }
 
     private static final class Accumulator {

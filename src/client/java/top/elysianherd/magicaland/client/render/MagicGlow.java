@@ -29,27 +29,34 @@
 
 package top.elysianherd.magicaland.client.render;
 
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.RenderPhase;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.util.Identifier;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.neoforged.neoforge.client.event.RegisterShadersEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage;
+import net.neoforged.neoforge.common.NeoForge;
+import top.elysianherd.magicaland.client.ClientEvents;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.RenderStateShard;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import net.minecraft.resources.ResourceLocation;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 
-public abstract class MagicGlow extends RenderPhase {
+public abstract class MagicGlow extends RenderStateShard {
 
     private static boolean worldPass;
     private static boolean initialized;
-    private static net.minecraft.client.gl.ShaderProgram shader;
-    private static final ShaderProgram MAGIC_PROGRAM = new ShaderProgram(() -> shader);
-    private static net.minecraft.client.gl.ShaderProgram auraShader;
-    private static final ShaderProgram AURA_PROGRAM = new ShaderProgram(() -> auraShader);
-    private static final Transparency AURA_TRANSPARENCY = new Transparency("magicaland_aura", () -> {
+    private static ShaderInstance shader;
+    private static final ShaderStateShard MAGIC_PROGRAM = new ShaderStateShard(() -> shader);
+    private static ShaderInstance auraShader;
+    private static final ShaderStateShard AURA_PROGRAM = new ShaderStateShard(() -> auraShader);
+    private static final TransparencyStateShard AURA_TRANSPARENCY = new TransparencyStateShard("magicaland_aura", () -> {
         RenderSystem.enableBlend();
         RenderSystem.blendEquation(org.lwjgl.opengl.GL14.GL_FUNC_ADD);
         RenderSystem.blendFuncSeparate(org.lwjgl.opengl.GL11.GL_SRC_ALPHA, org.lwjgl.opengl.GL11.GL_ONE,
@@ -62,70 +69,101 @@ public abstract class MagicGlow extends RenderPhase {
     public static void init() {
         if (initialized) return;
         initialized = true;
-        CoreShaderRegistrationCallback.EVENT.register(context -> context.register(
-                new Identifier("magicaland", "magic_glow"),
-                VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL, loaded -> shader = loaded));
-        CoreShaderRegistrationCallback.EVENT.register(context -> context.register(
-                new Identifier("magicaland", "horn_aura"),
-                VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL, loaded -> auraShader = loaded));
-        WorldRenderEvents.START.register(context -> worldPass = true);
-        WorldRenderEvents.END.register(context -> worldPass = false);
+        ClientEvents.modBus().addListener(MagicGlow::registerShaders);
+        NeoForge.EVENT_BUS.addListener(MagicGlow::onRenderLevel);
         HornAuraPass.init();
         MagicFlame.init();
     }
 
-    private MagicGlow() {
-        super(null, null, null);
+    private static void registerShaders(RegisterShadersEvent event) {
+        try {
+            var provider = event.getResourceProvider();
+            event.registerShader(new ShaderInstance(provider, ResourceLocation.fromNamespaceAndPath("magicaland", "magic_glow"),
+                    DefaultVertexFormat.NEW_ENTITY), loaded -> shader = loaded);
+            event.registerShader(new ShaderInstance(provider, ResourceLocation.fromNamespaceAndPath("magicaland", "horn_aura"),
+                    DefaultVertexFormat.NEW_ENTITY), loaded -> auraShader = loaded);
+            BodyFlightAura.registerShaders(event);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not load Magical Land shaders", e);
+        }
     }
 
-    private record LayerKey(Identifier texture, int color, boolean world) {}
-    private record AuraKey(Identifier texture, boolean fabulous) {}
-    private static final Identifier AURA_DEFAULT = new Identifier("minecraft", "textures/atlas/blocks.png");
-    private static final Cache<AuraKey, RenderLayer> AURA_LAYERS = CacheBuilder.newBuilder()
+    private static void onRenderLevel(RenderLevelStageEvent event) {
+        Stage stage = event.getStage();
+        if (stage == Stage.AFTER_SKY) {
+            worldPass = true;
+            HornAuraPass.beginWorld();
+            BodyFlightAura.beginWorld();
+            ItemLevitation.beginWorld(event);
+        } else if (stage == Stage.AFTER_PARTICLES && Minecraft.useShaderTransparency()) {
+            HornAuraPass.drawWorld(true);
+            BodyFlightAura.drawWorld(true);
+        } else if (stage == Stage.AFTER_LEVEL) {
+            try {
+                if (!Minecraft.useShaderTransparency()) {
+                    HornAuraPass.drawWorld(false);
+                    BodyFlightAura.drawWorld(false);
+                }
+            } finally {
+                HornAuraPass.clear();
+                BodyFlightAura.clear();
+                worldPass = false;
+            }
+        }
+    }
+
+    private MagicGlow() {
+        super("magicaland", () -> {}, () -> {});
+    }
+
+    private record LayerKey(ResourceLocation texture, int color, boolean world) {}
+    private record AuraKey(ResourceLocation texture, boolean fabulous) {}
+    private static final ResourceLocation AURA_DEFAULT = ResourceLocation.fromNamespaceAndPath("minecraft", "textures/atlas/blocks.png");
+    private static final Cache<AuraKey, RenderType> AURA_LAYERS = CacheBuilder.newBuilder()
             .maximumSize(128).build();
 
-    private static final Cache<LayerKey, RenderLayer> TINTED_LAYERS = CacheBuilder.newBuilder()
+    private static final Cache<LayerKey, RenderType> TINTED_LAYERS = CacheBuilder.newBuilder()
             .maximumSize(256).build();
-    private static final Cache<LayerKey, RenderLayer> LEGACY_TINTED_LAYERS = CacheBuilder.newBuilder()
+    private static final Cache<LayerKey, RenderType> LEGACY_TINTED_LAYERS = CacheBuilder.newBuilder()
             .maximumSize(256).build();
 
-    private static RenderLayer createTintedLayer(LayerKey key) {
-        return RenderLayer.of(
+    private static RenderType createTintedLayer(LayerKey key) {
+        return RenderType.create(
                 key.world() ? "mod_magic_world" : "mod_magic_preview",
-                VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL,
-                VertexFormat.DrawMode.QUADS,
+                DefaultVertexFormat.NEW_ENTITY,
+                VertexFormat.Mode.QUADS,
                 256,
                 false,
                 true,
-                RenderLayer.MultiPhaseParameters.builder()
-                        .texture(new Colored(key.texture(), key.color()))
-                        .program(MAGIC_PROGRAM)
+                RenderType.CompositeState.builder()
+                        .setTextureState(new Colored(key.texture(), key.color()))
+                        .setShaderState(MAGIC_PROGRAM)
                         // 保留全亮光晕；透明像素丢弃，实际深度参与后续合成。
-                        .writeMaskState(ALL_MASK)
-                        .depthTest(LEQUAL_DEPTH_TEST)
-                        .target(key.world() ? ITEM_ENTITY_TARGET : MAIN_TARGET)
-                        .transparency(LIGHTNING_TRANSPARENCY)
-                        .lightmap(DISABLE_LIGHTMAP)
-                        .cull(DISABLE_CULLING)
-                        .build(false));
+                        .setWriteMaskState(COLOR_DEPTH_WRITE)
+                        .setDepthTestState(LEQUAL_DEPTH_TEST)
+                        .setOutputState(key.world() ? ITEM_ENTITY_TARGET : MAIN_TARGET)
+                        .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                        .setLightmapState(NO_LIGHTMAP)
+                        .setCullState(NO_CULL)
+                        .createCompositeState(false));
     }
 
-    private static RenderLayer createAura(boolean fabulous, Identifier texture) {
-        return RenderLayer.of(fabulous ? "mod_horn_aura_fabulous" : "mod_horn_aura_standard",
-                VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL, VertexFormat.DrawMode.QUADS, 32768, false, true,
-                RenderLayer.MultiPhaseParameters.builder().program(AURA_PROGRAM).texture(new Texture(texture, false, false))
-                        .writeMaskState(fabulous ? ALL_MASK : COLOR_MASK).depthTest(LEQUAL_DEPTH_TEST)
-                        .target(fabulous ? ITEM_ENTITY_TARGET : MAIN_TARGET).transparency(AURA_TRANSPARENCY)
-                        .lightmap(DISABLE_LIGHTMAP).cull(DISABLE_CULLING).build(false));
+    private static RenderType createAura(boolean fabulous, ResourceLocation texture) {
+        return RenderType.create(fabulous ? "mod_horn_aura_fabulous" : "mod_horn_aura_standard",
+                DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS, 32768, false, true,
+                RenderType.CompositeState.builder().setShaderState(AURA_PROGRAM).setTextureState(new TextureStateShard(texture, false, false))
+                        .setWriteMaskState(fabulous ? COLOR_DEPTH_WRITE : COLOR_WRITE).setDepthTestState(LEQUAL_DEPTH_TEST)
+                        .setOutputState(fabulous ? ITEM_ENTITY_TARGET : MAIN_TARGET).setTransparencyState(AURA_TRANSPARENCY)
+                        .setLightmapState(NO_LIGHTMAP).setCullState(NO_CULL).createCompositeState(false));
     }
 
-    public static RenderLayer aura(boolean fabulous) {
+    public static RenderType aura(boolean fabulous) {
         return aura(fabulous, AURA_DEFAULT);
     }
 
-    static RenderLayer aura(boolean fabulous, Identifier texture) {
+    static RenderType aura(boolean fabulous, ResourceLocation texture) {
         AuraKey key = new AuraKey(texture == null ? AURA_DEFAULT : texture, fabulous);
-        RenderLayer layer = AURA_LAYERS.getIfPresent(key);
+        RenderType layer = AURA_LAYERS.getIfPresent(key);
         if (layer == null) {
             layer = createAura(fabulous, key.texture());
             AURA_LAYERS.put(key, layer);
@@ -133,9 +171,9 @@ public abstract class MagicGlow extends RenderPhase {
         return layer;
     }
 
-    public static RenderLayer getColoured(Identifier texture, int color) {
+    public static RenderType getColoured(ResourceLocation texture, int color) {
         LayerKey key = new LayerKey(texture, color & 0xFFFFFF, worldPass);
-        RenderLayer layer = TINTED_LAYERS.getIfPresent(key);
+        RenderType layer = TINTED_LAYERS.getIfPresent(key);
         if (layer == null) {
             layer = createTintedLayer(key);
             TINTED_LAYERS.put(key, layer);
@@ -143,38 +181,38 @@ public abstract class MagicGlow extends RenderPhase {
         return layer;
     }
 
-    public static RenderLayer getLegacyColoured(Identifier texture, int color) {
+    public static RenderType getLegacyColoured(ResourceLocation texture, int color) {
         LayerKey key = new LayerKey(texture, color & 0xFFFFFF, false);
-        RenderLayer layer = LEGACY_TINTED_LAYERS.getIfPresent(key);
+        RenderType layer = LEGACY_TINTED_LAYERS.getIfPresent(key);
         if (layer == null) {
-            layer = RenderLayer.of(
+            layer = RenderType.create(
                     "mod_magic_legacy",
-                    VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL,
-                    VertexFormat.DrawMode.QUADS,
+                    DefaultVertexFormat.NEW_ENTITY,
+                    VertexFormat.Mode.QUADS,
                     256,
                     true,
                     true,
-                    RenderLayer.MultiPhaseParameters.builder()
-                            .texture(new Colored(key.texture(), key.color()))
-                            .program(EYES_PROGRAM)
-                            .writeMaskState(COLOR_MASK)
-                            .depthTest(LEQUAL_DEPTH_TEST)
-                            .transparency(LIGHTNING_TRANSPARENCY)
-                            .lightmap(DISABLE_LIGHTMAP)
-                            .cull(DISABLE_CULLING)
-                            .build(true));
+                    RenderType.CompositeState.builder()
+                            .setTextureState(new Colored(key.texture(), key.color()))
+                            .setShaderState(RENDERTYPE_EYES_SHADER)
+                            .setWriteMaskState(COLOR_WRITE)
+                            .setDepthTestState(LEQUAL_DEPTH_TEST)
+                            .setTransparencyState(LIGHTNING_TRANSPARENCY)
+                            .setLightmapState(NO_LIGHTMAP)
+                            .setCullState(NO_CULL)
+                            .createCompositeState(true));
             LEGACY_TINTED_LAYERS.put(key, layer);
         }
         return layer;
     }
 
-    private static class Colored extends Texture {
+    private static class Colored extends TextureStateShard {
         private final float red;
         private final float green;
         private final float blue;
         private final float alpha;
 
-        public Colored(Identifier texture, int color) {
+        public Colored(ResourceLocation texture, int color) {
             super(texture, false, false);
             this.red = ((color >> 16) & 0xFF) / 255.0F;
             this.green = ((color >> 8) & 0xFF) / 255.0F;
@@ -183,14 +221,14 @@ public abstract class MagicGlow extends RenderPhase {
         }
 
         @Override
-        public void startDrawing() {
+        public void setupRenderState() {
             RenderSystem.setShaderColor(red, green, blue, alpha);
-            super.startDrawing();
+            super.setupRenderState();
         }
 
         @Override
-        public void endDrawing() {
-            super.endDrawing();
+        public void clearRenderState() {
+            super.clearRenderState();
             RenderSystem.setShaderColor(1, 1, 1, 1);
         }
 

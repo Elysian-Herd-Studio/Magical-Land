@@ -1,52 +1,52 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.systems.VertexSorter;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.DiffuseLighting;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.math.RotationAxis;
+import com.mojang.blaze3d.vertex.VertexSorting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import com.mojang.blaze3d.platform.Lighting;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
 
 public final class PreviewProjection implements AutoCloseable {
-    private final DrawContext context;
+    private final GuiGraphics context;
     private final Matrix4f previous = new Matrix4f(RenderSystem.getProjectionMatrix());
-    private final VertexSorter sorting = RenderSystem.getVertexSorting();
+    private final VertexSorting sorting = RenderSystem.getVertexSorting();
     private final float[] color = RenderSystem.getShaderColor().clone();
     private final boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
     private final boolean writeDepth = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
 
-    public static PreviewProjection begin(DrawContext context, Rect area, PreviewCamera.Pose pose,
+    public static PreviewProjection begin(GuiGraphics context, Rect area, PreviewCamera.Pose pose,
             boolean perspective, boolean background) {
-        context.draw();
+        context.flush();
         return new PreviewProjection(context, area, pose, perspective, background);
     }
 
-    private PreviewProjection(DrawContext context, Rect area, PreviewCamera.Pose pose,
+    private PreviewProjection(GuiGraphics context, Rect area, PreviewCamera.Pose pose,
             boolean perspective, boolean background) {
         this.context = context;
-        var window = MinecraftClient.getInstance().getWindow();
-        Matrix4f projection = projection(area, pose, perspective, background, window.getScaledWidth(), window.getScaledHeight());
+        var window = Minecraft.getInstance().getWindow();
+        Matrix4f projection = projection(area, pose, perspective, background, window.getGuiScaledWidth(), window.getGuiScaledHeight());
         context.enableScissor(area.x(), area.y(), area.right(), area.bottom());
         var view = RenderSystem.getModelViewStack();
-        var stack = context.getMatrices();
-        view.push();
-        stack.push();
+        var stack = context.pose();
+        view.pushMatrix();
+        stack.pushPose();
         try {
             RenderSystem.enableDepthTest();
             RenderSystem.depthMask(true);
-            RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
+            RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
             RenderSystem.setShaderColor(1, 1, 1, 1);
-            view.loadIdentity();
+            view.identity();
             RenderSystem.applyModelViewMatrix();
-            RenderSystem.setProjectionMatrix(projection, VertexSorter.BY_Z);
-            stack.loadIdentity();
+            RenderSystem.setProjectionMatrix(projection, VertexSorting.ORTHOGRAPHIC_Z);
+            stack.setIdentity();
             screenAxes(stack);
-            stack.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-pose.pitch()));
-            stack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(pose.yaw()));
+            stack.mulPose(Axis.XP.rotationDegrees(-pose.pitch()));
+            stack.mulPose(Axis.YP.rotationDegrees(pose.yaw()));
             stack.translate(-pose.x(), -pose.y(), -pose.z());
         } catch (RuntimeException e) {
             close();
@@ -54,10 +54,10 @@ public final class PreviewProjection implements AutoCloseable {
         }
     }
 
-    public static void screenAxes(MatrixStack stack) {
+    public static void screenAxes(PoseStack stack) {
         // GUI 只有 Y 轴朝下。保留世界左右方向，并让法线随位置一起反射。
-        stack.peek().getPositionMatrix().scale(1, -1, 1);
-        stack.peek().getNormalMatrix().scale(1, -1, 1);
+        stack.last().pose().scale(1, -1, 1);
+        stack.last().normal().scale(1, -1, 1);
     }
 
     static Matrix4f projection(Rect area, PreviewCamera.Pose pose, boolean perspective, boolean background, int w, int h) {
@@ -74,16 +74,16 @@ public final class PreviewProjection implements AutoCloseable {
 
     @Override public void close() {
         try {
-            context.getVertexConsumers().draw();
+            context.bufferSource().endBatch();
         } finally {
-            context.getMatrices().pop();
-            RenderSystem.getModelViewStack().pop();
+            context.pose().popPose();
+            RenderSystem.getModelViewStack().popMatrix();
             RenderSystem.applyModelViewMatrix();
             RenderSystem.setProjectionMatrix(previous, sorting);
             RenderSystem.setShaderColor(color[0], color[1], color[2], color[3]);
-            DiffuseLighting.enableGuiDepthLighting();
+            Lighting.setupFor3DItems();
             RenderSystem.depthMask(true);
-            RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
+            RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
             context.disableScissor();
             RenderSystem.depthMask(writeDepth);
             if (depth) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();

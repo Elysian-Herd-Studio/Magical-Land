@@ -1,12 +1,11 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
-import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 
 public final class BodyPaintTools {
     private static final String KEY_PREFIX = "text.magicaland.paint.";
@@ -27,23 +26,23 @@ public final class BodyPaintTools {
         GRID("grid", "G"), OPTIONS("options", ""), RESET("reset_view", "R"),
         PALETTE("palette", "C"), SWAP("swap", "X");
 
-        final Text label;
+        final Component label;
         final String key;
 
         Button(String label, String key) {
-            this.label = Text.translatable(KEY_PREFIX + label);
+            this.label = Component.translatable(KEY_PREFIX + label);
             this.key = key;
         }
 
-        Text hint() {
+        Component hint() {
             return key.isEmpty() ? label : label.copy().append("  ").append(
-                    Text.literal(key).formatted(net.minecraft.util.Formatting.GRAY));
+                    Component.literal(key).withStyle(net.minecraft.ChatFormatting.GRAY));
         }
     }
 
     private static final Button[] BUTTONS = Button.values();
     private static final int[] SIZES = {1, 2, 3, 5};
-    private static final Text[] OPTIONS = {text("hide_mane"), text("hide_wings"), text("lock_part"), text("protect")};
+    private static final Component[] OPTIONS = {text("hide_mane"), text("hide_wings"), text("lock_part"), text("protect")};
     private static final int MENU_X = 40, ROW = 18;
     private final Actions actions;
     private final boolean[] options = {false, true, true, true};
@@ -84,8 +83,6 @@ public final class BodyPaintTools {
     public boolean protectMark() { return options[3]; }
     public boolean isPopupOpen() { return popup != null; }
     public boolean isTyping() { return popup == Button.PALETTE && palette.isTyping(); }
-    public void tick() { if (popup == Button.PALETTE) palette.tick(); }
-
     public boolean closePopup() {
         if (popup == null) return false;
         if (popup == Button.PALETTE) palette.close();
@@ -194,7 +191,7 @@ public final class BodyPaintTools {
 
     private int optionsWidth() {
         int longest = 0;
-        for (Text label : OPTIONS) longest = Math.max(longest, font().getWidth(label));
+        for (Component label : OPTIONS) longest = Math.max(longest, font().width(label));
         return Math.min(width - MENU_X - 4, longest + 29);
     }
 
@@ -221,25 +218,25 @@ public final class BodyPaintTools {
         };
     }
 
-    public void render(DrawContext draw, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics draw, int mouseX, int mouseY, float delta) {
         Button hover = at(mouseX, mouseY);
-        draw.getMatrices().push();
+        draw.pose().pushPose();
         try {
-            draw.getMatrices().translate(0, 0, 380);
-            draw.draw(() -> renderStrip(draw, hover));
+            draw.pose().translate(0, 0, 380);
+            draw.drawManaged(() -> renderStrip(draw, hover));
             if (popup != null) {
                 panel(draw, menu);
                 if (popup == Button.PALETTE) palette.render(draw, mouseX, mouseY, delta, color, alternate);
                 else renderRows(draw, mouseX, mouseY);
             } else if (hover != null) {
-                draw.drawTooltip(font(), hover.hint(), mouseX, mouseY);
+                draw.renderTooltip(font(), hover.hint(), mouseX, mouseY);
             }
         } finally {
-            draw.getMatrices().pop();
+            draw.pose().popPose();
         }
     }
 
-    private void renderStrip(DrawContext draw, Button hover) {
+    private void renderStrip(GuiGraphics draw, Button hover) {
         Rect first = slots[0];
         panel(draw, new Rect(first.x() - 2, first.y() - 2, first.width() + 4, slots[slots.length - 1].bottom() - first.y() + 4));
         for (Button b : BUTTONS) {
@@ -251,7 +248,7 @@ public final class BodyPaintTools {
                 case SIZE -> {
                     int r = size / 2;
                     draw.fill(mid - 6, cy - r, mid - 6 + size, cy - r + size, 0xFFFFFDF4);
-                    draw.drawTextWithShadow(font(), Integer.toString(size), mid + 1, cy - 4, 0xFFFFFFFF);
+                    draw.drawString(font(), Integer.toString(size), mid + 1, cy - 4, 0xFFFFFFFF);
                 }
                 case PALETTE -> {
                     int s = Math.min(13, side / 2);
@@ -263,7 +260,7 @@ public final class BodyPaintTools {
         }
     }
 
-    private void renderRows(DrawContext draw, int mx, int my) {
+    private void renderRows(GuiGraphics draw, int mx, int my) {
         int x = menu.x() + 4;
         for (int i = 0; i < 4; i++) {
             int y = menu.y() + 4 + ROW * i;
@@ -273,37 +270,39 @@ public final class BodyPaintTools {
             if (popup == Button.SIZE) {
                 int n = SIZES[i];
                 draw.fill(x + 12 - n / 2, y + 9 - n / 2, x + 12 + (n + 1) / 2, y + 9 + (n + 1) / 2, 0xFFFFFFFF);
-                draw.drawTextWithShadow(font(), Integer.toString(n), x + 29, y + 5, checked ? 0xFFFFDF92 : 0xFFFFFFFF);
+                draw.drawString(font(), Integer.toString(n), x + 29, y + 5, checked ? 0xFFFFDF92 : 0xFFFFFFFF);
             } else {
-                draw.drawBorder(x + 3, y + 4, 9, 9, 0xFFFCF5E9);
+                draw.renderOutline(x + 3, y + 4, 9, 9, 0xFFFCF5E9);
                 if (checked) draw.fill(x + 5, y + 6, x + 10, y + 11, 0xFFFFDF92);
-                draw.drawTextWithShadow(font(), font().trimToWidth(OPTIONS[i].getString(), menu.width() - 26),
+                draw.drawString(font(), font().plainSubstrByWidth(OPTIONS[i].getString(), menu.width() - 26),
                         x + 16, y + 5, checked ? 0xFFFFDF92 : 0xFFFFFFFF);
             }
         }
     }
 
-    static void buttonBackground(DrawContext draw, Rect slot, Button button, boolean hover, boolean selected) {
+    static void buttonBackground(GuiGraphics draw, Rect slot, Button button, boolean hover, boolean selected) {
         int x = slot.x(), y = slot.y();
         if (button == Button.UNDO || button == Button.GRID || button == Button.PALETTE)
             draw.fill(x + 2, y - 2, slot.right() - 2, y - 1, 0x44FFFFFF);
         if (hover) draw.fill(x, y, slot.right(), slot.bottom(), 0x38FFFFFF);
         if (selected) {
             draw.fill(x, y, slot.right(), slot.bottom(), 0x25FFFFFF);
-            draw.drawBorder(x, y, slot.width(), slot.height(), 0xFFF7F3EC);
+            draw.renderOutline(x, y, slot.width(), slot.height(), 0xFFF7F3EC);
         }
     }
 
-    static void panel(DrawContext draw, Rect r) {
-        EditorStyle.popupPanel(draw, r.x(), r.y(), r.width(), r.height());
+    static void panel(GuiGraphics draw, Rect r) {
+        draw.fill(r.x() - 1, r.y() - 1, r.right() + 1, r.bottom() + 1, 0xDD0D0C0D);
+        draw.fill(r.x(), r.y(), r.right(), r.bottom(), 0xF21D1A1C);
+        draw.renderOutline(r.x(), r.y(), r.width(), r.height(), 0xFF665E58);
     }
 
-    static void swatch(DrawContext draw, int x, int y, int side, int color) {
+    static void swatch(GuiGraphics draw, int x, int y, int side, int color) {
         draw.fill(x - 1, y - 1, x + side + 1, y + side + 1, 0xFF110E11);
         draw.fill(x, y, x + side, y + side, color);
-        draw.drawBorder(x, y, side, side, 0xCDFFFFFF);
+        draw.renderOutline(x, y, side, side, 0xCDFFFFFF);
     }
 
-    static Text text(String name) { return Text.translatable(KEY_PREFIX + name); }
-    static TextRenderer font() { return MinecraftClient.getInstance().textRenderer; }
+    static Component text(String name) { return Component.translatable(KEY_PREFIX + name); }
+    static Font font() { return Minecraft.getInstance().font; }
 }

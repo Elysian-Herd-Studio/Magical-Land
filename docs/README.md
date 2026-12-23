@@ -18,7 +18,7 @@ Magical Land 的玩家指南、开发资料与历史记录。安装与版本信�
 | 落蹄声音与联机去重 | [马蹄声](guides/hoof-sounds.md) |
 | 陆马与天马拿东西 | [嘴叼、蹄托与夹翼持物](guides/nonmagical-held-items.md) |
 | 魔法外观和声音 | [魔法光效](magic-glow.md)、[手持物光晕](held-item-aura.md)、[收放物品](魔法收放物品.md)、[惯性与拖尾](魔法手持物惯性与拖尾.md)、[手持物音效](magic-sounds.md) |
-| 种族能力与玩法扩展 | [谐律文档](https://github.com/Elysian-Herd-Studio/Magical-Land-Gameplay/blob/1.20.1-Fabric/docs/README.md) |
+| 种族能力与玩法扩展 | [双仓版本与安装](module-split.md)、[谐律玩法文档（Fabric 1.20.1）](https://github.com/Elysian-Herd-Studio/Magical-Land-Gameplay/blob/1.20.1-Fabric/docs/README.md) |
 
 ## 开发与公共 API
 
@@ -35,6 +35,7 @@ Magical Land 的玩家指南、开发资料与历史记录。安装与版本信�
 
 | 日期 | 记录 |
 | --- | --- |
+| 2026-12-21 | [主包迁移至 NeoForge 1.21.1](reports/2026-12-21-neoforge-1.21.1.md) |
 | 2026-09-11 | [马蹄声接入](reports/2026-09-11-hoof-sounds.md) |
 | 2026-09-10 | [飞行活动 API](reports/2026-09-10-flight-activity-api.md) |
 | 2026-09-10 | [蹲行动画随步速调整](reports/sneak-motion-20260910.md) |

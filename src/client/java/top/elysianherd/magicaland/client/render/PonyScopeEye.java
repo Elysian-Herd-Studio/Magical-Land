@@ -41,7 +41,7 @@ final class PonyScopeEye {
         return result;
     }
 
-    private static boolean left(GeoCube cube) {
+    static boolean left(GeoCube cube) {
         // GeckoLib 烘焙时反转了模型的 X 轴。
         for (var quad : cube.quads()) {
             if (quad == null) continue;

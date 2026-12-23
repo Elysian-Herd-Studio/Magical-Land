@@ -3,8 +3,8 @@ package top.elysianherd.magicaland.client.animation;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
-import software.bernie.geckolib.core.animation.Animation;
-import software.bernie.geckolib.core.keyframe.BoneAnimationQueue;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.animation.keyframe.BoneAnimationQueue;
 import top.elysianherd.magicaland.client.emote.EmoteMotion;
 
 import static top.elysianherd.magicaland.client.emote.EmoteMotion.smooth;
@@ -102,7 +102,7 @@ final class PonyReactionPose {
         return pose;
     }
 
-    private static Map<String, float[]> sample(Animation animation, double tick) {
+    static Map<String, float[]> sample(Animation animation, double tick) {
         if (animation == null) return null;
         var pose = new HashMap<String, float[]>();
         for (var bone : animation.boneAnimations()) {

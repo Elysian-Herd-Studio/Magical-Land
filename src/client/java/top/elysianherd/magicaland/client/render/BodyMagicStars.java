@@ -6,12 +6,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.util.math.MatrixStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.util.RenderUtils;
+import software.bernie.geckolib.util.RenderUtil;
 
 public final class BodyMagicStars {
     private static final Consumer<VertexConsumer> EMPTY = ignored -> { };
@@ -21,13 +21,13 @@ public final class BodyMagicStars {
 
     private BodyMagicStars() { }
 
-    public static Consumer<VertexConsumer> capture(MatrixStack preparedBodyPose, GeoBone body,
+    public static Consumer<VertexConsumer> capture(PoseStack preparedBodyPose, GeoBone body,
                                                    int color, double ticks, int seed, float amount) {
         if (preparedBodyPose == null || body == null || body.isHidden() || !Double.isFinite(ticks)
                 || !Float.isFinite(amount) || amount <= .001f) return EMPTY;
         Bounds bounds = BOUNDS.computeIfAbsent(body, BodyMagicStars::bounds);
         if (bounds == null) return EMPTY;
-        Matrix4f root = new Matrix4f(preparedBodyPose.peek().getPositionMatrix());
+        Matrix4f root = new Matrix4f(preparedBodyPose.last().pose());
         Matrix4f inverseView = new Matrix4f(RenderSystem.getModelViewMatrix()).invert();
         Vector3f right = inverseView.transformDirection(new Vector3f(1, 0, 0)).normalize();
         Vector3f up = inverseView.transformDirection(new Vector3f(0, 1, 0)).normalize();
@@ -61,9 +61,9 @@ public final class BodyMagicStars {
             for (Star star : stars) for (int corner = 0; corner < 4; corner++) {
                 float x = corner == 0 || corner == 3 ? -1 : 1, y = corner < 2 ? -1 : 1;
                 Vector3f point = new Vector3f(star.position).fma(x * star.radius, right).fma(y * star.radius, up);
-                buffer.vertex(point.x, point.y, point.z).color(red, green, blue, star.alpha)
-                        .texture((x + 1) * .5f, (y + 1) * .5f).overlay(clock, 1).light(0, 0)
-                        .normal(normal.x, normal.y, normal.z).next();
+                buffer.addVertex(point.x, point.y, point.z).setColor(red, green, blue, star.alpha)
+                        .setUv((x + 1) * .5f, (y + 1) * .5f).setUv1(clock, 1).setUv2(0, 0)
+                        .setNormal(normal.x, normal.y, normal.z);
             }
         };
     }
@@ -73,14 +73,14 @@ public final class BodyMagicStars {
         for (var cube : body.getCubes()) {
             Vector3f[] corners = HornGlowGeometry.bounds(cube);
             if (!corners[0].isFinite() || !corners[1].isFinite()) continue;
-            MatrixStack cubePose = new MatrixStack();
-            RenderUtils.translateToPivotPoint(cubePose, cube);
-            RenderUtils.rotateMatrixAroundCube(cubePose, cube);
-            RenderUtils.translateAwayFromPivotPoint(cubePose, cube);
+            PoseStack cubePose = new PoseStack();
+            RenderUtil.translateToPivotPoint(cubePose, cube);
+            RenderUtil.rotateMatrixAroundCube(cubePose, cube);
+            RenderUtil.translateAwayFromPivotPoint(cubePose, cube);
             for (int i = 0; i < 8; i++) {
                 Vector3f point = new Vector3f((i & 1) == 0 ? corners[0].x : corners[1].x,
                         (i & 2) == 0 ? corners[0].y : corners[1].y, (i & 4) == 0 ? corners[0].z : corners[1].z);
-                cubePose.peek().getPositionMatrix().transformPosition(point);
+                cubePose.last().pose().transformPosition(point);
                 min.min(point); max.max(point);
             }
         }

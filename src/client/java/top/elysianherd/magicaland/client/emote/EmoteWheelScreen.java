@@ -3,11 +3,11 @@ package top.elysianherd.magicaland.client.emote;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.minecraft.util.Util;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.text.Text;
+import net.minecraft.Util;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.emote.EmoteBarLayout.Cell;
@@ -17,17 +17,15 @@ import top.elysianherd.magicaland.emote.EmoteDefinitions;
 public final class EmoteWheelScreen extends Screen {
     enum Mode { BAR, QUICK, EDIT }
 
-    private static final long SLIDE_MS = 155;
     private final EmoteMenuRenderer renderer = new EmoteMenuRenderer();
     private final List<Cell> cells = new ArrayList<>();
     private EmotePalette palette;
     private EmoteBarLayout bar;
     private EmoteWheelLayout wheel;
     private Mode mode, returnTo;
-    private int tab, slide;
-    private KeyBinding heldKey, pressedKey;
+    private int tab;
+    private KeyMapping heldKey, pressedKey;
     private long heldAt, pressedAt, slideAt, unavailableUntil;
-    private long retractUntil = -1;
     private Cell hover, focused, armed, pressed;
     private boolean dragging;
     private double pressX, pressY;
@@ -35,17 +33,17 @@ public final class EmoteWheelScreen extends Screen {
 
     public EmoteWheelScreen() { this(null, 0); }
 
-    EmoteWheelScreen(KeyBinding opener, long since) {
-        super(Text.translatable("text.magicaland.emote." + (opener == null ? "bar" : "wheel")));
+    EmoteWheelScreen(KeyMapping opener, long since) {
+        super(Component.translatable("text.magicaland.emote." + (opener == null ? "bar" : "wheel")));
         mode = opener == null ? Mode.BAR : Mode.QUICK;
         heldKey = opener;
         heldAt = since;
-        slideAt = Util.getMeasuringTimeMs();
+        slideAt = Util.getMillis();
         palette = new EmotePalette(Config.getInstance().emoteWheel);
     }
 
     public static void register() { EmoteKeys.register(); }
-    @Override public boolean shouldPause() { return false; }
+    @Override public boolean isPauseScreen() { return false; }
 
     @Override
     protected void init() {
@@ -54,13 +52,12 @@ public final class EmoteWheelScreen extends Screen {
         dragging = false;
         List<String> recent = EmotePalette.recent(Config.getInstance().recentEmotes, null);
         bar = EmoteBarLayout.create(width, height, tab, mode == Mode.EDIT, recent);
-        slide = slideOffset(Util.getMeasuringTimeMs());
         if (mode != Mode.QUICK) cells.addAll(bar.cells());
         if (mode == Mode.BAR) {
             wheel = null;
             return;
         }
-        wheel = EmoteWheelLayout.of(bar.panel().x() + slide, height);
+        wheel = EmoteWheelLayout.of(mode == Mode.EDIT ? bar.panel().x() : width, height);
         for (int i = 0; i < EmoteWheelLayout.ENTRIES; i++) {
             cells.add(new Cell(Kind.SLOT, i, palette.slots().get(i), wheel.icon(i)));
         }
@@ -70,7 +67,7 @@ public final class EmoteWheelScreen extends Screen {
     private void edit() {
         heldKey = null;
         returnTo = mode;
-        if (mode == Mode.QUICK) slideAt = Util.getMeasuringTimeMs();
+        if (mode == Mode.QUICK) slideAt = Util.getMillis();
         mode = Mode.EDIT;
         unavailableUntil = 0;
         init();
@@ -83,97 +80,58 @@ public final class EmoteWheelScreen extends Screen {
             Config.save();
         }
         palette = new EmotePalette(config.emoteWheel);
-        if (returnTo == Mode.QUICK) {
-            retract();
-            return;
-        }
         mode = returnTo;
         init();
     }
 
     private void cancel() {
         if (mode == Mode.EDIT) leaveEditor(false);
-        else close();
+        else onClose();
     }
 
-    @Override
-    public void close() {
-        if (mode == Mode.BAR) retract();
-        else super.close();
-    }
-
-    private void retract() {
-        if (retractUntil >= 0) return;
-        long now = Util.getMeasuringTimeMs();
-        retractUntil = now + Math.min(SLIDE_MS, now - slideAt);
-        hover = focused = pressed = armed = null;
-        heldKey = pressedKey = null;
-        dragging = false;
-        unavailableUntil = 0;
-    }
-
-    private int slideOffset(long now) {
-        int distance = width - bar.panel().x();
-        if (mode == Mode.QUICK) return distance;
-        long visible = retractUntil >= 0 ? retractUntil - now : now - slideAt;
-        double t = Math.max(0, Math.min(1, visible / (double) SLIDE_MS));
-        return (int) Math.round(distance * (1 - t * t * (3 - 2 * t)));
-    }
-
-    private void finishRetraction() {
-        if (mode == Mode.BAR) {
-            super.close();
-            return;
-        }
-        retractUntil = -1;
-        mode = Mode.QUICK;
-        init();
+    private int slide() {
+        double progress = Math.clamp((Util.getMillis() - slideAt) / 155.0, 0, 1);
+        return (int) Math.round((width - bar.panel().x()) * Math.pow(1 - progress, 3));
     }
 
     private Cell at(double x, double y) {
-        double panelX = x - slide;
+        double panelX = x - slide();
         if (mode != Mode.QUICK && bar.panel().contains(panelX, y)) {
             for (var cell : bar.cells()) if (cell.rect().contains(panelX, y)) return cell;
         }
         if (wheel == null) return null;
-        if (wheel.center().contains(x, y)) return cells.get(cells.size() - 1);
+        if (wheel.center().contains(x, y)) return cells.getLast();
         int slot = wheel.entryAt(x, y, heldKey != null);
         return slot < 0 ? null : cells.get(cells.size() - EmoteWheelLayout.ENTRIES - 1 + slot);
     }
 
     @Override
     public void tick() {
-        if (client == null) return;
-        if (!client.isWindowFocused() || !EmoteClient.canOpen()) {
-            super.close();
-            return;
-        }
-        if (retractUntil >= 0) {
-            if (Util.getMeasuringTimeMs() >= retractUntil) finishRetraction();
+        if (!minecraft.isWindowActive() || !EmoteClient.canOpen()) {
+            onClose();
             return;
         }
         if (heldKey != null && !EmoteKeys.held(heldKey)) releaseWheel();
-        if (pressedKey == EmoteKeys.bar && mode == Mode.BAR && Util.getMeasuringTimeMs() - pressedAt >= EmoteKeys.HOLD_MS) edit();
+        if (pressedKey == EmoteKeys.bar && mode == Mode.BAR && Util.getMillis() - pressedAt >= EmoteKeys.HOLD_MS) edit();
     }
 
     private void releaseWheel() {
-        boolean confirm = heldKey == EmoteKeys.bar || Util.getMeasuringTimeMs() - heldAt >= EmoteKeys.HOLD_MS;
+        boolean confirm = heldKey == EmoteKeys.bar || Util.getMillis() - heldAt >= EmoteKeys.HOLD_MS;
         heldKey = null;
         if (!confirm) return;
         Cell selection = focused == null ? hover : focused;
         if (selection != null && selection.kind() == Kind.SLOT) use(selection.id());
-        else close();
+        else onClose();
     }
 
     private void use(String id) {
-        if (client == null) return;
-        if (!client.isWindowFocused() || !EmoteClient.canOpen()) {
-            super.close();
+        if (!minecraft.isWindowActive() || !EmoteClient.canOpen()) {
+            onClose();
             return;
         }
         String choice = id.equals(EmoteClient.selectedExpression()) ? "auto" : id;
         if (!EmoteClient.select(choice)) {
-            unavailableUntil = Util.getMeasuringTimeMs() + 1600;
+            unavailableUntil = Util.getMillis() + 1600;
             return;
         }
         if (EmoteDefinitions.ACTIONS.contains(id)) {
@@ -185,7 +143,7 @@ public final class EmoteWheelScreen extends Screen {
             }
         }
         unavailableUntil = 0;
-        if (mode == Mode.QUICK || EmoteDefinitions.ACTIONS.contains(id)) close();
+        if (mode == Mode.QUICK || EmoteDefinitions.ACTIONS.contains(id)) onClose();
     }
 
     private void place(Cell source, Cell target) {
@@ -211,21 +169,15 @@ public final class EmoteWheelScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext g, int x, int y, float delta) {
-        long now = Util.getMeasuringTimeMs();
-        int offset = slideOffset(now);
-        if (offset != slide) {
-            slide = offset;
-            if (wheel != null) wheel = EmoteWheelLayout.of(bar.panel().x() + slide, height);
-        }
-        if (retractUntil < 0) updateHover(focused != null ? focused : at(x, y));
-        var pointer = new EmoteMenuRenderer.Pointer(x, y, hover, focused, dragging ? pressed : armed, dragging, now - hoverSince);
-        renderer.render(g, width, height, mode, tab, bar, slide, wheel, cells, palette, pointer, heldKey != null, now < unavailableUntil);
+    public void render(GuiGraphics g, int x, int y, float delta) {
+        updateHover(focused != null ? focused : at(x, y));
+        long now = Util.getMillis();
+        var pointer = new EmoteMenuRenderer.Pointer(x, y, hover, dragging ? pressed : armed, dragging, now - hoverSince);
+        renderer.render(g, width, height, mode, tab, bar, slide(), wheel, cells, palette, pointer, heldKey != null, now < unavailableUntil);
     }
 
     @Override
     public void mouseMoved(double x, double y) {
-        if (retractUntil >= 0) return;
         focused = null;
         updateHover(at(x, y));
     }
@@ -233,13 +185,12 @@ public final class EmoteWheelScreen extends Screen {
     private void updateHover(Cell current) {
         if (current != hover) {
             hover = current;
-            hoverSince = Util.getMeasuringTimeMs();
+            hoverSince = Util.getMillis();
         }
     }
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
-        if (retractUntil >= 0) return true;
         if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
             cancel();
             return true;
@@ -252,7 +203,7 @@ public final class EmoteWheelScreen extends Screen {
         focused = null;
         Cell cell = at(x, y);
         if (cell == null) {
-            if (mode == Mode.QUICK) close();
+            if (mode == Mode.QUICK) onClose();
             else armed = null;
         } else if (mode == Mode.EDIT && cell.icon()) {
             pressed = cell;
@@ -292,21 +243,21 @@ public final class EmoteWheelScreen extends Screen {
         return true;
     }
 
-    private boolean shortcut(KeyBinding mapping) {
+    private boolean shortcut(KeyMapping mapping) {
         if (heldKey != null || pressedKey != null) return true;
         pressedKey = mapping;
-        pressedAt = Util.getMeasuringTimeMs();
+        pressedAt = Util.getMillis();
         if (mapping == EmoteKeys.wheel) {
             if (mode == Mode.BAR) edit();
             else if (mode == Mode.EDIT) leaveEditor(true);
-            else close();
+            else onClose();
         }
         return true;
     }
 
     private boolean releaseShortcut() {
-        if (pressedKey == EmoteKeys.bar && (mode != Mode.EDIT || Util.getMeasuringTimeMs() - pressedAt < EmoteKeys.HOLD_MS)) {
-            if (mode == Mode.QUICK) { mode = Mode.BAR; slideAt = Util.getMeasuringTimeMs(); init(); }
+        if (pressedKey == EmoteKeys.bar && (mode != Mode.EDIT || Util.getMillis() - pressedAt < EmoteKeys.HOLD_MS)) {
+            if (mode == Mode.QUICK) { mode = Mode.BAR; slideAt = Util.getMillis(); init(); }
             else cancel();
         }
         pressedKey = null;
@@ -315,10 +266,9 @@ public final class EmoteWheelScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
-        if (retractUntil >= 0) return true;
         if (key == GLFW.GLFW_KEY_ESCAPE) { cancel(); return true; }
-        if (EmoteKeys.wheel.matchesKey(key, scan)) return shortcut(EmoteKeys.wheel);
-        if (EmoteKeys.bar.matchesKey(key, scan)) return shortcut(EmoteKeys.bar);
+        if (EmoteKeys.wheel.matches(key, scan)) return shortcut(EmoteKeys.wheel);
+        if (EmoteKeys.bar.matches(key, scan)) return shortcut(EmoteKeys.bar);
         if (mode == Mode.EDIT && hasControlDown() && key == GLFW.GLFW_KEY_Z) {
             palette.undo();
             init();
@@ -355,16 +305,16 @@ public final class EmoteWheelScreen extends Screen {
             } else index = Math.floorMod(index + step, cells.size());
         } else return super.keyPressed(key, scan, modifiers);
         focused = cells.get(index);
-        client.getNarratorManager().narrate(EmoteMenuRenderer.label(focused.id()));
+        minecraft.getNarrator().sayNow(EmoteMenuRenderer.label(focused.id()));
         return true;
     }
 
     @Override
     public boolean keyReleased(int key, int scan, int modifiers) {
-        if (heldKey != null && heldKey.matchesKey(key, scan)) {
+        if (heldKey != null && heldKey.matches(key, scan)) {
             releaseWheel();
             return true;
         }
-        return pressedKey != null && pressedKey.matchesKey(key, scan) && releaseShortcut();
+        return pressedKey != null && pressedKey.matches(key, scan) && releaseShortcut();
     }
 }

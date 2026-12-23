@@ -3,11 +3,12 @@ package top.elysianherd.magicaland.client.gui.ponycustom;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import net.minecraft.client.renderer.GameRenderer;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.GeoQuad;
@@ -32,8 +33,8 @@ final class PaintPicking implements BodyPaintSurface.Observer {
         void vertex(BufferBuilder out, float s, float t, int color) {
             float du = s - u, dv = t - v, det = au * bv - av * bu;
             float m = (du * bv - dv * bu) / det, n = (dv * au - du * av) / det;
-            out.vertex(origin.x + a.x * m + b.x * n, origin.y + a.y * m + b.y * n,
-                    origin.z + a.z * m + b.z * n).color(color).next();
+            out.addVertex(origin.x + a.x * m + b.x * n, origin.y + a.y * m + b.y * n,
+                    origin.z + a.z * m + b.z * n).setColor(color);
         }
 
         void rect(BufferBuilder out, float x, float y, float right, float bottom, int color) {
@@ -45,7 +46,7 @@ final class PaintPicking implements BodyPaintSurface.Observer {
     }
 
     private final List<Face> faces = new ArrayList<>();
-    private final BufferBuilder buffer = new BufferBuilder(16384);
+    private static final ByteBufferBuilder STORAGE = new ByteBufferBuilder(16384);
     private int count;
     private float cx, cy, scale, inv;
     private final Vector3f tmp = new Vector3f();
@@ -116,7 +117,7 @@ final class PaintPicking implements BodyPaintSurface.Observer {
 
     void overlay(Hit hit, BodyPaintTools tools) {
         if (!tools.grid() && hit == null) return;
-        RenderSystem.setShader(GameRenderer::getPositionColorProgram);
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
         RenderSystem.setShaderColor(1, 1, 1, 1);
         RenderSystem.enableDepthTest();
         RenderSystem.depthMask(false);
@@ -126,7 +127,7 @@ final class PaintPicking implements BodyPaintSurface.Observer {
         RenderSystem.enablePolygonOffset();
         RenderSystem.polygonOffset(-1f, -2f);
         try {
-            buffer.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+            var buffer = new BufferBuilder(STORAGE, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
             if (tools.grid()) for (int i = 0; i < count; i++) {
                 Face f = faces.get(i);
                 var s = f.surface;
@@ -159,9 +160,10 @@ final class PaintPicking implements BodyPaintSurface.Observer {
                     }
                 }
             }
-            var built = buffer.endNullable();
-            if (built != null) BufferRenderer.drawWithGlobalProgram(built);
+            var built = buffer.build();
+            if (built != null) BufferUploader.drawWithShader(built);
         } finally {
+            STORAGE.clear();
             RenderSystem.polygonOffset(0, 0);
             RenderSystem.disablePolygonOffset();
             RenderSystem.enableCull();

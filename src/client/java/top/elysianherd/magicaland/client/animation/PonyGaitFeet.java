@@ -85,6 +85,22 @@ final class PonyGaitFeet {
         }
     }
 
+    void brace(Map<String, float[]> from, Map<String, float[]> to, Map<String, float[]> out, float weight) {
+        var source = body(from);
+        var target = body(to);
+        var mixed = body(out);
+        var inverse = new Matrix4d(mixed).invertAffine();
+        for (Leg leg : LEGS) {
+            planted(source, from, leg);
+            double height = point.y;
+            planted(target, to, leg);
+            height += (point.y - height) * weight;
+            planted(mixed, out, leg);
+            point.set(0, height - point.y, 0);
+            shift(inverse, out.get(leg.upper));
+        }
+    }
+
     private static float degrees(float angle) { return (float) Math.toDegrees(angle); }
 
     private void shift(Matrix4d inverse, float[] upper) {
@@ -94,60 +110,25 @@ final class PonyGaitFeet {
         upper[5] += point.z;
     }
 
-    // 保持底面落点，按混合后的真实角度重算小腿与蹄块的接边。
-    void fitWalk(Map<String, float[]> pose) {
-        Matrix4d body = body(pose), inverse = new Matrix4d(body).invertAffine();
-        for (Leg leg : LEGS) {
-            planted(body, pose, leg);
-            double x = point.x, y = Math.max(.006, point.y), z = point.z;
-            fitJoint(leg, pose.get(leg.hoof));
-            double axis = planted(body, pose, leg);
-            float[] upper = pose.get(leg.upper);
-            if (!leg.front) {
-                double rise = y - point.y;
-                double retract = Math.max(rise - .015, rise + thighTop(leg, upper) - 17.84);
-                if (retract > 0) {
-                    pose.get(leg.calf)[7] *= 1 - Math.min(.19, retract / Math.max(5, 9 * axis));
-                    planted(body, pose, leg);
-                }
-            }
-            point.set(x - point.x, y - point.y, z - point.z);
-            shift(inverse, upper);
+    // 混合不同来向的躲水动作后，让四只蹄子的枢轴留在原地。
+    static void pinStanding(Map<String, float[]> pose) {
+        if (!pose.containsKey("Body")) return;
+        var body = new Matrix4d();
+        joint(body, pose.get("Body"), 0, 14, 0);
+        var chain = new Matrix4d();
+        var point = new Vector3d();
+        for (var leg : LEGS) {
+            int s = leg.side;
+            float x = s * (leg.front ? 2.5f : 3), y = leg.front ? 3 : 2, z = leg.front ? -5.5f : 8;
+            float[] upper = pose.get(leg.upper), calf = pose.get(leg.calf), hoof = pose.get(leg.hoof);
+            if (upper == null || calf == null || hoof == null) continue;
+            joint(chain.set(body), upper, 3 * s, 13, leg.front ? -4 : s > 0 ? 6 : 5.5f);
+            joint(chain, calf, x, leg.front ? 8 : 10, leg.front ? -4 : 7);
+            chain.invertAffine().transformPosition(point.set(x, y, z));
+            hoof[3] = (float) point.x - x;
+            hoof[4] = (float) point.y - y;
+            hoof[5] = (float) point.z - z;
         }
-    }
-
-    private void rotation(float[] p) {
-        chain.rotationZYX(-p[2], -p[1], p[0]);
-    }
-
-    private double thighTop(Leg leg, float[] upper) {
-        rotation(upper);
-        chain.scale(upper[6], upper[7], upper[8]);
-        // 后腿上段的半尺寸与左右髋关节各自的枢轴。
-        return 13 + upper[4] + .05 * leg.side * chain.m01() + (leg.side > 0 ? -.2 : .3) * chain.m21()
-                + 2.15 * Math.abs(chain.m01()) + 3 * (Math.abs(chain.m11()) + Math.abs(chain.m21()));
-    }
-
-    private void fitJoint(Leg leg, float[] hoof) {
-        rotation(hoof);
-        double pitch = Math.atan2(chain.m21(), chain.m22());
-        double roll = Math.atan2(-chain.m10(), chain.m00());
-        double sp = Math.sin(pitch), cp = Math.cos(pitch);
-        // 抬蹄时收小侧倾，避免小腿底角从蹄底穿出。
-        double room = Math.min(.19, Math.min(.015 / Math.max(.01, Math.abs(sp)), .732 * hoof[7] - Math.abs(sp)));
-        roll = room <= 0 ? 0 : roll / Math.pow(1 + Math.pow(roll / room, 6), 1d / 6);
-        double sr = Math.sin(roll), cr = Math.cos(roll);
-        hoof[7] = (float) Math.max(hoof[7], (4 * (Math.abs(sr) + Math.abs(sp * cr)) + .036) / 3);
-        double x = (leg.front ? 0 : -.1 * leg.side) + (sr >= 0 ? -2 : 2);
-        double z = (leg.front ? 2 : -.5) + (sp >= 0 ? -2 : 2);
-        double a = x * hoof[6], b = leg.front ? 0 : hoof[7], c = z * hoof[8];
-        double h = sr * a + cr * b;
-        hoof[0] = (float) -Math.atan2(sp * cr, cp);
-        hoof[1] = (float) -Math.asin(sp * sr);
-        hoof[2] = (float) -Math.atan2(cp * sr, cr);
-        hoof[3] = (float) (x - cr * a + sr * b);
-        hoof[4] = (float) (-.994 - cp * h - sp * c);
-        hoof[5] = (float) (z + sp * h - cp * c);
     }
 
     private static Matrix4d body(Map<String, float[]> pose) {
@@ -162,27 +143,23 @@ final class PonyGaitFeet {
                 .scale(p[6], p[7], p[8]).translate(-x, -y, -z);
     }
 
-    private double planted(Matrix4d body, Map<String, float[]> pose, Leg leg) {
+    private void planted(Matrix4d body, Map<String, float[]> pose, Leg leg) {
         chain.set(body);
         int side = leg.side;
-        double calfAxis;
         if (leg.front) {
             joint(chain, pose.get(leg.upper), 3 * side, 13, -4);
             joint(chain, pose.get(leg.calf), 2.5f * side, 8, -4);
-            calfAxis = chain.m11();
             joint(chain, pose.get(leg.hoof), 2.5f * side, 3, -5.5f);
             point.set(2.5f * side, 0, -3.5f);
         } else {
             joint(chain, pose.get(leg.upper), 3 * side, 13, side > 0 ? 6 : 5.5f);
             joint(chain, pose.get(leg.calf), 3 * side, 10, 7);
-            calfAxis = chain.m11();
             joint(chain, pose.get(leg.hoof), 3 * side, 2, 8);
             point.set(2.9f * side, 0, 7.5f);
         }
         chain.transformPosition(point);
         // 4×3×4 蹄块取底面中心的水平位置和八个角中最低的高度。
         point.y += Math.min(0, 3 * chain.m11()) - 2 * (Math.abs(chain.m01()) + Math.abs(chain.m21()));
-        return calfAxis;
     }
 
     // 提前收势时，右前蹄留在原位，后蹄从实际滑到的位置收回。

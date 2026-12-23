@@ -2,6 +2,7 @@ package top.elysianherd.magicaland.client.render;
 
 import org.joml.Matrix3f;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.GeoBone;
 import top.elysianherd.magicaland.client.animation.PonyBackwardLook;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
@@ -29,16 +30,12 @@ final class PonyBackwardHeadPose {
     private Object owner;
     private double lastTick = Double.NaN, swappedAt;
     private float previousYaw, filtered, side;
-    private Rotations entry;
 
     Pose sample(Object player, GeoBone neck, GeoBone head, PonyBackwardLook.Frame frame,
                 PonyHeadLookMath.Rotation view, PonyDirectionalGait.Turn turn, double ticks) {
-        if (player != owner || ticks < lastTick) entry = null;
         boolean fresh = player != owner || !Double.isFinite(lastTick) || ticks < lastTick;
         owner = player;
-        var current = new Rotations(current(neck), current(head).view(view));
         if (!frame.active()) {
-            entry = current;
             lastTick = Double.NaN;
             return null;
         }
@@ -63,14 +60,8 @@ final class PonyBackwardHeadPose {
             }
         }
 
-        var rest = new Rotations(initial(neck), initial(head).view(view));
-        Rotations base = rest;
-        // 步态混合已剔除旧回头轨道。其余退场先避开主控制器的 3 tick 过渡。
-        if (turn.blended()) base = current;
-        else if (returning) base = blend(rest, current, smooth((frame.elapsed() - 3) / 2.5));
-        else if (frame.phase() == PonyBackwardLook.Phase.WAITING && entry != null)
-            base = blend(entry, rest, smooth(frame.elapsed() / 4));
-        if (returning) entry = base;
+        var gait = new Rotations(current(neck), current(head));
+        var base = new Rotations(gait.neck, gait.head.view(view));
         if (frame.amount() == 0) return new Pose(base, 0, 0, Float.NaN);
 
         float swap = smooth((ticks - swappedAt) / SWAP);
@@ -81,27 +72,47 @@ final class PonyBackwardHeadPose {
         float factor = clamp((lerp(120, LIMIT, aligned) + lag) / LIMIT, 0, 1) * Math.abs(relative);
         float dip = (float) Math.sin(swap * Math.PI);
         dip *= dip;
-        var target = new Rotations(rest.neck.add(NECK.turn(sign, factor, 3 * dip)),
+        var target = new Rotations(initial(neck).add(NECK.turn(sign, factor, 3 * dip)),
                 initial(head).add(HEAD.turn(sign, factor, 4 * dip)));
         float amount = frame.amount();
-        var result = balance(blend(base, target, amount), amount, dip);
+        var result = balance(blend(base, target, amount), gait, amount, dip);
         return seat(neck, result, amount, amount * relative * (1 - aligned));
     }
 
-    private static Rotations balance(Rotations pose, float amount, float dip) {
+    private static Rotations balance(Rotations pose, Rotations gait, float amount, float dip) {
         var face = new Matrix3f().set(pose.neck.quat().mul(pose.head.quat()));
         float yaw = yaw(face);
         float weight = smooth(amount) * lerp(smooth((Math.abs(yaw) - 5) / 82), 1, smooth(dip / .28));
         if (weight < 1e-7f) return pose;
         float reach = yaw / LIMIT;
-        var neck = blend(pose.neck, degrees(2.5f * dip + 7 * reach * reach, 47 * reach, 0), weight);
+        var lift = new Rotation(gait.neck.x * .38f, 0, gait.neck.z * .35f);
+        var neck = blend(pose.neck, degrees(2.5f * dip + 7 * reach * reach, 47 * reach, 0).add(lift), weight);
         float down = (float) Math.asin(clamp(face.m21(), -1, 1));
         float roll = (float) Math.atan2(face.m01(), face.m11());
         // 先定整张脸的朝向，再扣除脖子的旋转。
         var head = neck.quat().conjugate().rotateY(-yaw * DEG)
-                .rotateX(-lerp(down, (2.3f + 4.7f * dip) * DEG, weight))
-                .rotateZ(lerp(roll, 3.5f * reach * DEG, weight));
+                .rotateX(-lerp(down, (2.3f + 4.7f * dip) * DEG - gait.head.x * .23f, weight))
+                .rotateZ(lerp(roll, 3.5f * reach * DEG + gait.head.z * .30f, weight));
         return new Rotations(neck, angles(head));
+    }
+
+    static void detail(GeoBone bone, PonyBackwardLook.Frame frame) {
+        float x = bone.getRotX(), y = bone.getRotY(), z = bone.getRotZ();
+        switch (bone.getName()) {
+            case "LeftEar" -> bone.updateRotation(x, y - 12 * DEG * frame.perk(), z);
+            case "RightEar" -> bone.updateRotation(x, y, z - 9 * DEG * frame.perk());
+            case "FrontMane", "BackMane" -> {
+                if (frame.maneSwing() == 0) return;
+                // 围绕发根摆动，保持头顶接缝的位置。
+                float depth = "FrontMane".equals(bone.getName()) ? -2.5f : 2.5f;
+                float yaw = y + frame.maneSwing();
+                var anchor = new Vector3f(0, 9, depth);
+                var delta = new Quaternionf().rotationZYX(-z, -y, x).transform(new Vector3f(anchor))
+                        .sub(new Quaternionf().rotationZYX(-z, -yaw, x).transform(anchor));
+                bone.updatePosition(bone.getPosX() + delta.x, bone.getPosY() + delta.y, bone.getPosZ() + delta.z);
+                bone.updateRotation(x, yaw, z);
+            }
+        }
     }
 
     private static Pose seat(GeoBone neck, Rotations pose, float amount, float eyes) {

@@ -3,7 +3,7 @@ package top.elysianherd.magicaland.client.gui;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.network.MglSkinClient;
@@ -12,7 +12,7 @@ import top.elysianherd.magicaland.client.network.MglSkinClient.RemoteSkin;
 final class PresetCloud {
     private static final class Listing {
         List<RemoteSkin> skins = List.of();
-        Text status = Text.empty();
+        Component status = Component.empty();
         boolean requested;
         boolean busy;
     }
@@ -50,7 +50,7 @@ final class PresetCloud {
 
     private Listing listing(boolean isShared) { return isShared ? shared : mine; }
     List<RemoteSkin> skins(boolean isShared) { return listing(isShared).skins; }
-    Text status(boolean isShared) { return listing(isShared).status; }
+    Component status(boolean isShared) { return listing(isShared).status; }
     boolean busy(boolean isShared) { return listing(isShared).busy; }
     int page() { return page; }
     int pages() { return pages; }
@@ -66,7 +66,7 @@ final class PresetCloud {
         changed.run();
     }
 
-    private void finish(Listing list, Text status) {
+    private void finish(Listing list, Component status) {
         list.busy = false;
         list.status = status;
         changed.run();
@@ -74,7 +74,7 @@ final class PresetCloud {
 
     private Consumer<String> failure(Listing list) {
         return error -> {
-            if (current(list)) finish(list, Text.literal(error));
+            if (current(list)) finish(list, Component.literal(error));
         };
     }
 
@@ -87,7 +87,7 @@ final class PresetCloud {
         checkAccount();
         if (busy(isShared)) return;
         if (!isShared) {
-            if (MglSkinClient.isLoggedIn()) loadPage(requestedPage, Text.empty());
+            if (MglSkinClient.isLoggedIn()) loadPage(requestedPage, Component.empty());
             return;
         }
         Listing list = shared;
@@ -95,11 +95,11 @@ final class PresetCloud {
         MglSkinClient.fetchSkins(result -> {
             if (!current(list)) return;
             list.skins = List.copyOf(result);
-            finish(list, Text.empty());
+            finish(list, Component.empty());
         }, failure(list));
     }
 
-    private void loadPage(int requestedPage, Text success) {
+    private void loadPage(int requestedPage, Component success) {
         Listing list = mine;
         begin(list, "loading");
         MglSkinClient.fetchCloudSkins(requestedPage, result -> {
@@ -110,7 +110,7 @@ final class PresetCloud {
             finish(list, success);
         }, error -> {
             if (!current(list)) return;
-            Text message = Text.literal(error);
+            Component message = Component.literal(error);
             if (!success.getString().isEmpty()) message = success.copy().append(" · ").append(message);
             finish(list, message);
         });
@@ -160,7 +160,7 @@ final class PresetCloud {
         }, failure(list));
     }
 
-    private static Text text(String key, Object... args) {
-        return Text.translatable("text.magicaland.mglskin." + key, args);
+    private static Component text(String key, Object... args) {
+        return Component.translatable("text.magicaland.mglskin." + key, args);
     }
 }

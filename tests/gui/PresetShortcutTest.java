@@ -12,7 +12,7 @@ public final class PresetShortcutTest {
     private static int checks, returns;
     public static void main(String[] args) throws Exception {
         Path dir=Files.createTempDirectory(Path.of(args[0]),"shortcut-test-");
-        System.setProperty("magicaland.test.config",dir.toString());
+        net.neoforged.fml.loading.FMLPaths.loadAbsolutePaths(dir.toAbsolutePath());
         ModelManager.init(); check(ModelManager.createModel("旧预设"),"setup");
         var page=new ModelPage();
         check(!page.beginCreate(true) && !page.beginDelete(true),"shortcuts cannot write outside editor");
@@ -32,7 +32,7 @@ public final class PresetShortcutTest {
         check(page.beginCreate(true),"reopen creation"); field(page,"draft","新预设");
         check(page.keyPressed(257),"enter confirms creation");
         check(ModelManager.getActiveModel().name.equals("新预设") && ModelManager.getActiveModel()!=original,"successful creation switches draft");
-        check(ModelManager.isPresetDirty("新预设") && !Files.exists(dir.resolve("magicaland/ponies/新预设.json")),"new preset remains memory only");
+        check(ModelManager.isPresetDirty("新预设") && !Files.exists(dir.resolve("config/magicaland/ponies/新预设.json")),"new preset remains memory only");
         var fresh=ModelManager.getActiveModel();
         check(page.beginDelete(true),"delete opens confirmation");
         check("新预设".equals(field(page,"deleteTarget")),"confirmation captures exact current name");

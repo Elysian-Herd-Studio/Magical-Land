@@ -5,9 +5,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Identifier;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -17,51 +17,51 @@ final class ItemAuraGeometry {
     static final float EXPANSION_GAIN = 1.65f;
     static final float[] OPACITY = {0.12f, 0.095f, 0.072f, 0.050f, 0.030f, 0.016f};
     record Vertex(float x, float y, float z, float u, float v, float nx, float ny, float nz, float alpha) {}
-    record Batch(Identifier texture, List<Vertex> vertices) {}
+    record Batch(ResourceLocation texture, List<Vertex> vertices) {}
 
     private ItemAuraGeometry() {}
 
     static final class Capture {
         private final Matrix4f root, inverse;
         private final Matrix3f normals, inverseNormals;
-        private final Map<Identifier, List<Vertex>> vertices = new LinkedHashMap<>();
+        private final Map<ResourceLocation, List<Vertex>> vertices = new LinkedHashMap<>();
         private int count;
 
-        Capture(MatrixStack.Entry pose) {
-            root = new Matrix4f(pose.getPositionMatrix());
+        Capture(PoseStack.Pose pose) {
+            root = new Matrix4f(pose.pose());
             inverse = new Matrix4f(root).invert();
-            normals = new Matrix3f(pose.getNormalMatrix());
+            normals = new Matrix3f(pose.normal());
             inverseNormals = new Matrix3f(normals).invert();
         }
 
-        VertexConsumer wrap(VertexConsumer original, Identifier texture) {
+        VertexConsumer wrap(VertexConsumer original, ResourceLocation texture) {
             List<Vertex> target = vertices.computeIfAbsent(texture, ignored -> new ArrayList<>());
             return new VertexConsumer() {
                 private float x, y, z, u, v, nx, ny = 1, nz, alpha = 1;
-                @Override public VertexConsumer vertex(double x, double y, double z) {
-                    original.vertex(x, y, z);
-                    this.x = (float) x; this.y = (float) y; this.z = (float) z;
+                @Override public VertexConsumer addVertex(float x, float y, float z) {
+                    original.addVertex(x, y, z);
+                    this.x = x; this.y = y; this.z = z;
                     return this;
                 }
-                @Override public VertexConsumer color(int red, int green, int blue, int alpha) {
-                    original.color(red, green, blue, alpha);
+                @Override public VertexConsumer setColor(int red, int green, int blue, int alpha) {
+                    original.setColor(red, green, blue, alpha);
                     this.alpha = alpha / 255f;
                     return this;
                 }
-                @Override public VertexConsumer texture(float u, float v) {
-                    original.texture(u, v);
+                @Override public VertexConsumer setUv(float u, float v) {
+                    original.setUv(u, v);
                     this.u = u; this.v = v;
                     return this;
                 }
-                @Override public VertexConsumer overlay(int u, int v) { original.overlay(u, v); return this; }
-                @Override public VertexConsumer light(int u, int v) { original.light(u, v); return this; }
-                @Override public VertexConsumer normal(float x, float y, float z) {
-                    original.normal(x, y, z);
+                @Override public VertexConsumer setUv1(int u, int v) { original.setUv1(u, v); return this; }
+                @Override public VertexConsumer setUv2(int u, int v) { original.setUv2(u, v); return this; }
+                @Override public VertexConsumer setNormal(float x, float y, float z) {
+                    original.setNormal(x, y, z);
                     nx = x; ny = y; nz = z;
+                    capture();
                     return this;
                 }
-                @Override public void next() {
-                    original.next();
+                private void capture() {
                     if (count >= MAX_VERTICES) return;
                     Vector3f point = inverse.transformPosition(new Vector3f(x, y, z));
                     Vector3f normal = inverseNormals.transform(new Vector3f(nx, ny, nz));
@@ -70,11 +70,6 @@ final class ItemAuraGeometry {
                     target.add(new Vertex(point.x, point.y, point.z, u, v, normal.x, normal.y, normal.z, alpha));
                     count++;
                 }
-                @Override public void fixedColor(int red, int green, int blue, int alpha) {
-                    original.fixedColor(red, green, blue, alpha);
-                    this.alpha = alpha / 255f;
-                }
-                @Override public void unfixColor() { original.unfixColor(); alpha = 1; }
             };
         }
 
@@ -130,11 +125,11 @@ final class ItemAuraGeometry {
                 Vector3f point = expanded(vertex, center, extent, layer,expansion);
                 root.transformPosition(point);
                 Vector3f normal = normals.transform(new Vector3f(vertex.nx, vertex.ny, vertex.nz)).normalize();
-                buffer.vertex(point.x, point.y, point.z).color(red, green, blue, opacity[layer] * vertex.alpha)
-                        .texture(vertex.u, vertex.v).overlay(clock, 2)
-                        .light(max.x - min.x >= max.z - min.z ? height(vertex.x, min.x, max.x) : height(vertex.z, min.z, max.z),
+                buffer.addVertex(point.x, point.y, point.z).setColor(red, green, blue, opacity[layer] * vertex.alpha)
+                        .setUv(vertex.u, vertex.v).setUv1(clock, 2)
+                        .setUv2(max.x - min.x >= max.z - min.z ? height(vertex.x, min.x, max.x) : height(vertex.z, min.z, max.z),
                                 height(vertex.y, min.y, max.y))
-                        .normal(normal.x, normal.y, normal.z).next();
+                        .setNormal(normal.x, normal.y, normal.z);
             }
         }
 
@@ -162,9 +157,9 @@ final class ItemAuraGeometry {
                 for (int corner = 0; corner < 4; corner++) {
                     float x = corner == 0 || corner == 3 ? -1 : 1, y = corner < 2 ? -1 : 1;
                     Vector3f point = new Vector3f(position).fma(x * radius, right).fma(y * radius, up);
-                    buffer.vertex(point.x, point.y, point.z).color(red, green, blue, star.alpha() * 0.8f)
-                            .texture((x + 1) * 0.5f, (y + 1) * 0.5f).overlay(clock, 1).light(0, 0)
-                            .normal(normal.x, normal.y, normal.z).next();
+                    buffer.addVertex(point.x, point.y, point.z).setColor(red, green, blue, star.alpha() * 0.8f)
+                            .setUv((x + 1) * 0.5f, (y + 1) * 0.5f).setUv1(clock, 1).setUv2(0, 0)
+                            .setNormal(normal.x, normal.y, normal.z);
                 }
             }
         }

@@ -1,21 +1,21 @@
 package top.elysianherd.magicaland.client.animation;
 
-import com.eliotlash.mclib.math.Constant;
-import com.eliotlash.mclib.math.IValue;
-import software.bernie.geckolib.core.animation.Animation;
-import software.bernie.geckolib.core.animation.EasingType;
-import software.bernie.geckolib.core.animation.RawAnimation;
-import software.bernie.geckolib.core.keyframe.BoneAnimation;
-import software.bernie.geckolib.core.keyframe.Keyframe;
-import software.bernie.geckolib.core.keyframe.KeyframeStack;
-import software.bernie.geckolib.core.keyframe.event.data.CustomInstructionKeyframeData;
-import software.bernie.geckolib.core.keyframe.event.data.ParticleKeyframeData;
-import software.bernie.geckolib.core.keyframe.event.data.SoundKeyframeData;
+import software.bernie.geckolib.loading.math.value.Constant;
+import software.bernie.geckolib.loading.math.MathValue;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.animation.EasingType;
+import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.animation.keyframe.BoneAnimation;
+import software.bernie.geckolib.animation.keyframe.Keyframe;
+import software.bernie.geckolib.animation.keyframe.KeyframeStack;
+import software.bernie.geckolib.animation.keyframe.event.data.CustomInstructionKeyframeData;
+import software.bernie.geckolib.animation.keyframe.event.data.ParticleKeyframeData;
+import software.bernie.geckolib.animation.keyframe.event.data.SoundKeyframeData;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** 从作者的短抽耳轨道生成轻幅左右变体，原动画文件不变。 */
+/** 站姿的两次独立抖耳和原抽耳曲线的轻幅变体。 */
 public final class PonyIdleEarAnimations {
     private static final String PREFIX = "internal.idle_ear.";
     public static final int VARIANTS = 36;
@@ -30,7 +30,14 @@ public final class PonyIdleEarAnimations {
 
     private PonyIdleEarAnimations() {}
 
-    public static RawAnimation raw(int variant) { return RAW[variant]; }
+    private static final RawAnimation LEFT = RawAnimation.begin().thenPlay("idle_flick_left");
+    private static final RawAnimation RIGHT = RawAnimation.begin().thenPlay("idle_flick_right");
+
+    public static RawAnimation raw(int variant) {
+        if (variant == VARIANTS) return LEFT;
+        if (variant == VARIANTS + 1) return RIGHT;
+        return RAW[variant];
+    }
     public static boolean internal(String name) { return index(name) >= 0; }
 
     public static synchronized Animation resolve(Animation source, String name) {
@@ -50,7 +57,7 @@ public final class PonyIdleEarAnimations {
         if (source != null) for (BoneAnimation bone : source.boneAnimations())
             if ("RightEar".equals(bone.boneName())) original = bone;
         if (original == null || !supported(original)) return empty(name);
-        List<Keyframe<IValue>> reference = original.rotationKeyFrames().zKeyframes();
+        List<Keyframe<MathValue>> reference = original.rotationKeyFrames().zKeyframes();
         double start = -1, firstEnd = -1, end = -1, clock = 0;
         for (var frame : reference) {
             if (!finiteConstant(frame.startValue()) || !finiteConstant(frame.endValue())) return empty(name);
@@ -85,9 +92,9 @@ public final class PonyIdleEarAnimations {
         return new BoneAnimation(left ? "LeftEar" : "RightEar", values, new KeyframeStack<>(), new KeyframeStack<>());
     }
 
-    private static List<Keyframe<IValue>> cut(List<Keyframe<IValue>> source, double start, double end,
+    private static List<Keyframe<MathValue>> cut(List<Keyframe<MathValue>> source, double start, double end,
             double stretch, double gain, double delay) {
-        List<Keyframe<IValue>> result = new ArrayList<>();
+        List<Keyframe<MathValue>> result = new ArrayList<>();
         if (delay > 0) result.add(new Keyframe<>(delay, new Constant(0), new Constant(0)));
         double clock = 0;
         for (var frame : source) {
@@ -97,8 +104,8 @@ public final class PonyIdleEarAnimations {
             if (begin < start - .000001 || clock > end + .000001 || !finiteConstant(frame.startValue())
                     || !finiteConstant(frame.endValue()) || frame.easingArgs().stream().anyMatch(value -> !finiteConstant(value)))
                 return List.of(new Keyframe<>(1, new Constant(0), new Constant(0)));
-            List<IValue> args = frame.easingType() == EasingType.CATMULLROM
-                    ? frame.easingArgs().stream().<IValue>map(value -> new Constant(value.get() * gain)).toList()
+            List<MathValue> args = frame.easingType() == EasingType.CATMULLROM
+                    ? frame.easingArgs().stream().<MathValue>map(value -> new Constant(value.get() * gain)).toList()
                     : List.copyOf(frame.easingArgs());
             result.add(new Keyframe<>((clock - begin) * stretch, new Constant(frame.startValue().get() * gain),
                     new Constant(frame.endValue().get() * gain), frame.easingType(), args));
@@ -106,7 +113,7 @@ public final class PonyIdleEarAnimations {
         return List.copyOf(result);
     }
 
-    private static boolean finiteConstant(IValue value) { return value instanceof Constant && Double.isFinite(value.get()); }
+    private static boolean finiteConstant(MathValue value) { return value instanceof Constant && Double.isFinite(value.get()); }
     private static boolean supported(BoneAnimation bone) {
         var rotations = bone.rotationKeyFrames();
         for (var list : List.of(rotations.xKeyframes(), rotations.yKeyframes(), rotations.zKeyframes()))

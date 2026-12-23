@@ -1,26 +1,24 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import java.util.function.Consumer;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
-import net.minecraft.client.gui.tooltip.Tooltip;
-import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
-import top.elysianherd.magicaland.client.gui.widget.HorizontalTabBar;
 import top.elysianherd.magicaland.cutiemark.CutieMarkData;
 import static top.elysianherd.magicaland.client.gui.ponycustom.CutieMarkPage.tr;
 
-final class CutieMarkTabs extends ClickableWidget {
+final class CutieMarkTabs extends AbstractWidget {
     private static final int LOCK = 2, MIRROR = 3;
     private static final int SIZE = CutieMarkData.SIZE;
     private final ModelConfig config;
     private final PixelCanvasHistory editor;
-    private final HorizontalTabBar sideTabs;
     private final Consumer<Boolean> focusSide;
     private final Runnable toggleLink;
     private final String[] data = new String[2];
@@ -28,12 +26,11 @@ final class CutieMarkTabs extends ClickableWidget {
     private int cursor;
     private int lastTip = -1;
 
-    CutieMarkTabs(int x, int width, ModelConfig config, PixelCanvasHistory editor, HorizontalTabBar sideTabs,
+    CutieMarkTabs(int x, int width, ModelConfig config, PixelCanvasHistory editor,
             Consumer<Boolean> focusSide, Runnable toggleLink) {
         super(x, 0, width, 20, tr(editor.left() ? "left" : "right"));
         this.config = config;
         this.editor = editor;
-        this.sideTabs = sideTabs;
         this.focusSide = focusSide;
         this.toggleLink = toggleLink;
         cursor = editor.left() ? 0 : 1;
@@ -57,11 +54,11 @@ final class CutieMarkTabs extends ClickableWidget {
         return -1;
     }
 
-    private Text label(int i) {
+    private Component label(int i) {
         return switch (i) {
             case LOCK -> tr(editor.linked() ? "unlink" : "link");
             case MIRROR -> editor.linked() ? tr("mirror_linked")
-                    : Text.translatable("text.magicaland.customize.mark.mirror_side", tr(editor.left() ? "left" : "right"));
+                    : Component.translatable("text.magicaland.customize.mark.mirror_side", tr(editor.left() ? "left" : "right"));
             default -> tr(i == 0 ? "left" : "right");
         };
     }
@@ -75,13 +72,10 @@ final class CutieMarkTabs extends ClickableWidget {
             focusSide.accept(i == 0);
         }
         setMessage(label(i));
-        playDownSound(MinecraftClient.getInstance().getSoundManager());
+        playDownSound(Minecraft.getInstance().getSoundManager());
     }
 
     @Override public boolean mouseClicked(double x, double y, int button) {
-        initSideTabs();
-        if (sideTabs.mouseClicked(x, y, button,
-                active && visible && ColorPicker.openPicker == null, this::activate)) return true;
         int i = at(x, y);
         if (button != 0 || i < 0) return false;
         activate(i);
@@ -100,34 +94,31 @@ final class CutieMarkTabs extends ClickableWidget {
         return true;
     }
 
-    @Override public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+    @Override public void renderWidget(GuiGraphics draw, int mouseX, int mouseY, float delta) {
         int over = at(mouseX, mouseY), y = getY();
-        initSideTabs();
-        sideTabs.render(draw, mouseX, mouseY,
-                active && visible && ColorPicker.openPicker == null,
-                (context, font, name, index, left, top, cellWidth, color) ->
-                        drawSide(context, index, name, left, top, cellWidth, color));
+        for (int i = 0; i < LOCK; i++) {
+            EditorStyle.tab(draw, left(i), y, right(i), over == i, editor.left() == (i == 0));
+            drawSide(draw, i, y);
+        }
         EditorStyle.button(draw, left(LOCK), y, 20, 20, active, over == LOCK, !editor.linked());
         EditorStyle.lock(draw, left(LOCK) + 10, y + 10, editor.linked());
         EditorStyle.button(draw, left(MIRROR), y, 20, 20, active, over == MIRROR, false);
         drawMirror(draw, left(MIRROR) + 10, y + 10);
         int tip = over < LOCK ? -1 : over * 4 + (editor.linked() ? 2 : 0) + (editor.left() ? 1 : 0);
         if (tip != lastTip) {
-            setTooltip(tip == -1 ? null : Tooltip.of(label(over)));
+            setTooltip(tip == -1 ? null : Tooltip.create(label(over)));
             lastTip = tip;
         }
-        if (isFocused() && over < 0) draw.drawBorder(left(cursor), y, right(cursor) - left(cursor), height, 0xFFFFFFFF);
+        if (isFocused() && over < 0) draw.renderOutline(left(cursor), y, right(cursor) - left(cursor), height, 0xFFFFFFFF);
     }
 
-    private void initSideTabs() {
-        sideTabs.init(getX(), getY(), Math.max(1, (width - 46) / 2), editor.left() ? 0 : 1);
-    }
-
-    private void drawSide(DrawContext draw, int i, Text name, int left, int y, int available, int color) {
-        var font = MinecraftClient.getInstance().textRenderer;
-        int textWidth = font.getWidth(name);
+    private void drawSide(GuiGraphics draw, int i, int y) {
+        var font = Minecraft.getInstance().font;
+        Component name = label(i);
+        int available = right(i) - left(i);
+        int textWidth = font.width(name);
         boolean showPreview = available >= SIZE + 6 + textWidth;
-        int x = left + (available - textWidth - (showPreview ? SIZE + 4 : 0)) / 2;
+        int x = left(i) + (available - textWidth - (showPreview ? SIZE + 4 : 0)) / 2;
         if (showPreview) {
             String current = config.cutieMarkData(i == 0);
             if (!current.equals(data[i])) {
@@ -137,17 +128,17 @@ final class CutieMarkTabs extends ClickableWidget {
             draw.fill(x - 1, y + 2, x + SIZE + 1, y + 4 + SIZE, 0xFF534F52);
             draw.fill(x, y + 3, x + SIZE, y + 3 + SIZE, 0xFF929297);
             for (int k = 0; k < previews[i].length; k++) {
-                int pixelColor = previews[i][k];
-                if (pixelColor == 0) continue;
+                int color = previews[i][k];
+                if (color == 0) continue;
                 int px = x + k % SIZE, py = y + 3 + k / SIZE;
-                draw.fill(px, py, px + 1, py + 1, pixelColor);
+                draw.fill(px, py, px + 1, py + 1, color);
             }
             x += SIZE + 4;
         }
-        draw.drawText(font, name, x, y + 6, color, false);
+        draw.drawString(font, name, x, y + 5, 0xFF343138, false);
     }
 
-    private static void drawMirror(DrawContext draw, int x, int y) {
+    private static void drawMirror(GuiGraphics draw, int x, int y) {
         for (int j = -6; j <= 6; j += 3) draw.fill(x, y + j, x + 1, y + j + 1, 0xFFFFFFFF);
         for (int j = 0; j < 5; j++) {
             draw.fill(x - 6 + j, y - j, x - 5 + j, y + j + 1, 0xFFFFFDF2);
@@ -155,7 +146,7 @@ final class CutieMarkTabs extends ClickableWidget {
         }
     }
 
-    @Override protected void appendClickableNarrations(NarrationMessageBuilder builder) {
-        appendDefaultNarrations(builder);
+    @Override protected void updateWidgetNarration(NarrationElementOutput builder) {
+        defaultButtonNarrationText(builder);
     }
 }

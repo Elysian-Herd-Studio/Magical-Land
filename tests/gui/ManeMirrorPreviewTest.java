@@ -2,14 +2,14 @@ package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import net.minecraft.client.util.math.MatrixStack;
+import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.loading.json.raw.Model;
 import software.bernie.geckolib.loading.object.BakedModelFactory;
 import software.bernie.geckolib.loading.object.GeometryTree;
-import software.bernie.geckolib.util.JsonUtil;
-import software.bernie.geckolib.util.RenderUtils;
+import software.bernie.geckolib.loading.json.typeadapter.KeyFramesAdapter;
+import software.bernie.geckolib.util.RenderUtil;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.config.style.PonyStyleRegistry;
@@ -19,7 +19,7 @@ public final class ManeMirrorPreviewTest {
     private static int checks;
     public static void main(String[] args) throws Exception {
         Path repo = Path.of(args[0]);
-        Model raw = JsonUtil.GEO_GSON.fromJson(Files.readString(repo.resolve("src/main/resources/assets/magicaland/geo/mare_geo.json")), Model.class);
+        Model raw = KeyFramesAdapter.GEO_GSON.fromJson(Files.readString(repo.resolve("src/main/resources/assets/magicaland/geo/mare_geo.json")), Model.class);
         var model = BakedModelFactory.DEFAULT_FACTORY.constructGeoModel(GeometryTree.fromModel(raw));
         var field = PreviewGeometryBounds.class.getDeclaredField("model"); field.setAccessible(true); field.set(null, model);
         field = PreviewGeometryBounds.class.getDeclaredField("initialized"); field.setAccessible(true); field.set(null, true);
@@ -38,7 +38,7 @@ public final class ManeMirrorPreviewTest {
                 var mirrored = PreviewGeometryBounds.bounds(config, part);
                 float[] expected = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY,
                         Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY};
-                for (GeoBone root : model.topLevelBones()) expected(root, new MatrixStack(), config, part, false, expected);
+                for (GeoBone root : model.topLevelBones()) expected(root, new PoseStack(), config, part, false, expected);
                 near(mirrored.minX(), expected[0]); near(mirrored.minY(), expected[1]); near(mirrored.minZ(), expected[2]);
                 near(mirrored.maxX(), expected[3]); near(mirrored.maxY(), expected[4]); near(mirrored.maxZ(), expected[5]);
                 if (Math.abs(mirrored.minX() - original.minX()) + Math.abs(mirrored.maxX() - original.maxX()) > .01) changedBounds++;
@@ -65,25 +65,25 @@ public final class ManeMirrorPreviewTest {
         System.out.println("PASS ManeMirrorPreviewTest: " + checks + " checks");
     }
 
-    private static void expected(GeoBone bone, MatrixStack stack, ModelConfig config, PonyStylePart part, boolean mirror, float[] found) {
+    private static void expected(GeoBone bone, PoseStack stack, ModelConfig config, PonyStylePart part, boolean mirror, float[] found) {
         boolean mirrored = mirror || ManeMirror.rootEnabled(config, bone.getName());
-        stack.push();
+        stack.pushPose();
         try {
-            RenderUtils.prepMatrixForBone(stack, bone);
+            RenderUtil.prepMatrixForBone(stack, bone);
             if (PreviewGeometryBounds.visible(bone, config, part)) for (var cube : bone.getCubes()) {
-                stack.push();
+                stack.pushPose();
                 try {
-                    RenderUtils.translateToPivotPoint(stack, cube); RenderUtils.rotateMatrixAroundCube(stack, cube); RenderUtils.translateAwayFromPivotPoint(stack, cube);
+                    RenderUtil.translateToPivotPoint(stack, cube); RenderUtil.rotateMatrixAroundCube(stack, cube); RenderUtil.translateAwayFromPivotPoint(stack, cube);
                     for (var quad : cube.quads()) if (quad != null) for (var v : quad.vertices()) {
-                        Vector3f p = stack.peek().getPositionMatrix().transformPosition(new Vector3f(v.position()));
+                        Vector3f p = stack.last().pose().transformPosition(new Vector3f(v.position()));
                         if (mirrored) p.x = -p.x;
                         found[0] = Math.min(found[0], p.x); found[1] = Math.min(found[1], p.y); found[2] = Math.min(found[2], p.z);
                         found[3] = Math.max(found[3], p.x); found[4] = Math.max(found[4], p.y); found[5] = Math.max(found[5], p.z);
                     }
-                } finally { stack.pop(); }
+                } finally { stack.popPose(); }
             }
             for (var child : bone.getChildBones()) expected(child, stack, config, part, mirrored, found);
-        } finally { stack.pop(); }
+        } finally { stack.popPose(); }
     }
     private static void near(float a, float b) { check(Math.abs(a - b) < 1e-5, "mirror framing uses actual geometry: " + a + " / " + b); }
     private static void check(boolean valid, String message) { checks++; if (!valid) throw new AssertionError(message); }

@@ -1,8 +1,8 @@
 package top.elysianherd.magicaland.client.api;
 
 import java.util.UUID;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.LivingEntity;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.LivingEntity;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
@@ -25,10 +25,10 @@ public final class AppearanceAnatomy {
 
     public static ModelConfig forPlayer(LivingEntity player) {
         if (player == null) return null;
-        var client = MinecraftClient.getInstance();
-        boolean local = client.player != null && player.getUuid().equals(client.player.getUuid());
+        var client = Minecraft.getInstance();
+        boolean local = client.player != null && player.getUUID().equals(client.player.getUUID());
         ModelConfig source = local ? ModelManager.getAppliedModel()
-                : NetworkHandler.serverHasMod ? ClientNetworkHandler.remoteModels.get(player.getUuid()) : null;
-        return apply(player.getUuid(), source);
+                : NetworkHandler.serverHasMod ? ClientNetworkHandler.remoteModels.get(player.getUUID()) : null;
+        return apply(player.getUUID(), source);
     }
 }

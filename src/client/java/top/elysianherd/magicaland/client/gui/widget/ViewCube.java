@@ -1,14 +1,14 @@
 package top.elysianherd.magicaland.client.gui.widget;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
-import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.renderer.RenderType;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -16,7 +16,7 @@ import org.joml.Vector3f;
  * 视图立方体：朝向跟随捏马页面的小马模型，可拖动旋转，点击某个面切换到对应视角。
  * 立方体的轴与模型骨骼空间一致：-Z 为前、+Y 为上、-X 为小马的左侧。
  */
-public class ViewCube extends ClickableWidget {
+public class ViewCube extends AbstractWidget {
 
     /** 由分页实现，用于读写预览模型的朝向 */
     public interface RotationTarget {
@@ -85,24 +85,20 @@ public class ViewCube extends ClickableWidget {
     private float appliedPitch;
 
     public ViewCube(int x, int y, int width, int height, RotationTarget target) {
-        super(x, y, width, height, Text.translatable("text.magicaland.config.view_cube.name"));
+        super(x, y, width, height, Component.translatable("text.magicaland.config.view_cube.name"));
         this.target = target;
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        this.visible = this.target != null && this.target.isPreviewActive();
-        if (!this.visible) {
-            this.fadeAlpha = 0.0f;
-            this.hoveredFace = -1;
-            this.snapping = false;
+    protected void renderWidget(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        if (target == null || !target.isPreviewActive()) {
+            fadeAlpha = 0;
+            hoveredFace = -1;
+            snapping = false;
+            dragging = false;
+            pressedFace = -1;
             return;
         }
-        super.render(context, mouseX, mouseY, delta);
-    }
-
-    @Override
-    protected void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
         updateSnap();
         this.fadeAlpha = Math.min(1.0f, this.fadeAlpha + 0.12f);
         project();
@@ -146,9 +142,9 @@ public class ViewCube extends ClickableWidget {
         }
     }
 
-    private void drawFaces(DrawContext context) {
-        VertexConsumer consumer = context.getVertexConsumers().getBuffer(RenderLayer.getGui());
-        Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
+    private void drawFaces(GuiGraphics context) {
+        VertexConsumer consumer = context.bufferSource().getBuffer(RenderType.gui());
+        Matrix4f matrix = context.pose().last().pose();
 
         float[] insetX = new float[4];
         float[] insetY = new float[4];
@@ -198,7 +194,7 @@ public class ViewCube extends ClickableWidget {
             }
         }
 
-        context.draw();
+        context.flush();
     }
 
     /** 面朝向不确定，按投影后的绕向补正顶点顺序，避免被背面剔除 */
@@ -210,24 +206,24 @@ public class ViewCube extends ClickableWidget {
         }
         if (area <= 0) {
             for (int i = 0; i < 4; i++) {
-                consumer.vertex(matrix, x[i], y[i], z[i]).color(color).next();
+                consumer.addVertex(matrix, x[i], y[i], z[i]).setColor(color);
             }
         } else {
             for (int i = 3; i >= 0; i--) {
-                consumer.vertex(matrix, x[i], y[i], z[i]).color(color).next();
+                consumer.addVertex(matrix, x[i], y[i], z[i]).setColor(color);
             }
         }
     }
 
-    private void drawLabels(DrawContext context) {
-        TextRenderer textRenderer = MinecraftClient.getInstance().textRenderer;
+    private void drawLabels(GuiGraphics context) {
+        Font textRenderer = Minecraft.getInstance().font;
 
         for (int face = 0; face < 6; face++) {
             if (!this.faceVisible[face] || this.facing[face] < MIN_LABEL_FACING) {
                 continue;
             }
-            Text label = Text.translatable(LABEL_KEYS[face]);
-            int textWidth = textRenderer.getWidth(label);
+            Component label = Component.translatable(LABEL_KEYS[face]);
+            int textWidth = textRenderer.width(label);
             if (textWidth <= 0) {
                 continue;
             }
@@ -238,17 +234,17 @@ public class ViewCube extends ClickableWidget {
                 cy += this.faceY[face][i] / 4.0f;
             }
 
-            float scale = MathHelper.clamp(1.7f * innerRadius(face, cx, cy) / textWidth, 0.45f, 1.0f);
+            float scale = Mth.clamp(1.7f * innerRadius(face, cx, cy) / textWidth, 0.45f, 1.0f);
             int alpha = (int) ((0.45f + 0.55f * this.facing[face]) * this.fadeAlpha * 255);
             if (alpha <= 0) {
                 continue;
             }
 
-            context.getMatrices().push();
-            context.getMatrices().translate(cx, cy, LABEL_Z);
-            context.getMatrices().scale(scale, scale, 1.0f);
-            context.drawCenteredTextWithShadow(textRenderer, label, 0, -4, (alpha << 24) | 0xFFFFFF);
-            context.getMatrices().pop();
+            context.pose().pushPose();
+            context.pose().translate(cx, cy, LABEL_Z);
+            context.pose().scale(scale, scale, 1.0f);
+            context.drawCenteredString(textRenderer, label, 0, -4, (alpha << 24) | 0xFFFFFF);
+            context.pose().popPose();
         }
     }
 
@@ -259,7 +255,7 @@ public class ViewCube extends ClickableWidget {
             int next = (i + 1) & 3;
             float ex = this.faceX[face][next] - this.faceX[face][i];
             float ey = this.faceY[face][next] - this.faceY[face][i];
-            float length = MathHelper.sqrt(ex * ex + ey * ey);
+            float length = Mth.sqrt(ex * ex + ey * ey);
             if (length < 0.001f) {
                 continue;
             }
@@ -309,13 +305,13 @@ public class ViewCube extends ClickableWidget {
         float pitch = this.target.getPreviewPitch();
 
         // 模型被其他方式转动时放弃这次吸附
-        if (this.snapping && (Math.abs(MathHelper.wrapDegrees(yaw - this.appliedYaw)) > 0.01f
+        if (this.snapping && (Math.abs(Mth.wrapDegrees(yaw - this.appliedYaw)) > 0.01f
                 || Math.abs(pitch - this.appliedPitch) > 0.01f)) {
             this.snapping = false;
         }
 
         if (this.snapping) {
-            float deltaYaw = MathHelper.wrapDegrees(this.snapYaw - yaw);
+            float deltaYaw = Mth.wrapDegrees(this.snapYaw - yaw);
             float deltaPitch = this.snapPitch - pitch;
             if (Math.abs(deltaYaw) < 0.5f && Math.abs(deltaPitch) < 0.5f) {
                 yaw = this.snapYaw;
@@ -341,7 +337,7 @@ public class ViewCube extends ClickableWidget {
         } else if (Float.isNaN(yaw)) {
             // 俯仰绕的是模型自身的 X 轴，只有 yaw 正对前后时上下面才会朝向镜头，
             // 且朝后时俯仰方向相反。取较近的一侧，避免大幅度转动。
-            boolean reversed = Math.abs(MathHelper.wrapDegrees(this.target.getPreviewYaw())) > 90.0f;
+            boolean reversed = Math.abs(Mth.wrapDegrees(this.target.getPreviewYaw())) > 90.0f;
             yaw = reversed ? 180.0f : 0.0f;
             if (reversed) {
                 pitch = -pitch;
@@ -354,7 +350,7 @@ public class ViewCube extends ClickableWidget {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (!this.visible || !this.active || button != 0 || !isMouseOver(mouseX, mouseY)) {
+        if (target == null || !target.isPreviewActive() || !this.visible || !this.active || button != 0 || !isMouseOver(mouseX, mouseY)) {
             return false;
         }
         this.pressedFace = faceAt(mouseX, mouseY);
@@ -367,7 +363,7 @@ public class ViewCube extends ClickableWidget {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-        if (!this.visible || button != 0) {
+        if (target == null || !target.isPreviewActive() || !this.visible || button != 0) {
             return false;
         }
         if (!this.dragging && (Math.abs(mouseX - this.pressX) > 2 || Math.abs(mouseY - this.pressY) > 2)) {
@@ -385,7 +381,7 @@ public class ViewCube extends ClickableWidget {
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (button == 0 && !this.dragging && this.pressedFace >= 0 && this.visible) {
             snapTo(this.pressedFace);
-            this.playDownSound(MinecraftClient.getInstance().getSoundManager());
+            this.playDownSound(Minecraft.getInstance().getSoundManager());
         }
         if (button == 0) {
             this.pressedFace = -1;
@@ -395,7 +391,7 @@ public class ViewCube extends ClickableWidget {
     }
 
     @Override
-    protected void appendClickableNarrations(NarrationMessageBuilder builder) {
-        this.appendDefaultNarrations(builder);
+    protected void updateWidgetNarration(NarrationElementOutput builder) {
+        this.defaultButtonNarrationText(builder);
     }
 }

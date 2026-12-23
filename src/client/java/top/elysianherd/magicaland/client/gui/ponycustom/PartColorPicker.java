@@ -1,7 +1,7 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import java.util.function.Consumer;
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
 
@@ -10,7 +10,7 @@ public final class PartColorPicker extends ColorPicker {
     private final PonyStylePart part;
 
     public PartColorPicker(PonyCustomPageContext context, PonyStylePart part, int x, int y, int width, int height,
-            Text label, String initialColor, Consumer<String> onColorChanged) {
+            Component label, String initialColor, Consumer<String> onColorChanged) {
         super(x, y, width, height, label, initialColor, onColorChanged);
         this.context = context;
         this.part = part;

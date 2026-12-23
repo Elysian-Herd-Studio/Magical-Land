@@ -3,20 +3,19 @@ package top.elysianherd.magicaland.client.gui.ponycustom;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
-import net.minecraft.client.gui.screen.narration.NarrationPart;
-import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.narration.NarratedElementType;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.network.chat.Component;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.style.PonyStyleDefinition;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.config.style.PonyStyleRegistry;
-import top.elysianherd.magicaland.client.gui.widget.PixelCheckIcon;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 
-public final class StyleGridWidget extends ClickableWidget {
+public final class StyleGridWidget extends AbstractWidget {
     private final ModelConfig config;
     private final PonyStylePart part;
     private final List<PonyStyleDefinition> styles;
@@ -31,7 +30,7 @@ public final class StyleGridWidget extends ClickableWidget {
     public StyleGridWidget(int x, int width, ModelConfig config, PonyStylePart part, Supplier<String> selectedId,
             Consumer<String> onSelect, SettingsList list) {
         super(x, 0, width, StyleGridLayout.of(width, PonyStyleRegistry.stylesFor(part).size()).height(),
-                Text.translatable("text.magicaland.customize.styles.pool"));
+                Component.translatable("text.magicaland.customize.styles.pool"));
         this.config = config;
         this.part = part;
         this.styles = PonyStyleRegistry.stylesFor(part);
@@ -52,23 +51,23 @@ public final class StyleGridWidget extends ClickableWidget {
         return -1;
     }
 
-    private Text styleText(int index) {
+    private Component styleText(int index) {
         String key = switch (part) {
             case FRONT_MANE -> "front_mane_style";
             case BACK_MANE -> "back_mane_style";
             case TAIL -> "tail_style";
             case EYE -> "eye_style";
         };
-        return Text.translatable("text.magicaland.config." + key + ".name").copy()
+        return Component.translatable("text.magicaland.config." + key + ".name").copy()
                 .append(" " + styles.get(index).id);
     }
 
     @Override
-    public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+    public void renderWidget(GuiGraphics draw, int mouseX, int mouseY, float delta) {
         int hovered = mouseY >= viewportTop && mouseY < viewportBottom
                 ? layout.indexAt(mouseX - getX(), mouseY - getY()) : -1;
         int selected = indexOf(selectedId.get());
-        var font = MinecraftClient.getInstance().textRenderer;
+        var font = Minecraft.getInstance().font;
         for (int i = 0; i < styles.size(); i++) {
             if (!layout.visible(i, getY(), viewportTop, viewportBottom)) continue;
             int x = getX() + layout.x(i), y = getY() + layout.y(i);
@@ -79,10 +78,10 @@ public final class StyleGridWidget extends ClickableWidget {
             draw.fill(x + 2, y + 2, x + w - 1, y + h - 1,
                     i == selected ? 0xFF70634D : over ? 0xFF787D90 : 0xFF939298);
             if (i == selected || over)
-                draw.drawBorder(x, y, w, h, i == selected ? 0xFFFFE89C : 0xFFFFFFFF);
+                draw.renderOutline(x, y, w, h, i == selected ? 0xFFFFE89C : 0xFFFFFFFF);
             PonyStyleThumbnails.render(draw, config, part, styles.get(i).id, x + 2, y + 2, w - 4, h - 4);
-            if (i == selected) PixelCheckIcon.draw(draw, x + w - 11, y + h - 10, 0xFFA5FF67);
-            if (over) draw.drawTextWithShadow(font, styles.get(i).id, x + 3, y + 3, 0xFFFFFFFF);
+            if (i == selected) draw.drawString(font, "✓", x + w - 11, y + h - 11, 0xFFA5FF67);
+            if (over) draw.drawString(font, styles.get(i).id, x + 3, y + 3, 0xFFFFFFFF);
         }
     }
 
@@ -94,7 +93,7 @@ public final class StyleGridWidget extends ClickableWidget {
         cursor = index;
         setFocused(true);
         choose();
-        playDownSound(MinecraftClient.getInstance().getSoundManager());
+        playDownSound(Minecraft.getInstance().getSoundManager());
         return true;
     }
 
@@ -103,7 +102,7 @@ public final class StyleGridWidget extends ClickableWidget {
         if (!active || !visible || !isFocused() || styles.isEmpty()) return false;
         if (key == 257 || key == 335 || key == 32) {
             choose();
-            playDownSound(MinecraftClient.getInstance().getSoundManager());
+            playDownSound(Minecraft.getInstance().getSoundManager());
             return true;
         }
         if (key != 262 && key != 263 && key != 264 && key != 265 && key != 268 && key != 269) return false;
@@ -128,8 +127,8 @@ public final class StyleGridWidget extends ClickableWidget {
     }
 
     @Override
-    protected void appendClickableNarrations(NarrationMessageBuilder builder) {
-        if (!styles.isEmpty()) builder.put(NarrationPart.TITLE, styleText(cursor));
-        builder.put(NarrationPart.USAGE, Text.translatable("text.magicaland.customize.styles.choose_hint"));
+    protected void updateWidgetNarration(NarrationElementOutput builder) {
+        if (!styles.isEmpty()) builder.add(NarratedElementType.TITLE, styleText(cursor));
+        builder.add(NarratedElementType.USAGE, Component.translatable("text.magicaland.customize.styles.choose_hint"));
     }
 }

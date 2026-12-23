@@ -2,7 +2,6 @@ package top.elysianherd.magicaland.client.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.File;
 import java.io.Reader;
@@ -18,7 +17,7 @@ import java.util.List;
 public class Config {
     public static final String DEFAULT_MGL_SKIN_URL = "https://skin.mgland.top/";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final File BASE_DIR = new File(FabricLoader.getInstance().getConfigDir().toFile(), "magicaland");
+    private static final File BASE_DIR = new File(net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().toFile(), "magicaland");
     private static final File CONFIG_FILE = new File(BASE_DIR, "config.json");
 
     public boolean replacePlayerModel = true;

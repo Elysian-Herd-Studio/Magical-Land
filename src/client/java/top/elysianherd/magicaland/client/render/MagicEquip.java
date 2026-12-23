@@ -1,16 +1,15 @@
 package top.elysianherd.magicaland.client.render;
 
+import top.elysianherd.magicaland.client.ClientEvents;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.UUID;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.AbstractClientPlayerEntity;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.item.ItemStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.AbstractClientPlayer;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import top.elysianherd.magicaland.api.client.AppearanceOverrides;
 import top.elysianherd.magicaland.client.api.AppearanceAnatomy;
 import top.elysianherd.magicaland.client.api.FirstPersonItemView;
@@ -30,44 +29,44 @@ public final class MagicEquip {
     public static void init() {
         if (initialized) return;
         initialized = true;
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (world != client.world) { PLAYERS.clear(); world = client.world; }
-            if (client.world == null) return;
+        ClientEvents.onTick(client -> {
+            if (world != client.level) { PLAYERS.clear(); world = client.level; }
+            if (client.level == null) return;
             if (client.isPaused()) return;
             var present = new HashSet<UUID>();
-            for (var player : client.world.getPlayers()) {
+            for (var player : client.level.players()) {
                 if (!enabled(player)) continue;
-                present.add(player.getUuid());
+                present.add(player.getUUID());
                 entry(player, 0);
             }
             PLAYERS.keySet().retainAll(present);
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+        ClientEvents.onDisconnect(client -> {
             PLAYERS.clear(); world = null;
         });
     }
 
     public static boolean enabled(LivingEntity player) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (!(player instanceof AbstractClientPlayerEntity) || player.getWorld() != client.world
+        Minecraft client = Minecraft.getInstance();
+        if (!(player instanceof AbstractClientPlayer) || player.level() != client.level
                 || !Config.getInstance().replacePlayerModel || !player.isAlive() || player.isRemoved()
-                || player.isInvisible() || player.isSpectator() || player.isSleeping() || player.hasVehicle()) return false;
+                || player.isInvisible() || player.isSpectator() || player.isSleeping() || player.isPassenger()) return false;
         ModelConfig model = player == client.player ? ModelManager.getAppliedModel()
-                : NetworkHandler.serverHasMod ? ClientNetworkHandler.remoteModels.get(player.getUuid()) : null;
-        model = AppearanceAnatomy.apply(player.getUuid(), model);
+                : NetworkHandler.serverHasMod ? ClientNetworkHandler.remoteModels.get(player.getUUID()) : null;
+        model = AppearanceAnatomy.apply(player.getUUID(), model);
         return model != null && model.showHorn;
     }
 
     private static Entry entry(LivingEntity player, float delta) {
-        if (!enabled(player)) { PLAYERS.remove(player.getUuid()); return null; }
-        if (world != player.getWorld()) { PLAYERS.clear(); world = player.getWorld(); }
-        Entry result = PLAYERS.get(player.getUuid());
-        if (result == null || result.entity != player || player.age < result.clock.age()) {
+        if (!enabled(player)) { PLAYERS.remove(player.getUUID()); return null; }
+        if (world != player.level()) { PLAYERS.clear(); world = player.level(); }
+        Entry result = PLAYERS.get(player.getUUID());
+        if (result == null || result.entity != player || player.tickCount < result.clock.age()) {
             if (PLAYERS.size() >= 512) PLAYERS.clear();
             result = new Entry(player);
-            PLAYERS.put(player.getUuid(), result);
+            PLAYERS.put(player.getUUID(), result);
         }
-        result.observe(result.clock.read(player.age, delta));
+        result.observe(result.clock.read(player.tickCount, delta));
         return result;
     }
 
@@ -104,9 +103,9 @@ public final class MagicEquip {
     public static ItemStack visualStack(LivingEntity player, boolean main, float delta) {
         var view= FirstPersonItemView.forOwner(player);
         if (view!=null) return main?view.stack:ItemStack.EMPTY;
-        if (main && AppearanceOverrides.mainHandVisibility(player.getUuid())
+        if (main && AppearanceOverrides.mainHandVisibility(player.getUUID())
                 == AppearanceOverrides.Visibility.HIDDEN) return ItemStack.EMPTY;
-        ItemStack actual = main ? player.getMainHandStack() : player.getOffHandStack();
+        ItemStack actual = main ? player.getMainHandItem() : player.getOffhandItem();
         Entry state = entry(player, delta);
         if (state == null || !actual.isEmpty()) return actual;
         HandState hand = state.hand(main);
@@ -124,11 +123,11 @@ public final class MagicEquip {
         Entry state = entry(player, delta);
         if (state == null) return false;
         HandState hand = state.hand(main);
-        ItemStack actual = main ? player.getMainHandStack() : player.getOffHandStack();
+        ItemStack actual = main ? player.getMainHandItem() : player.getOffhandItem();
         float progress = hand.motion.progress(state.clock.seconds());
         boolean transitioning = hand.held ? progress < 1 : progress > 0;
         return state.clock.seconds() < state.instantUntil || hand.handoff.owns(transitioning,
-                ItemStack.areEqual(actual, vanillaStack), hand.held, vanillaEquip);
+                ItemStack.matches(actual, vanillaStack), hand.held, vanillaEquip);
     }
 
     public static boolean firstPersonHandoff(LivingEntity player, boolean main, float delta) {
@@ -138,7 +137,7 @@ public final class MagicEquip {
         return state != null && state.hand(main).handoff.active();
     }
 
-    public static void firstPersonPath(LivingEntity player, boolean main, boolean left, MatrixStack matrices, float delta) {
+    public static void firstPersonPath(LivingEntity player, boolean main, boolean left, PoseStack matrices, float delta) {
         var view = FirstPersonItemView.forOwner(player);
         if (view != null && view.context != null) return;
         if (!enabled(player)) return;
@@ -156,15 +155,15 @@ public final class MagicEquip {
         Entry(LivingEntity entity) { this.entity = entity; }
         HandState hand(boolean isMain) { return isMain ? main : off; }
         void observe(double seconds) {
-            ItemStack actualMain = entity.getMainHandStack(), actualOff = entity.getOffHandStack();
+            ItemStack actualMain = entity.getMainHandItem(), actualOff = entity.getOffhandItem();
             boolean exchanged = MagicEquipMotion.exchanged(
-                    ItemStack.areEqual(actualMain, main.held ? main.retained : ItemStack.EMPTY),
-                    ItemStack.areEqual(actualOff, off.held ? off.retained : ItemStack.EMPTY),
-                    ItemStack.areEqual(actualMain, off.held ? off.retained : ItemStack.EMPTY),
-                    ItemStack.areEqual(actualOff, main.held ? main.retained : ItemStack.EMPTY));
-            int selected = entity == MinecraftClient.getInstance().player
-                    ? MinecraftClient.getInstance().player.getInventory().selectedSlot : -1;
-            boolean swap = slot >= 0 && selected != slot && main.held && !entity.getMainHandStack().isEmpty();
+                    ItemStack.matches(actualMain, main.held ? main.retained : ItemStack.EMPTY),
+                    ItemStack.matches(actualOff, off.held ? off.retained : ItemStack.EMPTY),
+                    ItemStack.matches(actualMain, off.held ? off.retained : ItemStack.EMPTY),
+                    ItemStack.matches(actualOff, main.held ? main.retained : ItemStack.EMPTY));
+            int selected = entity == Minecraft.getInstance().player
+                    ? Minecraft.getInstance().player.getInventory().selected : -1;
+            boolean swap = slot >= 0 && selected != slot && main.held && !entity.getMainHandItem().isEmpty();
             boolean changed = main.held != !actualMain.isEmpty() || off.held != !actualOff.isEmpty()
                     || (slot >= 0 && selected != slot)
                     || (main.held && !actualMain.isEmpty() && main.retained.getItem() != actualMain.getItem())
@@ -174,7 +173,7 @@ public final class MagicEquip {
             slot = selected;
             off.observe(actualOff, seconds);
             horn.observe(main.held || off.held
-                    || AppearanceOverrides.magicActive(entity.getUuid()), seconds);
+                    || AppearanceOverrides.magicActive(entity.getUUID()), seconds);
             if (exchanged) {
                 main.settle(seconds);
                 off.settle(seconds);
@@ -206,7 +205,7 @@ public final class MagicEquip {
             if (swap) { motion.settle(seconds); handoff.release(); }
             held = present;
             observed = true;
-            if (present && !ItemStack.areEqual(retained, stack)) retained = stack.copy();
+            if (present && !ItemStack.matches(retained, stack)) retained = stack.copy();
             else if (!present && motion.progress(seconds) == 0) retained = ItemStack.EMPTY;
         }
     }

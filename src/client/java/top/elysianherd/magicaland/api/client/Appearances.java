@@ -17,4 +17,9 @@ public final class Appearances {
     public static int magicColor(UUID player) {
         return find(player).map(AppearanceSnapshot::magicColor).orElse(DEFAULT_MAGIC_COLOR);
     }
+
+    /** Checks the local magic sound setting and the master and player volumes. Since API 1.7. */
+    public static boolean canPlayMagicSounds() {
+        return AppearanceAccess.canPlayMagicSounds();
+    }
 }

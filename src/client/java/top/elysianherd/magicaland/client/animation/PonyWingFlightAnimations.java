@@ -1,14 +1,13 @@
 package top.elysianherd.magicaland.client.animation;
 
-import com.eliotlash.mclib.math.Constant;
-import com.eliotlash.mclib.math.IValue;
+import software.bernie.geckolib.loading.math.value.Constant;
+import software.bernie.geckolib.loading.math.MathValue;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import software.bernie.geckolib.core.animation.Animation;
-import software.bernie.geckolib.core.keyframe.BoneAnimation;
-import software.bernie.geckolib.core.keyframe.Keyframe;
-import software.bernie.geckolib.core.molang.expressions.MolangValue;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.animation.keyframe.BoneAnimation;
+import software.bernie.geckolib.animation.keyframe.Keyframe;
 
 /** Samples the authored poses without changing their resources or shared animation tracks. */
 public final class PonyWingFlightAnimations {
@@ -52,7 +51,7 @@ public final class PonyWingFlightAnimations {
                 axis(s.xKeyframes(), ticks, 1), axis(s.yKeyframes(), ticks, 1), axis(s.zKeyframes(), ticks, 1));
     }
 
-    private static float axis(List<Keyframe<IValue>> frames, double ticks, float fallback) {
+    private static float axis(List<Keyframe<MathValue>> frames, double ticks, float fallback) {
         double elapsed = 0;
         for (var frame : frames) {
             double length = frame.length();
@@ -66,8 +65,8 @@ public final class PonyWingFlightAnimations {
         return frames.isEmpty() ? fallback : value(frames.get(frames.size() - 1).endValue(), fallback);
     }
 
-    private static float value(IValue value, float fallback) {
-        if (!(value instanceof Constant || value instanceof MolangValue molang && molang.isConstant())) return fallback;
+    private static float value(MathValue value, float fallback) {
+        if (value == null || value.isMutable()) return fallback;
         double result = value.get();
         return Double.isFinite(result) ? (float) result : fallback;
     }

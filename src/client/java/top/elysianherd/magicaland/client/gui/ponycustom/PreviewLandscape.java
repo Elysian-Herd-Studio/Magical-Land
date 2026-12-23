@@ -1,9 +1,9 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderType;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.joml.Matrix4f;
 import org.slf4j.LoggerFactory;
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
@@ -19,7 +19,7 @@ public final class PreviewLandscape {
         SNOW.close();
     }
 
-    public static void draw(DrawContext context, Rect area, PreviewCamera.Pose pose,
+    public static void draw(GuiGraphics context, Rect area, PreviewCamera.Pose pose,
             boolean perspective, String scene, String time) {
         boolean night = "night".equals(time), dusk = "dusk".equals(time);
         boolean snow = "snow".equals(scene), outdoors = snow || "plains".equals(scene);
@@ -29,7 +29,7 @@ public final class PreviewLandscape {
                     night ? 0xFF141A28 : dusk ? 0xFF44363A : 0xFF292D35,
                     night ? 0xFF303A51 : dusk ? 0xFF766062 : 0xFF48525E);
         try (var ignored = PreviewProjection.begin(context, area, pose, perspective, true)) {
-            var view = context.getMatrices().peek().getPositionMatrix();
+            var view = context.pose().last().pose();
             float elevation = view.m12() + (perspective ? pose.y() / PreviewCamera.DISTANCE : 0);
             if (outdoors) {
                 if (dusk) RenderSystem.setShaderColor(1, .74f, .61f, 1);
@@ -45,23 +45,23 @@ public final class PreviewLandscape {
                 }
             }
             if (elevation > .005f) {
-                var layer = RenderLayer.getGui();
-                var vertices = context.getVertexConsumers().getBuffer(layer);
+                var layer = RenderType.gui();
+                var vertices = context.bufferSource().getBuffer(layer);
                 if ("grid".equals(scene)) grid(vertices, view, pose.scale());
                 shadow(vertices, view);
-                context.getVertexConsumers().draw(layer);
+                context.bufferSource().endBatch(layer);
             }
         }
     }
 
-    private static void sky(DrawContext context, Rect area, boolean night, boolean dusk, boolean snow) {
+    private static void sky(GuiGraphics context, Rect area, boolean night, boolean dusk, boolean snow) {
         int x = area.x(), y = area.y(), w = area.width(), h = area.height();
         int top = night ? 0xFF0D1534 : dusk ? 0xFF6F628F : snow ? 0xFF6C98CA : 0xFF629EE8;
         int low = night ? 0xFF485E87 : dusk ? 0xFFFFAF79 : snow ? 0xFFE2F0FC : 0xFFC0E2FF;
         context.fillGradient(x, y, area.right(), area.bottom(), top, low);
-        var layer = RenderLayer.getGui();
-        var vertices = context.getVertexConsumers().getBuffer(layer);
-        var matrix = context.getMatrices().peek().getPositionMatrix();
+        var layer = RenderType.gui();
+        var vertices = context.bufferSource().getBuffer(layer);
+        var matrix = context.pose().last().pose();
         int unit = Math.max(1, Math.min(w, h) / 55);
         if (night) {
             for (int i = 0; i < w / 4; i++) {
@@ -78,14 +78,14 @@ public final class PreviewLandscape {
         skyQuad(vertices, matrix, x + w / 12, y + h / 6, 9 * unit, unit, cloud);
         skyQuad(vertices, matrix, x + w / 12 + unit * 2, y + h / 6 - unit, 4 * unit, unit, cloud);
         skyQuad(vertices, matrix, x + w * 2 / 3, y + h / 4, 12 * unit, unit, cloud);
-        context.getVertexConsumers().draw(layer);
+        context.bufferSource().endBatch(layer);
     }
 
     private static void skyQuad(VertexConsumer vertices, Matrix4f m, int x, int y, int w, int h, int color) {
-        vertices.vertex(m, x, y, 0).color(color).next();
-        vertices.vertex(m, x, y + h, 0).color(color).next();
-        vertices.vertex(m, x + w, y + h, 0).color(color).next();
-        vertices.vertex(m, x + w, y, 0).color(color).next();
+        vertices.addVertex(m, x, y, 0).setColor(color);
+        vertices.addVertex(m, x, y + h, 0).setColor(color);
+        vertices.addVertex(m, x + w, y + h, 0).setColor(color);
+        vertices.addVertex(m, x + w, y, 0).setColor(color);
     }
 
     private static void grid(VertexConsumer vertices, Matrix4f m, float scale) {
@@ -111,9 +111,9 @@ public final class PreviewLandscape {
 
     private static void flat(VertexConsumer vertices, Matrix4f m, float x, float z,
             float rx, float rz, float y, int color) {
-        vertices.vertex(m, x - rx, y, z - rz).color(color).next();
-        vertices.vertex(m, x - rx, y, z + rz).color(color).next();
-        vertices.vertex(m, x + rx, y, z + rz).color(color).next();
-        vertices.vertex(m, x + rx, y, z - rz).color(color).next();
+        vertices.addVertex(m, x - rx, y, z - rz).setColor(color);
+        vertices.addVertex(m, x - rx, y, z + rz).setColor(color);
+        vertices.addVertex(m, x + rx, y, z + rz).setColor(color);
+        vertices.addVertex(m, x + rx, y, z - rz).setColor(color);
     }
 }

@@ -3,21 +3,21 @@ package top.elysianherd.magicaland.client.gui.ponymanager;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
-import net.minecraft.client.gui.screen.narration.NarrationPart;
-import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.text.Text;
-import net.minecraft.text.TranslatableTextContent;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.narration.NarratedElementType;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
 import top.elysianherd.magicaland.client.gui.ponycustom.PonyStyleThumbnails;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 
-public final class ModelGridWidget extends ClickableWidget {
-    public record ModelEntry(String key, String name, ModelConfig preview, Text badge) {
+public final class ModelGridWidget extends AbstractWidget {
+    public record ModelEntry(String key, String name, ModelConfig preview, Component badge) {
         public ModelEntry(String name, ModelConfig preview) { this(name, name, preview, null); }
     }
 
@@ -25,6 +25,7 @@ public final class ModelGridWidget extends ClickableWidget {
     private final ModelGridLayout layout;
     private final Supplier<String> selectedName;
     private final Consumer<String> onSelect;
+    private final Supplier<String> activeKey;
     private final Runnable onCreate;
     private final Runnable onActivate;
     private int lastClick = -1;
@@ -35,7 +36,7 @@ public final class ModelGridWidget extends ClickableWidget {
     private double scrollbarOffset;
 
     public ModelGridWidget(Rect bounds, List<ModelEntry> models, Supplier<String> selectedName,
-            Consumer<String> onSelect, Runnable onCreate, Runnable onActivate) {
+            Consumer<String> onSelect, Supplier<String> activeKey, Runnable onCreate, Runnable onActivate) {
         super(bounds.x(), bounds.y(), bounds.width(), bounds.height(), text("models"));
         this.models = List.copyOf(models);
         int count = models.size() + (onCreate == null ? 0 : 1);
@@ -44,6 +45,7 @@ public final class ModelGridWidget extends ClickableWidget {
         this.layout = grid.height() <= height ? grid : ModelGridLayout.of(width - 6, height, count);
         this.selectedName = selectedName;
         this.onSelect = onSelect;
+        this.activeKey = activeKey;
         this.onCreate = onCreate;
         this.onActivate = onActivate;
         cursor = Math.max(0, selectedIndex());
@@ -65,25 +67,25 @@ public final class ModelGridWidget extends ClickableWidget {
         return layout.indexAt(x - getX() - 3, y - getY() - 3 + (int) scroll);
     }
 
-    private static void card(DrawContext draw, int x, int y, int w, int h, boolean selected, boolean hover) {
+    private static void card(GuiGraphics draw, int x, int y, int w, int h, boolean selected, boolean hover) {
         int right = x + w, bottom = y + h;
         draw.fill(x, y, right, bottom, 0xFF322F33);
         draw.fill(x + 1, y + 1, right - 2, bottom - 2, 0xFF817F81);
         draw.fill(x + 2, y + 2, right - 2, bottom - 2,
                 selected ? 0xFF464345 : hover ? 0xFF6D6765 : 0xFF595659);
-        if (selected || hover) draw.drawBorder(x + 1, y + 1, w - 2, h - 2, 0xFFFFE28B);
-        if (selected) draw.drawBorder(x + 2, y + 2, w - 4, h - 4, 0xFFFFE28B);
+        if (selected || hover) draw.renderOutline(x + 1, y + 1, w - 2, h - 2, 0xFFFFE28B);
+        if (selected) draw.renderOutline(x + 2, y + 2, w - 4, h - 4, 0xFFFFE28B);
     }
 
-    private static void plus(DrawContext draw, int x, int y, int arm) {
+    private static void plus(GuiGraphics draw, int x, int y, int arm) {
         draw.fill(x - arm - 2, y - 4, x + arm + 2, y + 4, 0xFF282232);
         draw.fill(x - 4, y - arm - 2, x + 4, y + arm + 2, 0xFF282232);
         draw.fill(x - arm, y - 2, x + arm, y + 2, 0xFFFFF7E0);
         draw.fill(x - 2, y - arm, x + 2, y + arm, 0xFFFFF7E0);
     }
 
-    private static void badge(DrawContext draw, TextRenderer font, Text label, int x, int y, int width) {
-        if (label.getContent() instanceof TranslatableTextContent translation) {
+    private static void badge(GuiGraphics draw, Font font, Component label, int x, int y, int width) {
+        if (label.getContents() instanceof TranslatableContents translation) {
             String key = translation.getKey();
             if (key.equals("text.magicaland.mglskin.public") || key.equals("text.magicaland.mglskin.private")) {
                 EditorStyle.lock(draw, x + width - 9, y + 10, key.equals("text.magicaland.mglskin.private"));
@@ -91,17 +93,18 @@ public final class ModelGridWidget extends ClickableWidget {
             }
         }
         if (label.getString().isBlank()) return;
-        String value = font.trimToWidth(label.getString(), width - 12);
-        int left = x + width - font.getWidth(value) - 6;
+        String value = font.plainSubstrByWidth(label.getString(), width - 12);
+        int left = x + width - font.width(value) - 6;
         draw.fill(left - 2, y + 3, x + width - 3, y + 14, 0xBB1F1B21);
-        draw.drawTextWithShadow(font, value, left, y + 4, 0xFFEEEEEE);
+        draw.drawString(font, value, left, y + 4, 0xFFEEEEEE);
     }
 
     @Override
-    public void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
-        var font = MinecraftClient.getInstance().textRenderer;
+    public void renderWidget(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        var font = Minecraft.getInstance().font;
         int hovered = active ? indexAt(mouseX, mouseY) : -1;
         int selected = selectedIndex();
+        String applied = activeKey == null ? null : activeKey.get();
         int w = layout.cardWidth(), h = layout.cardHeight();
         int top = getY() + 3, bottom = getY() + getHeight() - 3;
         context.enableScissor(getX(), top, getX() + getWidth(), bottom);
@@ -117,7 +120,7 @@ public final class ModelGridWidget extends ClickableWidget {
                 int color = i == selected || hover ? 0xFFFFE28B : 0xFFFFFFFF;
                 if (i == models.size()) {
                     plus(context, x + w / 2, y + (h - 12) / 2, Math.min(16, Math.min(w, h - 16) / 4));
-                    context.drawCenteredTextWithShadow(font, text("create"), x + w / 2, y + h - 12, color);
+                    context.drawCenteredString(font, text("create"), x + w / 2, y + h - 12, color);
                     continue;
                 }
                 ModelEntry model = models.get(i);
@@ -125,16 +128,18 @@ public final class ModelGridWidget extends ClickableWidget {
                     PonyStyleThumbnails.renderModel(context, model.preview(), x + 3, y + 3, w - 6, h - 17);
                 } else {
                     color = 0xFFFF9999;
-                    context.drawCenteredTextWithShadow(font, "!", x + w / 2, y + h / 2 - 10, color);
+                    context.drawCenteredString(font, "!", x + w / 2, y + h / 2 - 10, color);
                 }
-                if (model.badge() != null) badge(context, font, model.badge(), x, y, w);
-                context.drawCenteredTextWithShadow(font, font.trimToWidth(model.name(), w - 8),
+                if (model.key().equals(applied))
+                    context.drawString(font, "✓", x + w - 13, y + 4, 0xFFA5FF67);
+                else if (model.badge() != null) badge(context, font, model.badge(), x, y, w);
+                context.drawCenteredString(font, font.plainSubstrByWidth(model.name(), w - 8),
                         x + w / 2, y + h - 12, color);
             }
         } finally {
             context.disableScissor();
         }
-        if (layout.count() == 0) context.drawCenteredTextWithShadow(font, text("empty"),
+        if (layout.count() == 0) context.drawCenteredString(font, text("empty"),
                 getX() + getWidth() / 2, getY() + getHeight() / 2 - 4, 0xFFAAAAAA);
         if (maxScroll() > 0) {
             int left = getX() + getWidth() - 6;
@@ -160,11 +165,11 @@ public final class ModelGridWidget extends ClickableWidget {
         int index = indexAt(x, y);
         if (index < 0) return false;
         cursor = index;
-        long now = net.minecraft.util.Util.getMeasuringTimeMs();
+        long now = net.minecraft.Util.getMillis();
         if (index < models.size() && previous == index && now - lastClickTime <= 300
                 && index == selectedIndex() && models.get(index).preview() != null) {
             onActivate.run();
-            playDownSound(MinecraftClient.getInstance().getSoundManager());
+            playDownSound(Minecraft.getInstance().getSoundManager());
             return true;
         }
         choose();
@@ -176,7 +181,7 @@ public final class ModelGridWidget extends ClickableWidget {
     }
 
     @Override
-    public boolean mouseScrolled(double x, double y, double amount) {
+    public boolean mouseScrolled(double x, double y, double horizontal, double amount) {
         lastClick = -1;
         if (!active || !visible || !isMouseOver(x, y)) return false;
         restoreScrollAmount(scroll - amount * 28);
@@ -226,7 +231,7 @@ public final class ModelGridWidget extends ClickableWidget {
         if (cursor < 0 || cursor >= layout.count()) return;
         if (cursor == models.size()) onCreate.run();
         else onSelect.accept(models.get(cursor).key());
-        playDownSound(MinecraftClient.getInstance().getSoundManager());
+        playDownSound(Minecraft.getInstance().getSoundManager());
     }
 
     private void revealCursor() {
@@ -245,15 +250,15 @@ public final class ModelGridWidget extends ClickableWidget {
     }
 
     @Override
-    protected void appendClickableNarrations(NarrationMessageBuilder builder) {
+    protected void updateWidgetNarration(NarrationElementOutput builder) {
         if (cursor < models.size()) {
             ModelEntry model = models.get(cursor);
-            Text label = Text.literal(model.name());
+            Component label = Component.literal(model.name());
             if (model.badge() != null) label = label.copy().append(" · ").append(model.badge());
-            builder.put(NarrationPart.TITLE, label);
-        } else if (onCreate != null) builder.put(NarrationPart.TITLE, text("create"));
-        builder.put(NarrationPart.USAGE, text(onCreate == null ? "import_hint" : "select_hint"));
+            builder.add(NarratedElementType.TITLE, label);
+        } else if (onCreate != null) builder.add(NarratedElementType.TITLE, text("create"));
+        builder.add(NarratedElementType.USAGE, text(activeKey == null ? "import_hint" : "select_hint"));
     }
 
-    private static Text text(String key) { return Text.translatable("text.magicaland.pony_manager." + key); }
+    private static Component text(String key) { return Component.translatable("text.magicaland.pony_manager." + key); }
 }

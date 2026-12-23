@@ -3,10 +3,10 @@ package top.elysianherd.magicaland.client.gui.ponycustom;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Objects;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 import top.elysianherd.magicaland.bodypaint.BodyPaintData;
 import top.elysianherd.magicaland.client.api.AppearanceAnatomy;
@@ -63,10 +63,10 @@ public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoClosea
         picking.clear();
     }
 
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         flush();
-        var client = MinecraftClient.getInstance();
-        var config = AppearanceAnatomy.apply(client.player == null ? null : client.player.getUuid(), model);
+        var client = Minecraft.getInstance();
+        var config = AppearanceAnatomy.apply(client.player == null ? null : client.player.getUUID(), model);
         var box = PreviewGeometryBounds.framingBounds(config, null);
         camera.angle(yaw, pitch);
         var fit = camera.update(new PreviewCamera.Box(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(),
@@ -78,19 +78,19 @@ public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoClosea
         boolean hover = gesture == Gesture.NONE && !tools.blocks(mouseX, mouseY) && !controls.isOpen()
                 && area.contains(mouseX, mouseY);
         var window = client.getWindow();
-        double pointerX = client.mouse.getX() * window.getScaledWidth() / window.getWidth();
-        double pointerY = client.mouse.getY() * window.getScaledHeight() / window.getHeight();
+        double pointerX = client.mouseHandler.xpos() * window.getGuiScaledWidth() / window.getScreenWidth();
+        double pointerY = client.mouseHandler.ypos() * window.getGuiScaledHeight() / window.getScreenHeight();
         renderer.renderEditor(context, config, area, pose, frozenTime, 0, mouseX, mouseY, controls, () -> {
             PaintPicking.Hit hit = hover ? picking.pick(pointerX, pointerY) : null;
             picking.overlay(hit, tools);
         });
         if (System.nanoTime() < warnUntil) {
-            context.drawCenteredTextWithShadow(client.textRenderer, message("limit"), area.x() + area.width() / 2,
+            context.drawCenteredString(client.font, message("limit"), area.x() + area.width() / 2,
                     area.bottom() - 18, 0xffffaa99);
         } else if (hover) {
             var hit = picking.pick(pointerX, pointerY);
             if (hit != null && tools.protectMark() && hit.surface().isMark(hit.x(), hit.y()))
-                context.drawCenteredTextWithShadow(client.textRenderer, message("protected"),
+                context.drawCenteredString(client.font, message("protected"),
                         area.x() + area.width() / 2, area.bottom() - 18, 0xffffe19c);
         }
         tools.render(context, mouseX, mouseY, delta);
@@ -216,7 +216,6 @@ public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoClosea
     @Override public boolean canRedo() { return !redo.isEmpty(); }
     @Override public void undo() { if (canUndo()) { redo.addLast(model.bodyPaint); load(undo.removeLast()); } }
     @Override public void redo() { if (canRedo()) { undo.addLast(model.bodyPaint); load(redo.removeLast()); } }
-    public void tick() { tools.tick(); }
     public boolean charTyped(char c, int modifiers) { return tools.charTyped(c, modifiers); }
     public boolean keyPressed(int key, int modifiers) {
         if (gesture != Gesture.NONE) {
@@ -229,7 +228,7 @@ public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoClosea
         return tools.keyPressed(key, modifiers);
     }
 
-    private static Text message(String id) { return Text.translatable("text.magicaland.customize.body.paint." + id); }
+    private static Component message(String id) { return Component.translatable("text.magicaland.customize.body.paint." + id); }
 
     @Override public void close() {
         finish();

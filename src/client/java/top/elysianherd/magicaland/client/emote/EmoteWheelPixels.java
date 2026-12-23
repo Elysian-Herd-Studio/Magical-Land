@@ -1,12 +1,12 @@
 package top.elysianherd.magicaland.client.emote;
 
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphics;
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
 
 final class EmoteWheelPixels {
     private EmoteWheelPixels() {}
 
-    static void slot(DrawContext g, Rect rect, boolean hovered, boolean selected) {
+    static void slot(GuiGraphics g, Rect rect, boolean hovered, boolean selected) {
         int x = rect.x(), y = rect.y(), r = rect.right(), b = rect.bottom();
         int edge = hovered ? 0xFFFFDA73 : selected ? 0xFFC2F990 : 0xFF1B191E;
         int light = selected ? 0xFF9ECC75 : hovered ? 0xFFA9AED7 : 0xFF96939D;

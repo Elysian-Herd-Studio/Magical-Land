@@ -1,64 +1,60 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import java.util.function.Consumer;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
-import net.minecraft.client.gui.screen.narration.NarrationPart;
-import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.narration.NarratedElementType;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.network.chat.Component;
 import top.elysianherd.magicaland.client.config.ModelConfig;
-import top.elysianherd.magicaland.client.gui.widget.HorizontalTabBar;
+import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 import top.elysianherd.magicaland.client.render.ManePalette;
 import top.elysianherd.magicaland.client.render.ManePalette.Part;
 
-public final class ManePartTabs extends ClickableWidget {
+public final class ManePartTabs extends AbstractWidget {
     private final ModelConfig config;
     private final Part selected;
-    private final HorizontalTabBar tabs;
     private final Consumer<Part> onSelect;
 
-    public ManePartTabs(int x, int width, Part selected, ModelConfig config, HorizontalTabBar tabs,
-            Consumer<Part> onSelect) {
+    public ManePartTabs(int x, int width, Part selected, ModelConfig config, Consumer<Part> onSelect) {
         super(x, 0, width, 20, label(selected));
         this.config = config;
         this.selected = selected;
-        this.tabs = tabs;
         this.onSelect = onSelect;
     }
 
-    static Text label(Part part) {
-        return Text.translatable("text.magicaland.customize.styles.part." + part.name().toLowerCase(java.util.Locale.ROOT));
+    static Component label(Part part) {
+        return Component.translatable("text.magicaland.customize.styles.part." + part.name().toLowerCase(java.util.Locale.ROOT));
     }
 
     @Override
-    public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
-        initTabs();
-        tabs.render(draw, mouseX, mouseY, active && visible,
-                (context, font, title, index, left, top, cellWidth, color) -> {
-            Part part = Part.values()[index];
-            boolean chip = !ManePalette.linked(config, part) && cellWidth >= font.getWidth(title) + 16;
-            int textX = left + (cellWidth - font.getWidth(title) + (chip ? 10 : 0)) / 2;
+    public void renderWidget(GuiGraphics draw, int mouseX, int mouseY, float delta) {
+        var font = Minecraft.getInstance().font;
+        int y = getY();
+        for (Part part : Part.values()) {
+            int x = getX() + width * part.ordinal() / 3;
+            int right = getX() + width * (part.ordinal() + 1) / 3;
+            boolean over = isHovered() && mouseX >= x && mouseX < right;
+            EditorStyle.tab(draw, x, y, right, over, selected == part);
+            Component title = label(part);
+            boolean chip = !ManePalette.linked(config, part) && right - x >= font.width(title) + 16;
+            int textX = (x + right - font.width(title) + (chip ? 10 : 0)) / 2;
             if (chip) {
-                context.fill(textX - 10, top + 6, textX - 3, top + 13, 0xFF343138);
-                context.fill(textX - 9, top + 7, textX - 4, top + 12,
-                        0xFF000000 | ManePalette.base(config, part));
+                draw.fill(textX - 10, y + 6, textX - 3, y + 13, 0xFF343138);
+                draw.fill(textX - 9, y + 7, textX - 4, y + 12, 0xFF000000 | ManePalette.base(config, part));
             }
-            context.drawText(font, title, textX, top + 6, color, false);
-        });
-    }
-
-    private void initTabs() {
-        tabs.init(getX(), getY(), Math.max(1, width / Part.values().length), selected.ordinal());
+            draw.drawString(font, title, textX, y + 5, 0xFF343138, false);
+        }
     }
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
-        initTabs();
-        return tabs.mouseClicked(x, y, button, active && visible, index -> {
-            onSelect.accept(Part.values()[index]);
-            playDownSound(MinecraftClient.getInstance().getSoundManager());
-        });
+        if (!active || !visible || button != 0 || !clicked(x, y)) return false;
+        int index = x < getX() + width / 3 ? 0 : x < getX() + width * 2 / 3 ? 1 : 2;
+        onSelect.accept(Part.values()[index]);
+        playDownSound(Minecraft.getInstance().getSoundManager());
+        return true;
     }
 
     @Override
@@ -72,8 +68,8 @@ public final class ManePartTabs extends ClickableWidget {
     }
 
     @Override
-    protected void appendClickableNarrations(NarrationMessageBuilder builder) {
-        builder.put(NarrationPart.TITLE, label(selected));
-        builder.put(NarrationPart.USAGE, Text.translatable("text.magicaland.customize.styles.part_hint"));
+    protected void updateWidgetNarration(NarrationElementOutput builder) {
+        builder.add(NarratedElementType.TITLE, label(selected));
+        builder.add(NarratedElementType.USAGE, Component.translatable("text.magicaland.customize.styles.part_hint"));
     }
 }

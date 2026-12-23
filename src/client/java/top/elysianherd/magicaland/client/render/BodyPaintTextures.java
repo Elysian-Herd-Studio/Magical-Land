@@ -4,10 +4,10 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.ResourceLocation;
 import org.slf4j.LoggerFactory;
 import top.elysianherd.magicaland.bodypaint.BodyPaintData;
 import top.elysianherd.magicaland.client.config.CoatPatterns;
@@ -39,24 +39,24 @@ final class BodyPaintTextures {
     }
 
     private static final class Entry {
-        final Identifier id;
-        final NativeImageBackedTexture texture;
+        final ResourceLocation id;
+        final DynamicTexture texture;
         Key key;
         long used;
 
         Entry(Key key, int size) {
             this.key = key;
             used = tick;
-            texture = new NativeImageBackedTexture(size, size, true);
+            texture = new DynamicTexture(size, size, true);
             try {
-                id = MinecraftClient.getInstance().getTextureManager().registerDynamicTexture("magicaland_paint", texture);
+                id = Minecraft.getInstance().getTextureManager().register("magicaland_paint", texture);
             } catch (RuntimeException e) {
                 texture.close();
                 throw e;
             }
         }
 
-        void close() { MinecraftClient.getInstance().getTextureManager().destroyTexture(id); }
+        void close() { Minecraft.getInstance().getTextureManager().release(id); }
     }
 
     static boolean requiresAtlas(ModelConfig config) {
@@ -71,7 +71,7 @@ final class BodyPaintTextures {
         return false;
     }
 
-    static Identifier get(ModelConfig config, BodyPaintSurface.Layout layout, boolean editing) {
+    static ResourceLocation get(ModelConfig config, BodyPaintSurface.Layout layout, boolean editing) {
         if (failed || !requiresAtlas(config)) return null;
         Key key = new Key(config);
         Entry entry = editing ? draft : CACHE.get(key);
@@ -89,7 +89,7 @@ final class BodyPaintTextures {
                 if (editing) draft = entry;
                 else CACHE.put(key, entry);
             }
-            fill(source, entry.texture.getImage(), config, layout);
+            fill(source, entry.texture.getPixels(), config, layout);
             entry.key = key;
             entry.texture.setFilter(false, false);
             entry.texture.upload();
@@ -147,10 +147,10 @@ final class BodyPaintTextures {
                     String override = region < 0 ? null : slots[start + region];
                     Tint shade = override == null ? primary : tint.apply(override);
                     for (int j = 0; j < scale; j++) for (int i = 0; i < scale; i++) {
-                        int original = source.getColor(sx + i, sy + j);
+                        int original = source.getPixelRGBA(sx + i, sy + j);
                         int color = legacy ? CutieMarkTexture.legacyTint(original, shade.base) : BodyColorRamp.recolorAbgr(original, shade.ramp);
                         if (ink != 0) color = CutieMarkTexture.composite(original, color, ink);
-                        image.setColor(cell % SIZE * scale + i, cell / SIZE * scale + j, color);
+                        image.setPixelRGBA(cell % SIZE * scale + i, cell / SIZE * scale + j, color);
                     }
                 }
             }

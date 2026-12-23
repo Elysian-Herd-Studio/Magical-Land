@@ -3,7 +3,7 @@ package top.elysianherd.magicaland.client.animation;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import software.bernie.geckolib.core.animation.RawAnimation;
+import software.bernie.geckolib.animation.RawAnimation;
 
 import java.io.InputStreamReader;
 import java.io.Reader;

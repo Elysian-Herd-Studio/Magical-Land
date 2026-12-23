@@ -2,8 +2,8 @@ package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import java.awt.Color;
 import java.util.function.IntConsumer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
 
 final class PaintPalette {
@@ -16,20 +16,20 @@ final class PaintPalette {
     };
     private final IntConsumer foreground, background;
     private final float[] hsv = new float[3];
-    private final TextFieldWidget hex;
+    private final EditBox hex;
     private final Rect[] swatches = new Rect[SWATCHES.length];
     private Rect field, hue, drag;
 
     PaintPalette(IntConsumer foreground, IntConsumer background) {
         this.foreground = foreground;
         this.background = background;
-        hex = new TextFieldWidget(BodyPaintTools.font(), 0, 0, 74, 14, BodyPaintTools.text("hex"));
+        hex = new EditBox(BodyPaintTools.font(), 0, 0, 74, 14, BodyPaintTools.text("hex"));
         hex.setMaxLength(7);
-        hex.setTextPredicate(text -> text.matches("#?[a-fA-F0-9]{0,6}"));
-        hex.setChangedListener(text -> {
+        hex.setFilter(text -> text.matches("#?[a-fA-F0-9]{0,6}"));
+        hex.setResponder(text -> {
             if (!hex.isFocused()) return;
             String digits = text.startsWith("#") ? text.substring(1) : text;
-            hex.setEditableColor(digits.length() == 6 ? 0xFFF0F0F0 : 0xFFFFB1A6);
+            hex.setTextColor(digits.length() == 6 ? 0xFFF0F0F0 : 0xFFFFB1A6);
             if (digits.length() != 6) return;
             int rgb = Integer.parseInt(digits, 16);
             readColor(rgb);
@@ -54,8 +54,8 @@ final class PaintPalette {
 
     private void updateHex(int color) {
         hex.setFocused(false);
-        hex.setEditableColor(0xFFF0F0F0);
-        hex.setText(String.format("#%06X", color & 0xFFFFFF));
+        hex.setTextColor(0xFFF0F0F0);
+        hex.setValue(String.format("#%06X", color & 0xFFFFFF));
     }
 
     void close() {
@@ -64,17 +64,16 @@ final class PaintPalette {
     }
 
     boolean isTyping() { return hex.isFocused(); }
-    void tick() { hex.tick(); }
     void keyPressed(int key, int modifiers) { hex.keyPressed(key, 0, modifiers); }
     boolean charTyped(char chr, int modifiers) { return hex.charTyped(chr, modifiers); }
     void release() { drag = null; }
 
     boolean click(double x, double y, int button) {
         if (button == 0 && hex.isMouseOver(x, y)) {
-            boolean focused = isTyping();
             hex.setFocused(true);
             hex.mouseClicked(x, y, button);
-            if (!focused) { hex.setCursorToEnd(); hex.setSelectionEnd(0); }
+            hex.moveCursorToEnd(false);
+            hex.setHighlightPos(0);
             return false;
         }
         if (isTyping()) updateHex(Color.HSBtoRGB(hsv[0], hsv[1], hsv[2]));
@@ -107,8 +106,8 @@ final class PaintPalette {
         return Math.max(0, Math.min(1, (float) delta / (length - 1)));
     }
 
-    void render(DrawContext draw, int mx, int my, float delta, int color, int alternate) {
-        draw.draw(() -> {
+    void render(GuiGraphics draw, int mx, int my, float delta, int color, int alternate) {
+        draw.drawManaged(() -> {
             for (int i = 0; i < field.width(); i++) {
                 int x = field.x() + i;
                 float t = unit(i, field.width());
@@ -117,16 +116,16 @@ final class PaintPalette {
             }
             int sx = field.x() + Math.round(hsv[1] * (field.width() - 1));
             int sy = field.y() + Math.round((1 - hsv[2]) * (field.height() - 1));
-            draw.drawBorder(sx - 2, sy - 2, 5, 5, 0xFF000000);
-            draw.drawBorder(sx - 1, sy - 1, 3, 3, 0xFFFFFFFF);
+            draw.renderOutline(sx - 2, sy - 2, 5, 5, 0xFF000000);
+            draw.renderOutline(sx - 1, sy - 1, 3, 3, 0xFFFFFFFF);
             int hx = hue.x() + Math.round(hsv[0] * (hue.width() - 1));
-            draw.drawBorder(hx - 1, hue.y() - 1, 3, hue.height() + 2, 0xFFFFFFFF);
+            draw.renderOutline(hx - 1, hue.y() - 1, 3, hue.height() + 2, 0xFFFFFFFF);
             for (int i = 0; i < swatches.length; i++) {
                 Rect swatch = swatches[i];
                 draw.fill(swatch.x(), swatch.y(), swatch.right(), swatch.bottom(), SWATCHES[i]);
                 if (swatch.contains(mx, my) || SWATCHES[i] == color) {
-                    draw.drawBorder(swatch.x(), swatch.y(), 14, 14, 0xFFFFFFFF);
-                    draw.drawBorder(swatch.x() + 1, swatch.y() + 1, 12, 12, 0xFF222222);
+                    draw.renderOutline(swatch.x(), swatch.y(), 14, 14, 0xFFFFFFFF);
+                    draw.renderOutline(swatch.x() + 1, swatch.y() + 1, 12, 12, 0xFF222222);
                 }
             }
             int left = swatches[0].x();
@@ -135,6 +134,6 @@ final class PaintPalette {
         });
         hex.render(draw, mx, my, delta);
         for (Rect swatch : swatches)
-            if (swatch.contains(mx, my)) draw.drawTooltip(BodyPaintTools.font(), BodyPaintTools.text("swatch"), mx, my);
+            if (swatch.contains(mx, my)) draw.renderTooltip(BodyPaintTools.font(), BodyPaintTools.text("swatch"), mx, my);
     }
 }

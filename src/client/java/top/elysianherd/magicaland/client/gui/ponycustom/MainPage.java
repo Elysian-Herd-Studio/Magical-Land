@@ -1,6 +1,6 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
@@ -13,7 +13,7 @@ public class MainPage implements PonyCustomPage {
         int buttonX = getButtonX(context, buttonWidth);
 
         CustomButton quitButton = new CustomButton(buttonX, 0, buttonWidth, buttonHeight,
-                Text.literal("\u2190 " + Text.translatable("text.magicaland.config.button.quit_edit").getString()),
+                Component.literal("\u2190 " + Component.translatable("text.magicaland.config.button.quit_edit").getString()),
                 false,
                 button -> {
                     ModelManager.saveActiveModel();
@@ -31,7 +31,7 @@ public class MainPage implements PonyCustomPage {
 
     private void addPageButton(SettingsList list, PonyCustomPageContext context, int x, int width, int height,
             String labelKey, PonyCustomPageContext.Page page) {
-        list.addWidget(new CustomButton(x, 0, width, height, Text.translatable(labelKey), false,
+        list.addWidget(new CustomButton(x, 0, width, height, Component.translatable(labelKey), false,
                 button -> context.openPage(page, 1), true), SettingsList.Alignment.RIGHT);
     }
 
