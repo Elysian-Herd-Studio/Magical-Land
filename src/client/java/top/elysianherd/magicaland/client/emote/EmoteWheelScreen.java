@@ -172,7 +172,7 @@ public final class EmoteWheelScreen extends Screen {
     public void render(DrawContext g, int x, int y, float delta) {
         updateHover(focused != null ? focused : at(x, y));
         long now = Util.getMeasuringTimeMs();
-        var pointer = new EmoteMenuRenderer.Pointer(x, y, hover, dragging ? pressed : armed, dragging, now - hoverSince);
+        var pointer = new EmoteMenuRenderer.Pointer(x, y, hover, focused, dragging ? pressed : armed, dragging, now - hoverSince);
         renderer.render(g, width, height, mode, tab, bar, slide(), wheel, cells, palette, pointer, heldKey != null, now < unavailableUntil);
     }
 

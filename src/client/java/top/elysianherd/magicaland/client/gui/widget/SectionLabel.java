@@ -14,14 +14,17 @@ public class SectionLabel extends ClickableWidget {
 
     @Override
     public void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
+        draw(context, getMessage(), getX() + 2, getY() + height / 2 - 4, getX() + width);
+    }
+
+    public static void draw(DrawContext context, Text title, int x, int y, int right) {
         var font = MinecraftClient.getInstance().textRenderer;
-        int y = getY() + height / 2;
-        String label = font.trimToWidth(getMessage().getString(), width - 4);
-        context.drawText(font, label, getX() + 2, y - 4, 0xFF373737, false);
-        int line = getX() + font.getWidth(label) + 8;
-        if (line < getX() + width) {
-            context.fill(line, y, getX() + width, y + 1, 0xFF898989);
-            context.fill(line, y + 1, getX() + width, y + 2, 0xFFE6E6E6);
+        String label = font.trimToWidth(title.getString(), right - x - 2);
+        context.drawText(font, label, x, y, 0xFF373737, false);
+        int line = x + font.getWidth(label) + 6;
+        if (line < right) {
+            context.fill(line, y + 4, right, y + 5, 0xFF898989);
+            context.fill(line, y + 5, right, y + 6, 0xFFE6E6E6);
         }
     }
 

@@ -11,6 +11,7 @@ import top.elysianherd.magicaland.client.emote.EmoteWheelScreen.Mode;
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
 import top.elysianherd.magicaland.client.gui.ponycustom.PaintIcon;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
+import top.elysianherd.magicaland.client.gui.widget.SectionLabel;
 
 final class EmoteMenuRenderer {
     private static final int GREEN = 0xFFA5FF67;
@@ -28,7 +29,7 @@ final class EmoteMenuRenderer {
         return id.equals(EmoteClient.selectedExpression()) || id.equals(EmoteClient.selectedAction());
     }
 
-    record Pointer(int x, int y, Cell hover, Cell armed, boolean dragging, long elapsed) {}
+    record Pointer(int x, int y, Cell hover, Cell focused, Cell armed, boolean dragging, long elapsed) {}
 
     void render(DrawContext g, int width, int height, Mode mode, int tab, EmoteBarLayout bar, int slide,
             EmoteWheelLayout wheel, List<Cell> cells, EmotePalette palette, Pointer pointer, boolean holding, boolean unavailable) {
@@ -59,11 +60,10 @@ final class EmoteMenuRenderer {
             g.getMatrices().translate(slide, 0, 0);
             panel(g, bar);
             for (var cell : bar.cells()) {
-                boolean over = cell == hover;
                 switch (cell.kind()) {
-                    case TAB -> tab(g, cell, over, tab == cell.index());
-                    case ITEM -> icon(g, cell, over ? elapsed : -1, cell == armed);
-                    default -> button(g, cell, over, cell.kind() != Kind.UNDO || palette.canUndo());
+                    case TAB -> tab(g, cell, pointer, tab == cell.index());
+                    case ITEM -> icon(g, cell, pointer);
+                    default -> button(g, cell, pointer, cell.kind() != Kind.UNDO || palette.canUndo());
                 }
             }
             g.getMatrices().pop();
@@ -84,43 +84,36 @@ final class EmoteMenuRenderer {
     private void panel(DrawContext g, EmoteBarLayout bar) {
         Rect r = bar.panel();
         int y = r.y() + 23;
-        g.fill(r.x(), y, r.right(), r.bottom(), 0xDA24222C);
-        g.drawBorder(r.x(), y, r.width(), r.bottom() - y, 0xFF19181D);
-        g.drawBorder(r.x() + 1, y + 1, r.width() - 2, r.bottom() - y - 2, 0x406F6B7A);
+        EditorStyle.frameWithTopTabs(g, r.x(), y, r.width(), r.bottom() - y);
         for (var heading : bar.headings()) {
-            Text title = label(heading.label());
-            g.drawTextWithShadow(font, title, r.x() + 9, heading.y(), 0xFFEFECE8);
-            int line = r.x() + 14 + font.getWidth(title);
-            g.fill(line, heading.y() + 4, r.right() - 9, heading.y() + 5, 0x50FFFFFF);
+            SectionLabel.draw(g, label(heading.label()), r.x() + 9, heading.y(), r.right() - 9);
         }
     }
 
-    private void tab(DrawContext g, Cell c, boolean over, boolean selected) {
+    private void tab(DrawContext g, Cell c, Pointer pointer, boolean selected) {
         Rect r = c.rect();
-        int bg = selected ? 0xFFC6C6C6 : over ? 0xFF717A9B : 0xFF45434A;
-        g.fill(r.x(), r.y(), r.right(), r.bottom(), 0xFF19181D);
-        g.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1, selected ? 0xFFFFFFFF : 0xFF918F93);
-        g.fill(r.x() + 2, r.y() + 2, r.right() - 1, r.bottom() - 1, bg);
+        EditorStyle.topTab(g, r.x(), r.y(), r.right(), r.height(), selected, c == pointer.hover, c == pointer.focused);
         Text text = label(c.id());
         int w = font.getWidth(text), size = Math.min(17, r.width() - w - 6);
         if (size < 10) size = 0;
         int x = r.x() + (r.width() - size - w) / 2, y = r.y() + r.height() / 2;
         if (size > 0) EmoteIcons.drawTab(g, c.id(), x - 1, y - size / 2, size);
-        g.drawText(font, text, x + size, y - 4, selected ? 0xFF25232B : 0xFFFFFFFF, !selected);
-        if (over) g.drawBorder(r.x(), r.y(), r.width(), r.height(), 0xFFFFE397);
+        g.drawText(font, text, x + size, y - 4, 0xFF25232B, false);
     }
 
-    private void button(DrawContext g, Cell c, boolean over, boolean enabled) {
+    private void button(DrawContext g, Cell c, Pointer pointer, boolean enabled) {
         Rect r = c.rect();
-        EditorStyle.button(g, r.x(), r.y(), r.width(), r.height(), enabled, over, false);
+        boolean over = c == pointer.hover, focused = c == pointer.focused;
         int cx = r.x() + r.width() / 2, cy = r.y() + r.height() / 2;
         if (c.kind() == Kind.CLOSE) {
+            EditorStyle.topTab(g, r.x(), r.y(), r.right(), r.height() + 1, false, over, focused);
             for (int i = -3; i <= 3; i++) {
                 g.fill(cx + i - 1, cy + i - 1, cx + i + 1, cy + i + 1, -1);
                 g.fill(cx - i - 1, cy + i - 1, cx - i + 1, cy + i + 1, -1);
             }
             return;
         }
+        EditorStyle.button(g, r.x(), r.y(), r.width(), r.height(), enabled, over, false, focused);
         Text text = label(c.id());
         if (c.kind() == Kind.EDIT && !EmoteKeys.wheel.isUnbound()) {
             var withKey = text.copy().append("  ").append(EmoteKeys.wheel.getBoundKeyLocalizedText().copy().styled(style -> style.withColor(0xFFDB74)));
@@ -135,12 +128,16 @@ final class EmoteMenuRenderer {
         g.drawCenteredTextWithShadow(font, text, cx, cy - 4, enabled ? -1 : 0xFFA8A8A8);
     }
 
-    private void icon(DrawContext g, Cell c, long time, boolean armed) {
+    private void icon(DrawContext g, Cell c, Pointer pointer) {
         Rect r = c.rect();
+        long time = c == pointer.hover ? pointer.elapsed : -1;
         boolean selected = active(c.id());
-        if (time >= 0 || selected)
-            EditorStyle.button(g, r.x(), r.y(), r.width(), r.height(), true, time >= 0, selected);
-        if (armed) g.drawBorder(r.x(), r.y(), r.width(), r.height(), 0xFFFFD065);
+        if (selected || c == pointer.focused) {
+            EditorStyle.button(g, r.x(), r.y(), r.width(), r.height(), true, time >= 0, selected, c == pointer.focused);
+        } else if (time >= 0) {
+            g.fill(r.x(), r.y(), r.right(), r.bottom(), EditorStyle.BUTTON_HOVER_COLOR);
+        }
+        if (c == pointer.armed) g.drawBorder(r.x(), r.y(), r.width(), r.height(), 0xFFFFD065);
         EmoteIcons.draw(g, c.id(), r.x() + 2, r.y() + 2, r.width() - 5, time);
         if (selected) g.drawTextWithShadow(font, "✓", r.right() - 10, r.bottom() - 10, GREEN);
     }
