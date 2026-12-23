@@ -9,6 +9,7 @@ import org.lwjgl.glfw.GLFW;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.gui.PonyCustomScreen;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
+import top.elysianherd.magicaland.client.gui.widget.PixelCheckIcon;
 
 import java.util.List;
 
@@ -127,8 +128,24 @@ public final class PreviewControls {
             boolean hovered = over(i, mouseX, mouseY);
             context.fill(x, y, x + width, y + 19, hovered ? 0xff57515a : selected ? 0xff524537 : 0xff333035);
             if (selected) context.drawBorder(x, y, width, 19, 0xffe8d29c);
-            Text text = i == 7 ? Text.literal(selected ? "☑ " : "☐ ").append(label(id)) : label(id);
-            context.drawCenteredTextWithShadow(font, text, x + width / 2, y + 5, selected ? 0xffffdf9c : 0xffffffff);
+            Text text = label(id);
+            if (i == 7) {
+                int boxSize = 11;
+                int gap = 4;
+                int textWidth = font.getWidth(text);
+                int start = x + (width - boxSize - gap - textWidth) / 2;
+                int boxY = y + 4;
+                int boxColor = selected ? 0xffffdf9c : 0xffc9c4c8;
+                context.fill(start, boxY, start + boxSize, boxY + boxSize, boxColor);
+                context.fill(start + 1, boxY + 1, start + boxSize - 1, boxY + boxSize - 1,
+                        hovered ? 0xff57515a : selected ? 0xff524537 : 0xff333035);
+                if (selected) PixelCheckIcon.draw(context, start + 1, boxY + 2, boxColor);
+                context.drawTextWithShadow(font, text, start + boxSize + gap, y + 5,
+                        selected ? 0xffffdf9c : 0xffffffff);
+            } else {
+                context.drawCenteredTextWithShadow(font, text, x + width / 2, y + 5,
+                        selected ? 0xffffdf9c : 0xffffffff);
+            }
         }
     }
 

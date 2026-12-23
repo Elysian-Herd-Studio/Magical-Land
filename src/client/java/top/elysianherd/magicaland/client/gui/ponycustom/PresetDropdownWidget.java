@@ -10,6 +10,7 @@ import net.minecraft.text.Text;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
+import top.elysianherd.magicaland.client.gui.widget.PixelCheckIcon;
 
 public final class PresetDropdownWidget extends ClickableWidget {
     private final Consumer<String> select;
@@ -121,8 +122,10 @@ public final class PresetDropdownWidget extends ClickableWidget {
                     draw.drawTextWithShadow(font, font.trimToWidth(tr("manage").getString(), width - 12), getX() + 6, y + 6, 0xFFD7C2FF);
                 } else {
                     String name = names.get(index);
-                    String label = (name.equals(current()) ? "✓ " : "  ") + name;
-                    draw.drawTextWithShadow(font, font.trimToWidth(label, width - 24), getX() + 6, y + 6, 0xFFFFFFFF);
+                    boolean selected = name.equals(current());
+                    int textX = getX() + 18;
+                    if (selected) PixelCheckIcon.draw(draw, getX() + 6, y + 6, 0xFFFFFFFF);
+                    draw.drawTextWithShadow(font, font.trimToWidth(name, width - 36), textX, y + 6, 0xFFFFFFFF);
                     if (ModelManager.isPresetDirty(name)) draw.drawTextWithShadow(font, "*", getX() + width - 14, y + 6, 0xFFFFD49A);
                 }
             }

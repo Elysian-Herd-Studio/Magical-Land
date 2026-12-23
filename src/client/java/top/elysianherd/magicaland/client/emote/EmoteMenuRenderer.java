@@ -11,6 +11,7 @@ import top.elysianherd.magicaland.client.emote.EmoteWheelScreen.Mode;
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
 import top.elysianherd.magicaland.client.gui.ponycustom.PaintIcon;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
+import top.elysianherd.magicaland.client.gui.widget.PixelCheckIcon;
 import top.elysianherd.magicaland.client.gui.widget.SectionLabel;
 
 final class EmoteMenuRenderer {
@@ -40,8 +41,8 @@ final class EmoteMenuRenderer {
         if (wheel != null) {
             g.fill(0, 0, width, height, 0x70101221);
             for (var cell : cells) {
-                if (cell.kind() == Kind.SLOT) slot(g, cell, cell == hover ? elapsed : -1, cell == armed);
-                if (cell.kind() == Kind.CENTER) center(g, cell, cell == hover, mode == Mode.EDIT);
+                if (cell.kind() == Kind.SLOT) slot(g, wheel.icon(cell.index()), cell.id(), cell == hover ? elapsed : -1, cell == armed);
+                if (cell.kind() == Kind.CENTER) center(g, wheel.center(), cell == hover, mode == Mode.EDIT);
             }
             Text hint = holding ? label("hint") : label("quick");
             if (mode == Mode.EDIT) {
@@ -139,21 +140,20 @@ final class EmoteMenuRenderer {
         }
         if (c == pointer.armed) g.drawBorder(r.x(), r.y(), r.width(), r.height(), 0xFFFFD065);
         EmoteIcons.draw(g, c.id(), r.x() + 2, r.y() + 2, r.width() - 5, time);
-        if (selected) g.drawTextWithShadow(font, "✓", r.right() - 10, r.bottom() - 10, GREEN);
+        if (selected) PixelCheckIcon.draw(g, r.right() - 10, r.bottom() - 10, GREEN);
     }
 
-    private void slot(DrawContext g, Cell c, long time, boolean armed) {
-        Rect r = c.rect();
+    private void slot(DrawContext g, Rect r, String id, long time, boolean armed) {
         boolean over = time >= 0;
-        EmoteWheelPixels.slot(g, r, over, armed || active(c.id()));
-        Text text = label(c.id());
+        EmoteWheelPixels.slot(g, r, over, armed || active(id));
+        Text text = label(id);
         int cx = r.x() + r.width() / 2;
         float scale = Math.min(1f, (r.width() - 6f) / Math.max(1, font.getWidth(text)));
         boolean showText = r.height() >= 32 && scale >= .65f;
         int caption = showText ? (int) Math.ceil(font.fontHeight * scale) + 1 : 0;
         int size = r.height() - 6 - caption;
         if (over) size += 2;
-        EmoteIcons.draw(g, c.id(), cx - size / 2, r.y() + (over ? 2 : 3), size, time);
+        EmoteIcons.draw(g, id, cx - size / 2, r.y() + (over ? 2 : 3), size, time);
         if (showText) {
             g.getMatrices().push();
             g.getMatrices().translate(cx, r.bottom() - caption - 2, 0);
@@ -163,19 +163,14 @@ final class EmoteMenuRenderer {
         }
     }
 
-    private void center(DrawContext g, Cell c, boolean hover, boolean edit) {
-        Rect r = c.rect();
+    private void center(DrawContext g, Rect r, boolean hover, boolean edit) {
         EditorStyle.button(g, r.x(), r.y(), r.width(), r.height(), true, hover, edit);
         int cx = r.x() + r.width() / 2;
         Text text = edit ? label("done") : Text.translatable("text.magicaland.config.button.edit");
         boolean showText = r.width() >= font.getWidth(text) + 6 && r.height() >= 28;
         int y = r.y() + r.height() / 2 - (showText ? 5 : 0);
         if (edit) {
-            g.getMatrices().push();
-            g.getMatrices().translate(cx, y, 0);
-            g.getMatrices().scale(1.6f, 1.6f, 1);
-            g.drawCenteredTextWithShadow(font, "✓", 0, -4, GREEN);
-            g.getMatrices().pop();
+            PixelCheckIcon.draw(g, cx - 4, y - 4, GREEN);
         } else PaintIcon.brush(g, cx, y);
         if (showText) g.drawCenteredTextWithShadow(font, text, cx, y + 9, -1);
     }

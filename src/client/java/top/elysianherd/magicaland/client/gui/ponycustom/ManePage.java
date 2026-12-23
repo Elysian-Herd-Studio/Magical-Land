@@ -12,6 +12,7 @@ import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
 import top.elysianherd.magicaland.client.gui.widget.DropdownAnimation;
 import top.elysianherd.magicaland.client.gui.widget.HorizontalTabBar;
+import top.elysianherd.magicaland.client.gui.widget.PixelCheckIcon;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 import top.elysianherd.magicaland.client.render.BodyPalette;
 import top.elysianherd.magicaland.client.render.ManeDye;
@@ -166,7 +167,7 @@ public class ManePage implements PonyCustomPage {
             draw.fill(labelX - 15, y - 1, labelX - 4, y + 10, 0xFFFFFFFF);
             draw.fill(labelX - 15, y - 1, labelX - 5, y + 9, 0xFF35343B);
             draw.fill(labelX - 13, y + 1, labelX - 5, y + 9, 0xFF6E6D76);
-            if (ManeMirror.enabled(config, part)) draw.drawTextWithShadow(font, "✓", labelX - 13, y, 0xFFC5FF8C);
+            if (ManeMirror.enabled(config, part)) PixelCheckIcon.draw(draw, labelX - 14, y + 1, 0xFFC5FF8C);
         }
 
         @Override
