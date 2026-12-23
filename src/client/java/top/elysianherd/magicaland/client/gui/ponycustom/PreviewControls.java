@@ -9,33 +9,29 @@ import org.lwjgl.glfw.GLFW;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.gui.PonyCustomScreen;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
-import top.elysianherd.magicaland.client.gui.widget.DropdownAnimation;
 
 import java.util.List;
 
 public final class PreviewControls {
     private static final List<String> SCENES = List.of("grid", "dark", "plains", "snow");
     private static final List<String> TIMES = List.of("day", "dusk", "night");
-    private static final int MENU_TOP = 29, MENU_HEIGHT = 96;
+    private static final int MENU_TOP = 29, MENU_BOTTOM = 125;
     private final Config settings = Config.getInstance();
-    private final DropdownAnimation menu = new DropdownAnimation();
     private CustomButton lensButton, sceneButton;
     private int left;
-    private int visibleBottom = MENU_TOP;
+    private boolean open;
 
     public boolean perspective() { return !settings.previewOrthographic; }
     public String scene() { return settings.previewScene != null && SCENES.contains(settings.previewScene) ? settings.previewScene : "grid"; }
     public String time() { return settings.previewTime != null && TIMES.contains(settings.previewTime) ? settings.previewTime : "day"; }
-    public boolean isOpen() { return menu.isOpen(); }
-    public void close() { menu.setOpen(false); }
+    public boolean isOpen() { return open; }
+    public void close() { open = false; }
 
     public void init(PonyCustomScreen screen, int right, int titleWidth) {
-        menu.reset();
-        visibleBottom = MENU_TOP;
+        close();
         int width = Math.min(80, (right - titleWidth - 18) / 2);
         lensButton = new CustomButton(right - 2 * width - 4, 6, width, 20, Text.empty(), false, b -> toggle());
-        sceneButton = new CustomButton(right - width, 6, width, 20, Text.empty(), false, b -> menu.setOpen(!isOpen()));
-        sceneButton.setDisclosure(menu);
+        sceneButton = new CustomButton(right - width, 6, width, 20, Text.empty(), false, b -> open = !open);
         lensButton.setTooltip(Tooltip.of(label("projection_hint")));
         sceneButton.setTooltip(Tooltip.of(label("scene_hint")));
         left = right - 154;
@@ -62,7 +58,7 @@ public final class PreviewControls {
 
     private void refresh() {
         lensButton.setMessage(label(perspective() ? "perspective" : "orthographic"));
-        sceneButton.setMessage(label(scene()));
+        sceneButton.setMessage(label(scene()).copy().append(" ▾"));
     }
 
     private void toggle() {
@@ -86,19 +82,16 @@ public final class PreviewControls {
     private int optionX(int i) { return left + 4 + (i < 4 ? i % 2 * 74 : i < 7 ? (i - 4) * 49 : 0); }
     private int optionY(int i) { return 34 + (i < 4 ? i / 2 * 21 : i < 7 ? 44 : 67); }
     private static int optionWidth(int i) { return i < 4 ? 72 : i < 7 ? 47 : 146; }
-    private boolean selectable(int i) {
-        return isOpen() && optionY(i) + 19 < visibleBottom;
-    }
 
     private boolean over(int i, double x, double y) {
         return x >= optionX(i) && x < optionX(i) + optionWidth(i) && y >= optionY(i) && y < optionY(i) + 19;
     }
 
     public boolean mouseClicked(double x, double y, int button) {
-        if (!isOpen()) return x >= left - 1 && x < left + 155 && y >= MENU_TOP && y < visibleBottom;
+        if (!isOpen()) return false;
         for (int i = 0; i < 8; i++) {
-            if (y >= visibleBottom || !over(i, x, y)) continue;
-            if (button == 0 && selectable(i)) {
+            if (!over(i, x, y)) continue;
+            if (button == 0) {
                 if (i < 4) settings.previewScene = SCENES.get(i);
                 else if (i < 7) settings.previewTime = TIMES.get(i - 4);
                 else settings.previewNeutralLight = !settings.previewNeutralLight;
@@ -112,20 +105,14 @@ public final class PreviewControls {
     }
 
     public void render(DrawContext context, int mouseX, int mouseY) {
-        visibleBottom = MENU_TOP + Math.round(MENU_HEIGHT * menu.progress());
-        if (visibleBottom <= MENU_TOP) return;
+        if (!isOpen()) return;
         var stack = context.getMatrices();
         stack.push();
         try {
             stack.translate(0, 0, 480);
-            context.fill(left - 1, MENU_TOP, left + 155, visibleBottom, 0xff8d827a);
-            if (visibleBottom <= MENU_TOP + 2) return;
-            context.enableScissor(left, MENU_TOP + 1, left + 154, visibleBottom - 1);
-            try {
-                renderOptions(context, mouseX, mouseY);
-            } finally {
-                context.disableScissor();
-            }
+            context.fill(left - 1, MENU_TOP, left + 155, MENU_BOTTOM, 0xff8d827a);
+            context.fill(left, MENU_TOP + 1, left + 154, MENU_BOTTOM - 1, 0xff1b191c);
+            renderOptions(context, mouseX, mouseY);
         } finally {
             stack.pop();
         }
@@ -133,13 +120,11 @@ public final class PreviewControls {
 
     private void renderOptions(DrawContext context, int mouseX, int mouseY) {
         var font = MinecraftClient.getInstance().textRenderer;
-        context.fill(left, MENU_TOP + 1, left + 154, visibleBottom - 1, 0xff1b191c);
         for (int i = 0; i < 8; i++) {
             int x = optionX(i), y = optionY(i), width = optionWidth(i);
-            if (y >= visibleBottom - 1) break;
             String id = i < 4 ? SCENES.get(i) : i < 7 ? TIMES.get(i - 4) : "neutral";
             boolean selected = i < 4 ? scene().equals(id) : i < 7 ? time().equals(id) : settings.previewNeutralLight;
-            boolean hovered = selectable(i) && over(i, mouseX, mouseY);
+            boolean hovered = over(i, mouseX, mouseY);
             context.fill(x, y, x + width, y + 19, hovered ? 0xff57515a : selected ? 0xff524537 : 0xff333035);
             if (selected) context.drawBorder(x, y, width, 19, 0xffe8d29c);
             Text text = i == 7 ? Text.literal(selected ? "☑ " : "☐ ").append(label(id)) : label(id);
