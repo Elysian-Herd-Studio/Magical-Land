@@ -2,6 +2,7 @@ package top.elysianherd.magicaland.client.render;
 
 import net.minecraft.util.FastColor;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -19,6 +20,7 @@ import top.elysianherd.magicaland.api.client.AppearanceOverrides;
 import top.elysianherd.magicaland.client.animation.ClientGaze;
 import top.elysianherd.magicaland.client.animation.ClientIdle;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
+import top.elysianherd.magicaland.client.animation.ClientReactions;
 import top.elysianherd.magicaland.client.animation.ClientWeather;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
@@ -78,6 +80,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
     private final PonyHeldItemPose.Weights heldWeights = new PonyHeldItemPose.Weights();
     private PonyCarryPose carry;
     private PonyFacePose currentFace;
+    private boolean reactionFlash;
     private PonyEmoteMark emoteMark;
     private Matrix4f magicMouthFrame;
     private final PonyMagicConsumption magicConsumption = new PonyMagicConsumption();
@@ -116,6 +119,8 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         } else heldWeights.reset();
         boolean previousSoundPass = animatable.worldSoundPass();
         animatable.setWorldSoundPass(worldFlightRender());
+        boolean previousFlash = reactionFlash;
+        reactionFlash = animatable.worldSoundPass() && player != null && ClientReactions.flash(player, partialTick);
         if (wingFlightPose != null && worldFlightRender())
             PonyWingFlightAnimations.resolve(getGeoModel().getAnimation(animatable, "fly"),
                     getGeoModel().getAnimation(animatable, "fall"), getGeoModel().getAnimation(animatable, "fall_transfer"));
@@ -138,6 +143,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
             backwardEyes = previousEyes;
             heldItems = previousHeld;
             animatable.setWorldSoundPass(previousSoundPass);
+            reactionFlash = previousFlash;
             auraCapture = previous;
             bodyAuraCapture = previousBody;
         }
@@ -288,10 +294,12 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 String style = config == null ? "01" : config.eyeStyle;
                 currentFace = face;
                 if (config == null || carry == null || !carry.scope(face, style)) {
-                    boolean automatic = config != null && !emote && worldFlightRender();
-                    var weather = automatic ? ClientWeather.face(animatable.getPlayer(), partialTick) : null;
-                    if (automatic && weather == null) weather = ClientAirMotion.face(animatable.getPlayer(), partialTick);
-                    if (weather != null && face.weather(style, weather, PonyWeatherEyes.model())) {
+                    var player = animatable.getPlayer();
+                    boolean automatic = config != null && player != null && !emote && worldFlightRender();
+                    boolean reacting = automatic && face.reactionEyes(style, ClientReactions.frame(player, partialTick));
+                    var weather = automatic && !reacting ? ClientWeather.face(player, partialTick) : null;
+                    if (automatic && !reacting && weather == null) weather = ClientAirMotion.face(player, partialTick);
+                    if (reacting || weather != null && face.weather(style, weather, PonyWeatherEyes.model())) {
                         gazeSmoother.reset();
                         turnGaze.reset();
                     } else {
@@ -485,6 +493,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         }
         float weight = EmoteClient.viewWeight(player, gazePartialTick) * ClientIdle.viewWeight(player, gazePartialTick)
                 * ClientBrake.viewWeight(player, gazePartialTick) * ClientWeather.viewWeight(player, gazePartialTick);
+        if (worldFlightRender()) weight *= ClientReactions.viewWeight(player, gazePartialTick);
         if (weight < 1) rotation = new PonyHeadLookMath.Rotation(rotation.pitch() * weight, rotation.yaw() * weight);
         if (neck) {
             GeoBone head = bone.getChildBones().stream().filter(child -> "Head".equals(child.getName())).findFirst().orElse(null);
@@ -750,7 +759,8 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
             int packedColor) {
         if (paintLayout != null && (paintObserver != null || paintTexture != null)) paintBone = bone.getName();
         try {
-            renderPart(poseStack, bone, buffer, packedLight, packedOverlay, packedColor);
+            int overlay = reactionFlash ? OverlayTexture.pack(0, true) : packedOverlay;
+            renderPart(poseStack, bone, buffer, packedLight, overlay, packedColor);
         } finally {
             paintBone = null;
         }

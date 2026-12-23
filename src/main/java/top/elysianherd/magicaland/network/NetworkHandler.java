@@ -27,6 +27,7 @@ import net.neoforged.neoforge.network.handling.DirectionalPayloadHandler;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import top.elysianherd.magicaland.animation.SprintBrake;
 import top.elysianherd.magicaland.animation.AirAction;
+import top.elysianherd.magicaland.animation.FoodReaction;
 import net.neoforged.neoforge.network.handling.IPayloadHandler;
 import top.elysianherd.magicaland.bodypaint.BodyPaintData;
 import top.elysianherd.magicaland.cutiemark.CutieMarkData;
@@ -93,6 +94,7 @@ public class NetworkHandler {
                     }
                 }));
         registrar.playToClient(GazeMessage.TYPE, GazeMessage.CODEC, NetworkHandler::receiveClient);
+        registrar.playToClient(FoodReaction.Event.TYPE, FoodReaction.Event.CODEC, NetworkHandler::receiveClient);
         registrar.playToClient(ServerIdle.Snapshot.TYPE, ServerIdle.Snapshot.CODEC, NetworkHandler::receiveClient);
         registrar.playToClient(WeatherSnapshot.TYPE, WeatherSnapshot.CODEC, NetworkHandler::receiveClient);
         registrar.playToClient(ServerEmotes.Snapshot.TYPE, ServerEmotes.Snapshot.CODEC, NetworkHandler::receiveClient);

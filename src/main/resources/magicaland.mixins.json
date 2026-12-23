@@ -4,6 +4,8 @@
   "package": "top.elysianherd.magicaland.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "FoodReactionMixin",
+    "PufferPoisonMixin",
     "PlayerStepSoundMixin"
   ],
   "injectors": {"defaultRequire": 1}

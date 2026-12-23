@@ -16,6 +16,7 @@ import top.elysianherd.magicaland.client.animation.ClientIdle;
 import top.elysianherd.magicaland.client.animation.ClientWeather;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
+import top.elysianherd.magicaland.client.animation.ClientReactions;
 import top.elysianherd.magicaland.client.animation.PonyIdleEars;
 import top.elysianherd.magicaland.client.animation.PonyIdleSchedule;
 import top.elysianherd.magicaland.client.animation.PonyIdleOverlay;
@@ -201,12 +202,17 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         boolean override = aether() || swimming() || PonyFlightVisuals.isFlightAction(mainAnimationName) && ClientWingFlight.active(player)
                 || player.isCrouching() || player.isShiftKeyDown()
                 || PonyHealthEars.authored(mainAnimationName) || isPlayingEmote() || weather || idleAction != null || brakeClip != null;
-        healthEars.apply(bone, player.getHealth(), player.getMaxHealth(), override, player.hurtTime > 0,
+        healthEars.apply(bone, player.getHealth(), player.getMaxHealth(), override || ClientReactions.active(player),
+                player.hurtTime > 0 && !ClientReactions.handlesDamage(player),
                 player.tickCount + (double) partialTick, getBoneResetTime());
     }
 
     public PonyBackwardLook.Frame backwardLook(float partialTick) {
-        return backwardLook.sample(player == null ? 0 : (double) player.tickCount + Math.max(0, Math.min(1, partialTick)));
+        var frame = backwardLook.sample(player == null ? 0 : (double) player.tickCount + Math.max(0, Math.min(1, partialTick)));
+        if (!frame.active() || !worldSoundPass) return frame;
+        float weight = ClientReactions.viewWeight(player, partialTick);
+        return weight == 1 ? frame : new PonyBackwardLook.Frame(frame.phase(), frame.amount() * weight,
+                frame.elapsed(), frame.perk() * weight, frame.maneSwing() * weight);
     }
 
     private String effectiveExpressionAction() {
@@ -240,7 +246,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         if (player == null || isPlayingEmote())
             return false;
 
-        if (player.hurtTime > 0)
+        if (player.hurtTime > 0 || ClientReactions.active(player))
             return false;
 
         if (player.isSleeping())
@@ -570,6 +576,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             return null;
 
         String name = ClientNetworkHandler.getRemoteAnimation(player.getUUID(), controller);
+        if ("attacked".equals(name) && ClientReactions.handlesDamage(player)) return null;
         if (name == null || name.isEmpty()) {
             if ("controller".equals(controller)) setMainAnimation(null);
             state.getController().stop();

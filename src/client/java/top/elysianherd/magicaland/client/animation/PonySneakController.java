@@ -3,6 +3,7 @@ package top.elysianherd.magicaland.client.animation;
 import java.util.Map;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.client.sound.PonyHoofCadence;
 import software.bernie.geckolib.animatable.GeoAnimatable;
 import software.bernie.geckolib.cache.object.GeoBone;
@@ -14,6 +15,7 @@ import software.bernie.geckolib.animation.state.BoneSnapshot;
 public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnimationController<T> {
     private final PonyGaitTurn turn = new PonyGaitTurn();
     private final PonyLandingPose landingPose = new PonyLandingPose();
+    private final ReactionPose reactionPose = new ReactionPose();
     private LandingStride landing;
     private final WingFlightPose wingPose = new WingFlightPose();
     private WingFlightMotion.Frame flight;
@@ -195,6 +197,12 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
         if (swim != null && currentAnimation != null && "lake_rest".equals(currentAnimation.animation().name())) {
             swimPose.apply(swim, automaticEyes, tick, name -> model.getAnimation(animatable, name), snapshots, boneAnimationQueues);
         } else swimPose.leave(air, currentAnimation == null ? null : currentAnimation.animation(), tick, boneAnimationQueues);
+        if (currentAnimation != null && animatable instanceof GeckoPlayerAnimatable pony && pony.worldSoundPass()) {
+            var reaction = ClientReactions.sample(pony.getPlayer(), state.getPartialTick());
+            if (reaction != null)
+                reactionPose.apply(reaction, currentAnimation.animation().name(), name -> model.getAnimation(animatable, name),
+                        boneAnimationQueues);
+        }
         if (phaseObserver != null && animationState == State.RUNNING && currentAnimation != null) {
             phaseObserver.accept(currentAnimation.animation().name(),
                     Math.max(0, playbackTick - tickOffset) * getAnimationSpeed(), state.getPartialTick());

@@ -3,6 +3,7 @@ package top.elysianherd.magicaland.client.render;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.cache.object.GeoCube;
+import top.elysianherd.magicaland.client.animation.ClientReactions;
 import top.elysianherd.magicaland.client.animation.ClientWeather;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
 
@@ -50,8 +51,7 @@ final class PonyFacePose implements AutoCloseable {
     boolean scope(String styleId, float lift, boolean left) {
         float wink = PonyCarryMotion.smooth(lift, .82f, .995f);
         if (!(wink > 0)) return false;
-        var styles = PonyExpressions.eyeStyles();
-        var style = (styleId == null ? styles.get("01") : styles.getOrDefault(styleId, styles.get("01"))).bones();
+        var style = eyeStyle(styleId).bones();
         GeoBone normal = bones.get(style.get("normal")), closed = bones.get(style.get("closed"));
         GeoBone looking = pupil(styleId, left), blinking = pupil(styleId, !left);
         if (normal == null || closed == null || looking == null || blinking == null) return false;
@@ -79,11 +79,47 @@ final class PonyFacePose implements AutoCloseable {
         return weatherWindows == null ? EyeApertures.forPupil(bone) : weatherWindows.get(bone);
     }
 
-    boolean weather(String styleId, ClientWeather.Face face, BakedGeoModel model) {
+    private static PonyExpressions.EyeStyle eyeStyle(String styleId) {
         var styles = PonyExpressions.eyeStyles();
-        var style = styleId == null ? styles.get("01") : styles.getOrDefault(styleId, styles.get("01"));
+        return styleId == null ? styles.get("01") : styles.getOrDefault(styleId, styles.get("01"));
+    }
+
+    boolean reactionEyes(String styleId, ClientReactions.Frame frame) {
+        if (frame == null || frame.face() == null) return false;
+        var style = eyeStyle(styleId);
+        String mode = frame.face();
+        switch (mode) {
+            case "half", "sad", "sad_down" -> {
+                return weather(styleId, new ClientWeather.Face(mode, false, 0), PonyWeatherEyes.model());
+            }
+            case "closed", "scrunched" -> {
+                if (!bones.containsKey(style.bones().get(mode))) return false;
+                expression(style, mode);
+            }
+            case "normal" -> {
+                var left = bones.get(style.bones().get("left_pupil"));
+                var right = bones.get(style.bones().get("right_pupil"));
+                if (left == null || right == null) return false;
+                expression(style, mode);
+                movePupil(left, frame.leftX(), frame.leftY(), frame.leftScale());
+                movePupil(right, frame.rightX(), frame.rightY(), frame.rightScale());
+            }
+            default -> { return false; }
+        }
+        return true;
+    }
+
+    private void expression(PonyExpressions.EyeStyle style, String mode) {
+        scale("emot", 1);
+        scale("shut", 0);
+        for (String role : List.of("normal", "angry", "happy", "scrunched", "closed"))
+            scale(style.bones().get(role), mode.equals(role) ? 1 : 0);
+    }
+
+    boolean weather(String styleId, ClientWeather.Face face, BakedGeoModel model) {
+        var style = eyeStyle(styleId);
         GeoBone normal = bones.get(style.bones().get("normal"));
-        GeoBone left = pupil(styleId, true), right = pupil(styleId, false);
+        GeoBone left = bones.get(style.bones().get("left_pupil")), right = bones.get(style.bones().get("right_pupil"));
         if (normal == null || left == null || right == null) return false;
         var l = PonyWeatherEyes.select(model, face, true, style, bones);
         var r = PonyWeatherEyes.select(model, face, false, style, bones);
@@ -93,10 +129,7 @@ final class PonyFacePose implements AutoCloseable {
         eyeOverrides = new IdentityHashMap<>();
         weatherWindows = new IdentityHashMap<>();
         eyeOverrides.put(normal, PonyWeatherEyes.combine(l, r));
-        scale("emot", 1);
-        scale("shut", 0);
-        for (String role : List.of("angry", "happy", "scrunched", "closed")) scale(style.bones().get(role), 0);
-        scale(normal.getName(), 1);
+        expression(style, "normal");
         normal.updatePosition(0, 0, 0);
         normal.updateRotation(0, 0, 0);
         weatherPupil(left, l, true, face.gaze());
@@ -107,11 +140,15 @@ final class PonyFacePose implements AutoCloseable {
     private void weatherPupil(GeoBone pupil, PonyWeatherEyes eye, boolean left, float gaze) {
         eyeOverrides.put(pupil, eye.iris());
         weatherWindows.put(pupil, eye.aperture());
-        save(pupil);
-        pupil.updateScale(1, 1, 1);
-        pupil.updateRotation(0, 0, 0);
         float range = left == (gaze > 0) ? .27f : INWARD_LIMIT;
-        pupil.updatePosition(gaze * range, 0, 0);
+        movePupil(pupil, gaze * range, 0, 1);
+    }
+
+    private void movePupil(GeoBone pupil, float x, float y, float size) {
+        save(pupil);
+        pupil.updatePosition(x, y, 0);
+        pupil.updateScale(size, size, 1);
+        pupil.updateRotation(0, 0, 0);
     }
 
     boolean allowsGaze() {
@@ -120,9 +157,7 @@ final class PonyFacePose implements AutoCloseable {
     }
 
     GeoBone pupil(String styleId, boolean left) {
-        var styles = PonyExpressions.eyeStyles();
-        var style = styleId == null ? styles.get("01") : styles.getOrDefault(styleId, styles.get("01"));
-        return bones.get(style.bones().get(left ? "left_pupil" : "right_pupil"));
+        return bones.get(eyeStyle(styleId).bones().get(left ? "left_pupil" : "right_pupil"));
     }
 
     void lookBack(String styleId, float offset) {

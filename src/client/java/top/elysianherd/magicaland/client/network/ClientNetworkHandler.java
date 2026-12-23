@@ -18,6 +18,8 @@ import top.elysianherd.magicaland.client.animation.ClientGaze;
 import top.elysianherd.magicaland.client.animation.ClientIdle;
 import top.elysianherd.magicaland.client.animation.ClientWeather;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
+import top.elysianherd.magicaland.client.animation.ClientReactions;
+import top.elysianherd.magicaland.animation.FoodReaction;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
@@ -96,6 +98,7 @@ public class ClientNetworkHandler {
                     }
                 }
                 case GazeMessage gaze -> ClientGaze.receive(client, gaze);
+                case FoodReaction.Event event -> ClientReactions.receive(client, event);
                 case ServerIdle.Snapshot idle -> ClientIdle.receive(client, idle);
                 case WeatherSnapshot weather -> ClientWeather.receive(client, weather);
                 case ServerEmotes.Snapshot emote -> EmoteClient.receive(client, emote);

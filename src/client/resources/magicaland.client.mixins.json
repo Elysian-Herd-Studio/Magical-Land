@@ -13,6 +13,7 @@
     "PonyHoofSoundNetworkMixin",
     "PonyHoofLocalSoundMixin",
     "PonyPlacementSoundMixin",
+    "PonyReactionNetworkMixin",
     "ScreenAccessor",
     "TitleScreenMixin"
   ],

@@ -24,6 +24,7 @@ import top.elysianherd.magicaland.client.animation.ClientIdle;
 import top.elysianherd.magicaland.client.animation.ClientWeather;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
+import top.elysianherd.magicaland.client.animation.ClientReactions;
 import top.elysianherd.magicaland.client.animation.ClientAetherFlight;
 import top.elysianherd.magicaland.client.animation.ClientSwim;
 import top.elysianherd.magicaland.client.animation.ClientWingFlight;
@@ -66,6 +67,7 @@ public final class Client {
         ClientSwim.register();
         ClientAetherFlight.register();
         MagicHeldItemSounds.init();
+        ClientReactions.register();
         ClientAirMotion.register();
         ClientWingFlight.register();
         ClientBrake.register();
