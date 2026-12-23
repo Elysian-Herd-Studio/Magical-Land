@@ -37,9 +37,16 @@ final class FlightInput {
         lastSpeed = current;
     }
 
-    static void translate(PoseStack stack, AbstractClientPlayer player, double dx, double dy, double dz) {
+    static void translate(PoseStack stack, AbstractClientPlayer player, float partial, double dx, double flightY, double dz) {
+        double dy = ClientAirMotion.visualY(player, partial, flightY);
         if (dx == 0 && dy == 0 && dz == 0) return;
         var box = player.getBoundingBox().deflate(.001);
+        if (dy != flightY) {
+            // 蓄力期间按画面中的脚底位置限制位移。
+            double back = 1 - partial;
+            box = player.getBoundingBox().deflate(1e-5, 0, 1e-5).move((player.xo - player.getX()) * back,
+                    (player.yo - player.getY()) * back, (player.zo - player.getZ()) * back);
+        }
         var blocks = player.level().getBlockCollisions(player, box.expandTowards(dx, dy, dz));
         double y = Shapes.collide(Direction.Axis.Y, box, blocks, dy);
         double x = Shapes.collide(Direction.Axis.X, box, blocks, dx);

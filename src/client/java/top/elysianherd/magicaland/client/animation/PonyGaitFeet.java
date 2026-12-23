@@ -85,7 +85,7 @@ final class PonyGaitFeet {
         }
     }
 
-    void brace(Map<String, float[]> from, Map<String, float[]> to, Map<String, float[]> out, float weight) {
+    void brace(Map<String, float[]> from, Map<String, float[]> to, Map<String, float[]> out, float weight, boolean landing) {
         var source = body(from);
         var target = body(to);
         var mixed = body(out);
@@ -96,6 +96,12 @@ final class PonyGaitFeet {
             planted(target, to, leg);
             height += (point.y - height) * weight;
             planted(mixed, out, leg);
+            // 落地时先让小腿吸收部分下压，避免整条腿被抬出背部。
+            if (landing && point.y < height) {
+                float compression = (float) Math.min(.17, (height - point.y) / (leg.front ? 10 : 9));
+                out.get(leg.calf)[7] *= 1 - compression;
+                planted(mixed, out, leg);
+            }
             point.set(0, height - point.y, 0);
             shift(inverse, out.get(leg.upper));
         }

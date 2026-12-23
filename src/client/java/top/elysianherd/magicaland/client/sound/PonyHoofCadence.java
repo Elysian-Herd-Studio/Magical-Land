@@ -57,6 +57,8 @@ public final class PonyHoofCadence {
             brake("brake_bounce", true), brake("brake_bounce", false),
             brake("brake_pant", true), brake("brake_pant", false),
             new Profile("jump_land", .75, false, List.of(new Contact(ALL, 0, .48f))),
+            new Profile("sneak_land", .50, false, List.of(new Contact(ALL, 0, .48f))),
+            new Profile("sneak_step_land", .50, false, List.of(new Contact(ALL, 0, .48f))),
             new Profile("land", .90, false, List.of(new Contact(ALL, 0, .52f))),
             new Profile("medium_land", .95, false, List.of(new Contact(ALL, 0, .66f))),
             new Profile("larger_land", 1.30, false, List.of(new Contact(ALL, 0, .85f), new Contact(ALL, .5, .56f))),
@@ -109,7 +111,7 @@ public final class PonyHoofCadence {
         return "walk".equals(action) ? p.lengthTicks() / 3 : p.lengthTicks();
     }
     private static boolean sneaking(Profile profile) {
-        return profile != null && profile.action().startsWith("sneak");
+        return profile != null && profile.loop() && profile.action().startsWith("sneak");
     }
 
     public static boolean walking(String action) {
@@ -243,6 +245,7 @@ public final class PonyHoofCadence {
 
     private static boolean airborne(String action) {
         return "jump1".equals(action) || "run_jump".equals(action) || "run_jump_chain".equals(action)
+                || "sneak_jump".equals(action) || "sneak_step_jump".equals(action)
                 || "drop_light".equals(action) || "drop_medium".equals(action) || "drop_heavy".equals(action);
     }
 

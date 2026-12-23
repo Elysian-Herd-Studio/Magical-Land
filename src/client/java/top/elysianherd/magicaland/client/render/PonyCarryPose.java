@@ -7,6 +7,9 @@ import net.minecraft.world.item.ItemDisplayContext;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.UseAnim;
 import org.joml.Matrix4f;
@@ -36,7 +39,7 @@ final class PonyCarryPose {
             body = new Matrix4f(stack.last().pose());
         } finally { stack.popPose(); }
         var motion = PonyHeldItems.motion(frame);
-        var item = frame.singleItem();
+        var item = frame.transferItem();
         float pass = motion == null || meal.hand() != null ? Float.POSITIVE_INFINITY : motion.passTime(tick, item);
         if (frame.flying() || Float.isFinite(pass)) {
             float rest = ClientWingFlight.active(frame.player()) ? 72 : 90;
@@ -53,13 +56,17 @@ final class PonyCarryPose {
                 air.hang(root.getRotX(), pass, meal);
             neck = air.neck;
             head = air.head;
-            if (frame.mainGrip() == Grip.WING || frame.offGrip() == Grip.WING) {
-                var folded = new PonyCarryWing(air.left, null, 0, 0);
+            boolean primary = frame.airHand() == InteractionHand.MAIN_HAND;
+            if ((primary ? frame.mainGrip() : frame.offGrip()) == Grip.WING) {
+                var folded = frame.wingBlock(flat)
+                        ? new PonyCarryWing(air.left, chestOffset(frame.player()), PonyFlightCarry.wingProgress(pass))
+                        : new PonyCarryWing(air.left, null, 0, 0);
                 if (air.left) leftWing = folded;
                 else rightWing = folded;
             }
-            main = frame.airHand() == InteractionHand.MAIN_HAND ? air.item : null;
-            off = frame.airHand() == InteractionHand.OFF_HAND ? air.item : null;
+            main = primary ? air.item : null;
+            off = primary ? hand(frame.player(), frame.off(), frame.offGrip(), !frame.mainLeft(),
+                    PonyCarryMotion.Transfer.NONE, null, meal, false, 0) : air.item;
             return;
         }
         air = null;
@@ -80,10 +87,12 @@ final class PonyCarryPose {
         if (nod != 0) head.translate(0, 22.5f, -4.5f).rotateX(-nod * DEG).translate(0, -22.5f, 4.5f);
         Vector3f bite = head.transformPosition(new Vector3f(0, 20.52f, -12.52f));
         leg = transfer.lock() > 0 ? raiseLeg(model, transfer, bite) : null;
+        float mouth = motion == null || item == null ? 0 : motion.mouthHold(tick, item);
         main = hand(frame.player(), frame.main(), frame.mainGrip(), frame.mainLeft(), transfer,
-                meal.hand() == InteractionHand.MAIN_HAND ? eating : null, meal, feedingWing);
+                meal.hand() == InteractionHand.MAIN_HAND ? eating : null, meal, feedingWing, mouth);
         off = hand(frame.player(), frame.off(), frame.offGrip(), !frame.mainLeft(), transfer,
-                meal.hand() == InteractionHand.OFF_HAND ? eating : null, meal, feedingWing);
+                meal.hand() == InteractionHand.OFF_HAND ? eating : null, meal, feedingWing,
+                frame.airHand() == InteractionHand.OFF_HAND ? mouth : 0);
     }
 
     static Vector3f rotation(GeoBone bone) {
@@ -110,19 +119,26 @@ final class PonyCarryPose {
     }
 
     private Matrix4f hand(AbstractClientPlayer player, ItemStack stack, Grip grip, boolean left, PonyCarryMotion.Transfer transfer,
-                          PonyMealPose eating, PonyCarryMotion.Meal meal, boolean wings) {
+                          PonyMealPose eating, PonyCarryMotion.Meal meal, boolean wings, float mouth) {
         boolean wing = grip == Grip.WING || eating != null && wings;
         if (!wing && grip != Grip.CARRY && grip != Grip.FOOD && eating == null) return null;
         float side = left ? -1 : 1;
-        boolean flat = !wing && !stack.isEmpty() && PonyHeldItems.flat(stack, player);
-        Matrix4f rest = wing ? wingItem(stack, side) : mouthItem(head, side, flat);
+        boolean flat = stack.isEmpty() || (wing && !(stack.getItem() instanceof BlockItem)) || PonyHeldItems.flat(stack, player);
+        Matrix4f rest = !wing ? mouthItem(head, side, flat)
+                : flat ? wingItem(stack, side) : wingBlock(player, side);
         if (eating != null) eating.locate(head, rest, !stack.isEmpty());
         if (wing) {
-            var held = new PonyCarryWing(left, eating == null ? null : eating.tip, meal.reach(), meal.open());
+            var held = !flat && eating == null
+                    ? new PonyCarryWing(left, chestOffset(player), mouth)
+                    : new PonyCarryWing(left, eating == null ? null : eating.tip, meal.reach(), meal.open());
             if (left) leftWing = held;
             else rightWing = held;
         }
         if (stack.isEmpty()) return null;
+        if (eating == null && mouth > 0) {
+            var bite = PonyFlightCarry.bittenItem(stack, head, flat);
+            return wing ? wingPass(rest, bite, mouth, side) : blend(rest, bite, mouth);
+        }
         var item = eating == null ? rest : eating.item;
         return !wing && leg != null && transfer.weight() > 0
                 ? blend(item, hoofItem(leg, side, flat), transfer.weight()) : item;
@@ -135,6 +151,20 @@ final class PonyCarryPose {
 
     static Matrix4f hoofItem(PonyCarryLeg leg, float side, boolean flat) {
         return new Matrix4f().translation(leg.item()).rotateY(side * (flat ? -42 : -7) * DEG).scale(flat ? .42f : .26f);
+    }
+
+    private static float chestOffset(AbstractClientPlayer player) {
+        return player != null && player.getItemBySlot(EquipmentSlot.CHEST).getItem() instanceof ArmorItem ? .6f : 0;
+    }
+
+    static Matrix4f wingBlock(AbstractClientPlayer player, float side) {
+        return new Matrix4f().translation(side * (5.27f + chestOffset(player)), 17.94f, -3.75f).scale(2.5f / 16);
+    }
+
+    static Matrix4f wingPass(Matrix4f wing, Matrix4f mouth, float progress, float side) {
+        var pose = blend(wing, mouth, progress);
+        float arc = (float) Math.sin(Math.PI * progress);
+        return pose.translateLocal(side * 3.9f * arc, 1.4f * arc, -3.65f * arc);
     }
 
     static Matrix4f wingItem(ItemStack stack, float side) {

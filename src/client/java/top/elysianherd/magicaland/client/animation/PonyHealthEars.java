@@ -33,6 +33,7 @@ public final class PonyHealthEars {
         return action != null && switch (action) {
             case "weary_walk", "slow_walk_earsdown", "slowed_walk_earsdown",
                     "sneaking", "sneak", "sneak_back", "sneak_left", "sneak_right",
+                    "sneak_jump", "sneak_step_jump", "sneak_land", "sneak_step_land",
                     "pp_walk" -> true;
             default -> false;
         };

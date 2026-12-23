@@ -6,11 +6,13 @@ import static top.elysianherd.magicaland.client.emote.EmoteMotion.smooth;
 /** 水深取脚底到水面的距离，单位为格。所有偏移只用于绘制。 */
 public final class SwimMotion {
     private static final float WATERLINE = 19.38f / 16;
+    private static final int WADE_TICKS = 10;
     final SwimTread tread = new SwimTread();
     final SwimBreath breath = new SwimBreath();
     private final long seed;
     private int ticks = -1, highStart = -100, settle = -100, launch, coast, lastCoast;
-    private boolean pressing;
+    private boolean pressing, wading;
+    private float entryTravel, entryStep, bottomSupport;
     private float dive, power;
     private SwimSprint sprint;
     private State before, now;
@@ -23,6 +25,11 @@ public final class SwimMotion {
     void tick(float heading, float body, float pitch, float forward, float left, float depth,
               float clearance, float dy, boolean swim, boolean holding, boolean underwater, float air) {
         ticks++;
+        if (ticks == 0) wading = !swim && depth + dy < WATERLINE && Math.abs(dy) < .15f;
+        if (wading && ticks < WADE_TICKS) {
+            entryTravel += dy;
+            entryStep = dy;
+        }
         breath.tick(underwater, air);
         lastCoast = coast;
         if (swim && sprint == null) {
@@ -61,7 +68,11 @@ public final class SwimMotion {
         float anchor = Math.min(depth, 1.63f) - WATERLINE;
         float lowLift = anchor * (1 - deep) - rise * .27f;
         float fastLift = Math.min(depth - WATERLINE - 5.73f / 16, -.55f);
-        float lift = Math.max(mix(lowLift, fastLift, fast), Math.min(.25f, .24f - clearance));
+        float target = mix(lowLift, fastLift, fast);
+        float support = Math.max(0, .24f - clearance - target);
+        // 蹄下的台阶消失时，已在踩水的身体也要缓慢回到水线。
+        bottomSupport = Math.max(fast == 0 && deep == 0 ? support : 0, bottomSupport - .045f);
+        float lift = target + Math.max(support, bottomSupport);
         before = prev;
         now = new State(yaw, pitch, approach(prev.forward, forward, .294f),
                 approach(prev.left, left, .35f), approach(prev.turn, turn, .375f), high,
@@ -105,6 +116,14 @@ public final class SwimMotion {
     public record Frame(SwimMotion motion, double age, SwimSprint sprint, double sinceLaunch, double released,
                         float pitch, float forward, float left, float turn, float high, float lift, float near,
                         float deep, float rise, float wave, float crest, float fast, float follow, boolean blink) {
+        boolean entering() { return motion.wading && age < WADE_TICKS; }
+
+        float entryHeight(float start, float target) {
+            // 按世界高度缓降，抵消按住跳跃时实体自身的上下起伏。
+            float moved = motion.entryTravel - motion.entryStep * (1 - (float) (age % 1));
+            return mix(start - 16 * moved, target, smooth(age / WADE_TICKS));
+        }
+
         float blend(String bone) {
             double delay = switch (bone) {
                 case "Head", "Neck", "leye", "reye" -> -.96;

@@ -46,7 +46,7 @@ public final class ClientWingFlight {
         double dx = player.getX() - player.xo, dz = player.getZ() - player.zo;
         double speed = Math.hypot(dx, dz);
         boolean sprint = PonyFlightVisuals.sprinting(player);
-        if (now - lastTick > 1 || speed > 4) {
+        if (now != lastTick + 1 || speed > 4 || Math.abs(player.getY() - player.yo) > 4) {
             motion = null;
             grounded = Integer.MIN_VALUE;
         }
@@ -63,7 +63,7 @@ public final class ClientWingFlight {
         input.update(player, local, dx, dz, speed);
         if (motion == null) {
             boolean launch = (long) now - grounded <= 12;
-            float facing = launch ? player.yBodyRotO : input.heading;
+            float facing = PonyDirectionalGait.previousYaw(player);
             motion = new WingFlightMotion(now, facing, launch, running || speed > .21);
             grounded = Integer.MIN_VALUE;
         }
@@ -87,6 +87,7 @@ public final class ClientWingFlight {
 
     public static void translate(PoseStack stack, AbstractClientPlayer player, float partial) {
         var pose = frame(player, partial);
-        if (pose != null) FlightInput.translate(stack, player, pose.x(), pose.y(), pose.z());
+        if (pose == null) FlightInput.translate(stack, player, partial, 0, 0, 0);
+        else FlightInput.translate(stack, player, partial, pose.x(), pose.y(), pose.z());
     }
 }

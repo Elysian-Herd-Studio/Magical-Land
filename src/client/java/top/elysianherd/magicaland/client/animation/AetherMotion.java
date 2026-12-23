@@ -88,8 +88,7 @@ public final class AetherMotion {
             }
         }
         oldYaw = yaw;
-        float error = (float) Math.IEEEremainder(heading - yaw, 360);
-        yaw += Math.clamp(error * (moving ? .48f : .26f), -15f, 15f);
+        yaw = FlightHeading.turn(yaw, heading, moving, stage == Stage.LIFT ? tick - start : -1, false, false);
         if (stage == Stage.HOVER) {
             float length = Math.max(1, (float) Math.hypot(forward, left));
             glide.update(forward / length);
@@ -216,9 +215,15 @@ public final class AetherMotion {
             if (release == 0) return new Layer(time, weight, 0, 0, false);
             // 松键时沿原片段收势。侧飘末尾只有一侧回摆，另一侧镜像这一小段。
             double end = release - 1 + partial;
-            double finish = lateral ? 110 : lastDirection > 0 ? 50 : 112;
-            float settling = Math.max(0, released - weight) * (1 - smooth((end - 17) / 10));
-            return new Layer(time, weight, finish + end, settling, lateral && lastDirection > 0);
+            float settling = Math.max(0, released - weight);
+            if (!lateral && lastDirection > 0) {
+                // 第 64 刻后已开始后飘的转头。前飘收势在 58～64 刻减速淡回悬停。
+                double fade = Math.clamp((end - 8) / 12, 0, 1);
+                double offset = 50 + Math.min(end, 20) - 6 * fade * fade;
+                return new Layer(time, weight, offset, settling * (1 - smooth(fade)), false);
+            }
+            return new Layer(time, weight, (lateral ? 110 : 112) + end,
+                    settling * (1 - smooth((end - 17) / 10)), lateral && lastDirection > 0);
         }
     }
 }

@@ -13,6 +13,8 @@ import software.bernie.geckolib.animation.state.BoneSnapshot;
 /** 仅主动作使用连续的局部时钟；Gecko 的直接倍率会重新缩放已播放时间。 */
 public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnimationController<T> {
     private final PonyGaitTurn turn = new PonyGaitTurn();
+    private final PonyLandingPose landingPose = new PonyLandingPose();
+    private LandingStride landing;
     private final WingFlightPose wingPose = new WingFlightPose();
     private WingFlightMotion.Frame flight;
     private final SwimPose swimPose = new SwimPose();
@@ -81,8 +83,9 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
 
     public void weather(WeatherPose.Frame frame) { weather = frame; }
 
-    public void followAir(PonyJumpAnimation.Frame frame) {
+    public void followAir(PonyJumpAnimation.Frame frame, AbstractClientPlayer player) {
         air = frame;
+        landing = PonyDirectionalGait.landing(player);
         seekAnimation(frame.time());
     }
 
@@ -126,6 +129,7 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
         aether = null;
         swim = null;
         air = null;
+        landing = null;
         brakeTime = Double.NaN;
         boolean wasRunning = currentAnimation != null && "run".equals(currentAnimation.animation().name());
         if (Double.isFinite(tick) && (!Double.isFinite(previousTick) || tick > previousTick)) {
@@ -162,9 +166,14 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
             if (airStart == null || air.blend() == 0) airStart = PonyGaitTurn.captureBrake(snapshots);
             if (airStart != null) {
                 var pose = PonyReactionPose.sample(currentAnimation.animation(), air.time());
-                PonyGaitTurn.write(PonyGaitTurn.blend(airStart, pose, (float) air.blend()), boneAnimationQueues);
+                if (air.action().sneakJump()) turn.blendLaunch(airStart, pose, (float) air.blend(), boneAnimationQueues);
+                else PonyGaitTurn.write(PonyGaitTurn.blend(airStart, pose, (float) air.blend()), boneAnimationQueues);
             }
         } else airStart = null;
+        if (air != null && currentAnimation != null && air.blend() >= 1 && (landing != null || air.action().sneakLand())) {
+            landingPose.apply(currentAnimation.animation(), air.time(), landing, state.getPartialTick(),
+                    name -> model.getAnimation(animatable, name), boneAnimationQueues);
+        }
         if (brakeTime < 1.5 && animationState == State.RUNNING && currentAnimation != null) {
             if (wasRunning) brakeStart = PonyGaitTurn.captureBrake(snapshots);
             if (brakeStart != null) turn.blendBrake(brakeStart, currentAnimation.animation(), brakeTime, boneAnimationQueues);

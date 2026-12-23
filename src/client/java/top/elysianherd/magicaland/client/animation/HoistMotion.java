@@ -81,6 +81,12 @@ final class HoistMotion {
         gap = oldGap = Math.min(1, clearance);
     }
 
+    // 双击空格时已经收腿离地，保留当前高度和腿姿，直接接到后蹄悬垂的阶段。
+    void fromJump() {
+        transition = 8;
+        carryY = -altitude(0, gap);
+    }
+
     boolean update(int now, float heading, float forward, float left, boolean flying, boolean ground,
                    double clearance, boolean vertical, boolean longTail) {
         tick = now;
@@ -124,8 +130,7 @@ final class HoistMotion {
             else if (age >= 48) hover(moving || vertical);
         }
         oldYaw = yaw;
-        float error = (float) Math.IEEEremainder(heading - yaw, 360);
-        yaw += Math.clamp(error * (moving ? .48f : .26f), -15, 15);
+        yaw = FlightHeading.turn(yaw, heading, moving, stage == Stage.LIFT ? tick - start : -1, false, false);
         oldBank = bank;
         oldDrift = drift;
         bank += Math.clamp((flying ? left : 0) - bank, -.14f, .14f);

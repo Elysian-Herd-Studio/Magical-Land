@@ -7,11 +7,12 @@ import static top.elysianherd.magicaland.animation.AirAction.*;
 public final class PonyJumpAnimation {
     public record Frame(AirAction action, double time, double blend) {}
     record Step(int tick, boolean ground, double y, double dy, double velocity, double gap,
-                boolean sprint, boolean moving, boolean held, int hurt, AirAction remote) {}
+                boolean sprint, boolean moving, boolean sneaking, boolean held, int hurt, AirAction remote) {}
 
     private int tick = Integer.MIN_VALUE, start, airStart, left, lastHurt;
     private boolean airborne, jumped, sprint, linked, expectChain, landingHit, pushOff;
-    private double peak, blend;
+    private double peak, blend, airTime, nextAirTime;
+    private double launchY, previousY, heightY, landingScale;
     private int blendStart;
     private AirAction action, approach;
     private int resume = Integer.MIN_VALUE;
@@ -29,34 +30,55 @@ public final class PonyJumpAnimation {
         if (landingHit && s.hurt > lastHurt && tick - start > 2) landingHit = false;
         if (!s.ground) {
             boolean launch = s.dy > .05 || s.velocity > .1 && s.dy >= 0;
-            if (!airborne || launch && s.dy > .24 && tick - airStart >= 8) {
+            if (!airborne || s.dy > .24 && tick - airStart >= 8 && s.y - s.dy < peak - .01) {
                 linked = pushOff || action == CHAIN;
                 jumped = launch;
                 sprint = jumped && s.sprint;
                 landingHit = expectChain = false;
                 airStart = tick;
                 pushOff = false;
+                launchY = s.y - s.dy;
                 peak = Math.max(s.y, s.y - s.dy);
                 airborne = true;
             }
             peak = Math.max(peak, s.y);
-            double depth = peak - s.y;
-            left = s.velocity >= 0 ? 25 : 1 + PonyLandingAnimation.remaining(s.gap, s.velocity);
             int age = tick - airStart;
-            if (jumped && (depth > 1.55 || age >= 9 && s.velocity < 0 && left <= 6 && depth + s.gap >= 1.8
-                    || age >= 12 && s.velocity < 0 && left > 3)) {
+            airTime = age == 0 ? 0 : airPhase(1);
+            double depth = peak - s.y;
+            double height = depth + s.gap;
+            landingScale = s.velocity >= 0 ? 1 : Math.max(0, 1 - Math.abs(s.y - s.gap - launchY));
+            boolean nearGround = s.velocity < 0 && s.gap < PonyLandingAnimation.probeDepth(s.velocity);
+            left = nearGround ? 1 + PonyLandingAnimation.remaining(s.gap, s.velocity) : 25;
+            if (jumped && s.velocity < 0 && (depth >= 3 || age >= 9 && height >= 3 || age >= 12 && left > 3))
                 jumped = false;
-                airStart = tick - 4;
-            }
             AirAction next;
-            if (jumped) {
+            if (jumped && age <= 2 && s.remote != null && s.remote.sneakJump()) {
+                next = s.remote;
+                sprint = false;
+            } else if (jumped && age == 0 && s.sneaking) {
+                next = s.moving ? SNEAK_STEP_JUMP : SNEAK_JUMP;
+                sprint = false;
+            } else if (jumped && age > 0 && action != null && action.sneakJump()) {
+                next = action;
+            } else if (jumped) {
                 if (s.remote == LEAP || s.remote == CHAIN) sprint = true;
                 if (age >= 7 && age <= 9) expectChain = s.held && left <= 6;
                 boolean chain = age < 6 ? linked : expectChain;
                 if (s.remote == CHAIN || s.remote == LEAP) chain = s.remote == CHAIN;
                 next = !sprint ? JUMP : chain ? CHAIN : LEAP;
             } else {
-                next = PonyLandingAnimation.drop(depth + s.gap);
+                next = PonyLandingAnimation.drop(height);
+            }
+            if (next.drop() && (next != action || age == 0)) {
+                // 从跳跃或另一档下坠衔接，跳过来不及播放的开头。
+                airTime = Math.max(Math.min(age, 2), next.ticks - left);
+            }
+            if (left <= 3) airTime = Math.max(airTime, next.ticks - left);
+            if (jumped && s.velocity > 0 && age >= 6) {
+                // 跳跃提升延长上升时间，保留蜷腿到最高点的余量。
+                nextAirTime = airTime + (9 - airTime) / (1 + s.velocity / .08);
+            } else {
+                nextAirTime = jumped && height >= 3 ? airTime + 1 : PonyLandingAnimation.advance(next, airTime, left);
             }
             if (next != action || age == 0) {
                 boolean samePose = (action == LEAP && next == CHAIN || action == CHAIN && next == LEAP)
@@ -66,11 +88,14 @@ public final class PonyJumpAnimation {
         } else if (airborne) {
             airborne = false;
             AirAction hit = PonyLandingAnimation.contact(peak - s.y, jumped, sprint);
+            if (hit == JUMP_LAND && action != null && action.sneakJump())
+                hit = action == SNEAK_STEP_JUMP ? SNEAK_STEP_LAND : SNEAK_LAND;
             // 接地这刻画面仍从上一位置向地面插值。
             if (hit != null) approach = action;
             pushOff = hit == RUN_LAND && action == CHAIN && (s.held || s.remote == CHAIN);
             boolean match = action == LEAP && hit == RUN_LAND || action == JUMP && hit == JUMP_LAND
-                    || action == LOW && hit == LIGHT || action == MEDIUM && hit == FIRM || action == HIGH && hit == HEAVY;
+                    || hit != null && hit.sneakLand()
+                    || action != null && action.drop() && (hit == LIGHT || hit == FIRM || hit == HEAVY);
             landingHit = hit == HEAVY || hit == FIRM;
             switchTo(hit, tick + 1, match ? 0 : 1);
         } else if (action != null) {
@@ -85,6 +110,20 @@ public final class PonyJumpAnimation {
             }
         }
         lastHurt = s.hurt;
+        previousY = s.y - s.dy - launchY;
+        heightY = s.y - launchY;
+    }
+
+    double jumpOffset(float partial) {
+        if (action == null || !action.sneakJump() && (approach == null || !approach.sneakJump())) return 0;
+        var frame = frame(partial);
+        if (frame == null) return 0;
+        double height = previousY + (heightY - previousY) * partial;
+        double offset = SneakJumpMotion.offset(frame.time());
+        if (blendStart > airStart && approach == null) offset *= frame.blend();
+        // 低顶、台阶以及远端位置插值可能缩短实际跳高。
+        if (offset < 0) return Math.max(offset, -Math.max(0, height));
+        return offset * landingScale * Math.clamp((peak - launchY) / 1.25, 0, 1);
     }
 
     private void switchTo(AirAction next, int since, double ease) {
@@ -98,18 +137,23 @@ public final class PonyJumpAnimation {
     boolean fallHurt() { return landingHit && lastHurt > 0; }
     AirAction contact() { return action; }
     boolean touchingDown() { return approach != null; }
+    double landingTime() {
+        if (action == null || action == LEAP || action == CHAIN || action == RUN_LAND) return Double.NaN;
+        return airborne ? -left : tick - start;
+    }
     double runPhase(double rate) { return resume == Integer.MIN_VALUE ? Double.NaN : (2.5 + (tick - resume) * rate) % 7.5; }
+
+    private double airPhase(double partial) {
+        double time = airTime + (nextAirTime - airTime) * partial;
+        if (action == HIGH && left > 3 && airTime <= action.ticks - 3)
+            return PonyLandingAnimation.kickPhase(time);
+        return time;
+    }
 
     Frame frame(float partial) {
         if (action == null || lastHurt > 0 && !landingHit) return null;
         if (approach != null) return new Frame(approach, Math.min(approach.ticks - .001, approach.ticks - 1 + partial), 1);
-        double age = tick - start;
-        double time = age + partial;
-        if (action.drop()) time = PonyLandingAnimation.sample(action, age, left, partial);
-        else if (!action.grounded() && left <= 4) {
-            double weight = Math.clamp((5 - left + partial) / 3, 0, 1);
-            time += (12 - left - age) * weight;
-        }
+        double time = airborne ? airPhase(partial) : tick - start + partial;
         double w = blend > 0 ? Math.clamp((tick - blendStart + partial) / blend, 0, 1) : 1;
         return new Frame(action, Math.clamp(time, 0, action.ticks - .001), w * w * (3 - 2 * w));
     }

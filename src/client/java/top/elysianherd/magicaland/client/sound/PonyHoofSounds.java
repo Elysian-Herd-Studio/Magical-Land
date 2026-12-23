@@ -137,7 +137,12 @@ public final class PonyHoofSounds {
             boolean moving = distance > 1e-8 && distance < 4;
             double phase = Double.NaN;
             var air = ClientAirMotion.frame(player, 0);
-            if (air != null && action.equals(ClientAirMotion.soundClip(player))) {
+            var landing = PonyDirectionalGait.landing(player);
+            if (landing != null && landing.stepping()) {
+                action = landing.gait();
+                rate = landing.speed();
+                phase = landing.phase(0);
+            } else if (air != null && action.equals(ClientAirMotion.soundClip(player))) {
                 phase = ClientAirMotion.touchingDown(player) ? 0 : air.time();
             } else if ("run".equals(action) && Double.isFinite(ClientAirMotion.resumeRun(player))) {
                 phase = ClientAirMotion.resumeRun(player);
@@ -178,7 +183,9 @@ public final class PonyHoofSounds {
         SoundType group = state.getSoundType();
         if (state.isAir() || group == SoundType.EMPTY) return;
         SoundEvent sound = HARD.contains(group) ? SoundEvents.HORSE_STEP_WOOD : SoundEvents.HORSE_STEP;
-        float volume = player.isShiftKeyDown() ? .028f : landing ? .18f : player.isSprinting() ? .14f : .10f;
+        String contact = landing ? ClientAirMotion.soundClip(player) : null;
+        boolean quiet = player.isShiftKeyDown() || "sneak_land".equals(contact) || "sneak_step_land".equals(contact);
+        float volume = quiet ? .028f : landing ? .18f : player.isSprinting() ? .14f : .10f;
         volume *= intensity * (float) Math.sqrt(Math.max(1, Integer.bitCount(hooves)));
         if (group == SoundType.WOOL || group == SoundType.MOSS_CARPET) volume *= .45f;
         volume = Math.min(.28f, volume);

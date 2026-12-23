@@ -19,6 +19,7 @@ import top.elysianherd.magicaland.client.animation.ClientIdle;
 import top.elysianherd.magicaland.client.animation.ClientWeather;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
+import top.elysianherd.magicaland.client.animation.ClientSwim;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.config.ModelConfig;
@@ -46,17 +47,29 @@ public final class PonyHeldItems {
                         Consumption consumption, boolean ground, boolean wings, PonyCarryMotion.Transfer transfer) {
         public static final Frame NONE = new Frame(null, ItemStack.EMPTY, ItemStack.EMPTY, Grip.NONE, Grip.NONE, false, 0, InteractionHand.MAIN_HAND, Consumption.NONE, false, false, PonyCarryMotion.Transfer.NONE);
         boolean flying() { return mainGrip == Grip.AIR || offGrip == Grip.AIR; }
+        boolean usesCarryPose() { return ground || flying() || mainGrip == Grip.CARRY || mainGrip == Grip.FOOD; }
         boolean hasSatchel() {
-            return offGrip == Grip.SATCHEL || ground && !wings && offGrip == Grip.HOOF && stowable(off);
+            if (offGrip == Grip.SATCHEL) return true;
+            if (wings || off.isEmpty()) return false;
+            if (ground) return offGrip == Grip.HOOF && stowable(off);
+            return !main.isEmpty() && mainGrip == Grip.NONE && offGrip != Grip.NONE
+                    && player != null && player.isUsingItem() && player.getUsedItemHand() == InteractionHand.OFF_HAND;
         }
         ItemStack stowedItem() { return offGrip == Grip.SATCHEL ? off : ItemStack.EMPTY; }
         InteractionHand airHand() {
             return offGrip == Grip.AIR || main.isEmpty() && offGrip == Grip.WING ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         }
         ItemStack airItem() { return airHand() == InteractionHand.OFF_HAND ? off : main; }
-        Item singleItem() {
-            if (main.isEmpty() == off.isEmpty()) return null;
-            if (!flying() && mainGrip != Grip.CARRY && mainGrip != Grip.WING && offGrip != Grip.WING) return null;
+        boolean wingBlock(boolean flat) {
+            return wings && !flat && airHand() == InteractionHand.OFF_HAND && off.getItem() instanceof BlockItem;
+        }
+        Item transferItem() {
+            if (!main.isEmpty() && !off.isEmpty()) {
+                if (!wings || airHand() != InteractionHand.MAIN_HAND) return null;
+                if (offGrip != Grip.NONE && offGrip != Grip.WING) return null;
+            }
+            var grip = airHand() == InteractionHand.MAIN_HAND ? mainGrip : offGrip;
+            if (grip != Grip.AIR && grip != Grip.CARRY && grip != Grip.WING) return null;
             var stack = airItem();
             return stack.isEmpty() || stack.is(Items.SPYGLASS) ? null : stack.getItem();
         }
@@ -123,14 +136,14 @@ public final class PonyHeldItems {
                 if (player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty()
                         && !player.isUsingItem() && !MOTION.containsKey(player)) continue;
                 var frame = frame(player, PonyFlightVisuals.config(player), 0);
-                if (!frame.ground && !frame.flying()) {
+                if (!frame.usesCarryPose()) {
                     MOTION.remove(player);
                     continue;
                 }
                 var use = frame.activeMeal();
                 boolean active = use.hand() != null;
                 var state = MOTION.get(player);
-                var item = frame.singleItem();
+                var item = frame.transferItem();
                 if (!active && frame.mainGrip != Grip.CARRY && frame.mainGrip != Grip.WING && item == null
                         && (!frame.flying() || frame.airItem().isEmpty())
                         && (state == null || state.hand() == null)) {
@@ -141,13 +154,14 @@ public final class PonyHeldItems {
                 var old = state.hand() == null ? ItemStack.EMPTY : player.getItemInHand(state.hand());
 
                 InteractionHand glass = frame.flying() && frame.airItem().is(Items.SPYGLASS) ? frame.airHand() : null;
-                state.flight(player.tickCount, frame.flying(), active ? null : item,
-                        glass, glass != null && player.isUsingItem() && player.getUsedItemHand() == glass);
+                boolean swimming = swimming(player);
+                state.flight(player.tickCount, frame.flying(), active || swimming || player.isInWater() ? null : item,
+                        glass, glass != null && player.isUsingItem() && player.getUsedItemHand() == glass, player.onGround());
                 // 蹄托进食沿用起步时的交接，食物留在原蹄上直到送到嘴边。
                 boolean feeding = frame.mainGrip == Grip.FOOD;
-                boolean carrying = feeding || frame.mainGrip == Grip.CARRY && !active;
+                boolean carrying = !swimming && (feeding || frame.mainGrip == Grip.CARRY && !active);
                 state.observe(player.tickCount, carrying ? frame.main.getItem() : null,
-                        supportLeft(frame.mainLeft, frame.offGrip), feeding || frame.flying() || moving(player)
+                        supportLeft(frame.mainLeft, frame.offGrip), feeding || !frame.ground || moving(player)
                                 || ClientAirMotion.clip(player) != null || ClientBrake.clip(player) != null
                                 || ClientWeather.needsHooves(player)
                                 || ClientIdle.action(player) == IdleSchedule.Action.SCRATCH,
@@ -199,8 +213,8 @@ public final class PonyHeldItems {
         return grip(stack, true) == Grip.HOOF && !(stack.getItem() instanceof ProjectileWeaponItem);
     }
 
-    static boolean canClamp(ItemStack stack) {
-        return stack.isEmpty() || stowable(stack);
+    private static Grip flightGrip(ItemStack stack) {
+        return stack.isEmpty() || stowable(stack) ? Grip.AIR : grip(stack, true);
     }
 
     static PonyCarryMotion motion(Frame frame) { return MOTION.get(frame.player); }
@@ -208,9 +222,17 @@ public final class PonyHeldItems {
     private static boolean groundPose(AbstractClientPlayer player) {
         if (!PonyFlightVisuals.eligible(player) || player.isSwimming()
                 || PonyFlightVisuals.flying(player) || !EmoteClient.action(player).isEmpty()) return false;
-        if (player == Minecraft.getInstance().player) return true;
+        return !remoteSwim(player);
+    }
+
+    private static boolean swimming(AbstractClientPlayer player) {
+        return ClientSwim.active(player) || player.isInWater() && player.isSwimming() || remoteSwim(player);
+    }
+
+    private static boolean remoteSwim(AbstractClientPlayer player) {
+        if (player == Minecraft.getInstance().player) return false;
         String action = ClientNetworkHandler.getRemoteAnimation(player.getUUID(), "controller");
-        return !"swim".equals(action) && !"swim_hold".equals(action);
+        return "swim".equals(action) || "swim_hold".equals(action);
     }
 
     public static Frame frame(AbstractClientPlayer player, ModelConfig config, float partialTick) {
@@ -221,16 +243,22 @@ public final class PonyHeldItems {
         var use = consumption(player, player.isUsingItem(), player.getUsedItemHand(), player.getUseItem(),
                 player.getUseItemRemainingTicks(), partialTick);
         Grip primary = grip(main, true), secondary = grip(off, primary != Grip.MOUTH);
-        boolean ground = groundPose(player);
         String emote = EmoteClient.action(player);
+        boolean swimming = swimming(player);
+        // 涉水沿用地面持物。踩水和冲游时让前蹄持续划水。
+        boolean water = (player.isInWater() || swimming) && emote.isEmpty() && !player.isPassenger()
+                && !player.isFallFlying() && !player.isAutoSpinAttack() && !player.isRemoved();
+        boolean ground = water || groundPose(player);
         boolean air = !ground && !player.isSwimming() && PonyFlightVisuals.flying(player) && emote.isEmpty();
         boolean wings = (ground || air) && config.showWings;
+        boolean usingOff = player.isUsingItem() && player.getUsedItemHand() == InteractionHand.OFF_HAND;
         if (ground) {
-            if (!wings && stowable(off) && !(player.isUsingItem() && player.getUsedItemHand() == InteractionHand.OFF_HAND))
+            if (!wings && stowable(off) && !usingOff)
                 secondary = Grip.SATCHEL;
             else
                 secondary = groundGrip(off, secondary, false, primary != Grip.MOUTH,
-                        wings && secondary == Grip.HOOF && flat(off, player), use.hand() == InteractionHand.OFF_HAND);
+                        wings && secondary == Grip.HOOF && (off.getItem() instanceof BlockItem || flat(off, player)),
+                        use.hand() == InteractionHand.OFF_HAND);
             primary = groundGrip(main, primary, true, secondary != Grip.MOUTH,
                     wings && primary == Grip.HOOF && flat(main, player), use.hand() == InteractionHand.MAIN_HAND);
             if (secondary == Grip.WING && use.hand() == InteractionHand.OFF_HAND && primary == Grip.CARRY)
@@ -241,16 +269,24 @@ public final class PonyHeldItems {
             if (!config.showWings && stowable(off)) secondary = Grip.SATCHEL;
             else if (hoof(secondary)) secondary = Grip.NONE;
         } else if (air) {
-            if (off.isEmpty() && canClamp(main)) primary = Grip.AIR;
-            else if (main.isEmpty() && canClamp(off)) secondary = Grip.AIR;
-            else if (main.is(Items.SPYGLASS) && (!off.is(Items.SPYGLASS)
-                    || !player.isUsingItem() || player.getUsedItemHand() != InteractionHand.OFF_HAND)) primary = Grip.AIR;
-            else if (off.is(Items.SPYGLASS)) secondary = Grip.AIR;
+            if (!off.isEmpty() && (main.isEmpty() || usingOff)) {
+                primary = Grip.NONE;
+                secondary = flightGrip(off);
+            } else if (off.isEmpty() || wings) {
+                primary = flightGrip(main);
+                secondary = Grip.NONE;
+            } else {
+                // 陆马双持时让前蹄自由摆动，举镜和格挡等动作仍使用前蹄。
+                secondary = Grip.SATCHEL;
+                if (use.hand() == InteractionHand.MAIN_HAND) primary = Grip.FOOD;
+                else if (player.isUsingItem() && main.is(Items.SPYGLASS)) primary = Grip.AIR;
+                else if (primary != Grip.MOUTH && (!player.isUsingItem() || stowable(main))) primary = Grip.CARRY;
+            }
         }
         var state = MOTION.get(player);
         double tick = player.tickCount + (double) partialTick;
         boolean mainLeft = player.getMainArm() == HumanoidArm.LEFT;
-        var transfer = (primary == Grip.CARRY || primary == Grip.FOOD) && state != null
+        var transfer = !swimming && (primary == Grip.CARRY || primary == Grip.FOOD) && state != null
                 ? state.transfer(tick, main.getItem(), supportLeft(mainLeft, secondary)) : PonyCarryMotion.Transfer.NONE;
         if (primary == Grip.AIR && state != null && !main.isEmpty() && use.hand() == null)
             transfer = state.launchTransfer(tick, main.getItem());

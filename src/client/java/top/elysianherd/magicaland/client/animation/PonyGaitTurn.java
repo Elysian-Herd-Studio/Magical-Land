@@ -26,6 +26,10 @@ final class PonyGaitTurn {
     private PonyDirectionalGait.Motion owner;
     private Map<String, float[]> carry, last;
 
+    static boolean hasLegs(Map<String, float[]> pose) {
+        return pose != null && pose.keySet().containsAll(JOINTS);
+    }
+
     void reset() {
         owner = null;
         carry = last = null;
@@ -44,7 +48,7 @@ final class PonyGaitTurn {
             owner = m;
             changed = m.changed;
             var start = carry != null ? carry : PonyReactionPose.sample(source, m.sourceOffset);
-            if (!start.keySet().containsAll(JOINTS)) {
+            if (!hasLegs(start)) {
                 reset();
                 return;
             }
@@ -52,7 +56,7 @@ final class PonyGaitTurn {
         }
         var from = PonyReactionPose.sample(source, (m.sourceOffset + m.step * partial * m.strideRatio) % m.sourceLength);
         var to = PonyReactionPose.sample(target, m.phase(partial));
-        if (!from.keySet().containsAll(JOINTS) || !to.keySet().containsAll(JOINTS)) return;
+        if (!hasLegs(from) || !hasLegs(to)) return;
         if (carry != null && progress < 1 / 1.8f)
             from = blendGaits(carry, from, PonyDirectionalGait.smooth(progress * 1.8f));
         last = blendGaits(from, to, PonyDirectionalGait.smooth(progress));
@@ -65,9 +69,13 @@ final class PonyGaitTurn {
 
     // 某些步态只为长尾巴加了避让角度，换向时从默认角度平滑接入。
     private static Map<String, float[]> blendGaits(Map<String, float[]> from, Map<String, float[]> to, float weight) {
+        return blendGaits(from, to, weight, weight);
+    }
+
+    static Map<String, float[]> blendGaits(Map<String, float[]> from, Map<String, float[]> to, float body, float legs) {
         for (String bone : from.keySet()) if (bone.startsWith("Style")) to.putIfAbsent(bone, REST);
         for (String bone : to.keySet()) if (bone.startsWith("Style")) from.putIfAbsent(bone, REST);
-        return blend(from, to, weight);
+        return blend(from, to, body, legs);
     }
 
     // 松键时保留上一帧实际跑姿，直接混入正在推进的刹车片段。
@@ -90,13 +98,18 @@ final class PonyGaitTurn {
                 s.getScaleX(), s.getScaleY(), s.getScaleZ()};
     }
 
+    void blendLaunch(Map<String, float[]> start, Map<String, float[]> target, float weight,
+                     Map<String, BoneAnimationQueue> queues) {
+        var mixed = blend(start, target, weight);
+        if (hasLegs(mixed)) feet.brace(start, target, mixed, weight, false);
+        write(mixed, queues);
+    }
+
     void blendBrake(Map<String, float[]> start, Animation clip, double time, Map<String, BoneAnimationQueue> queues) {
         var target = PonyReactionPose.sample(clip, time);
-        if (!target.keySet().containsAll(JOINTS)) return;
+        if (!hasLegs(target)) return;
         float weight = PonyDirectionalGait.smooth((float) (time / 1.5));
-        var mixed = blend(start, target, weight);
-        feet.brace(start, target, mixed, weight);
-        write(mixed, queues);
+        blendLaunch(start, target, weight, queues);
     }
 
     static float value(AnimationPointQueue queue) {
@@ -129,10 +142,15 @@ final class PonyGaitTurn {
     }
 
     static Map<String, float[]> blend(Map<String, float[]> from, Map<String, float[]> to, float weight) {
+        return blend(from, to, weight, weight);
+    }
+
+    private static Map<String, float[]> blend(Map<String, float[]> from, Map<String, float[]> to, float body, float legs) {
         var pose = new HashMap<String, float[]>();
         from.forEach((name, a) -> {
             var b = to.get(name);
             if (b == null) return;
+            float weight = body != legs && JOINTS.contains(name) && !"Body".equals(name) ? legs : body;
             var p = new float[9];
             for (int i = 0; i < p.length; i++) p[i] = a[i] + (b[i] - a[i]) * weight;
             pose.put(name, p);

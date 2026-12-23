@@ -67,13 +67,14 @@ public final class ClientAetherFlight {
         double clearance = ground ? 0 : ClientAirMotion.clearance(player, 2.1);
         boolean launch = (long) now - grounded <= 12;
         if (horn) {
-            if (motion == null) motion = new AetherMotion(now, input.heading, clearance, launch);
+            if (motion == null) motion = new AetherMotion(now, PonyDirectionalGait.previousYaw(player), clearance, launch);
             if (!motion.update(now, input.heading, input.forward, input.left, PonyFlightVisuals.sprinting(player),
                     input.speed, flying, ground, clearance)) motion = null;
         } else {
             if (hoist == null) {
                 long seed = player.getUUID().getLeastSignificantBits() ^ player.level().getGameTime();
-                hoist = new HoistMotion(seed, now, input.heading, clearance, launch);
+                hoist = new HoistMotion(seed, now, PonyDirectionalGait.previousYaw(player), clearance, launch);
+                if (launch && now - grounded > 1) hoist.fromJump();
             }
             boolean vertical = Math.abs(player.getY() - player.yo) > .035;
             if (!hoist.update(now, input.heading, input.forward, input.left, flying, ground, clearance,
@@ -102,6 +103,7 @@ public final class ClientAetherFlight {
 
     public static void translate(PoseStack stack, AbstractClientPlayer player, float partial) {
         var pose = frame(player, partial);
-        if (pose != null) FlightInput.translate(stack, player, pose.x(), pose.y(), pose.z());
+        if (pose == null) FlightInput.translate(stack, player, partial, 0, 0, 0);
+        else FlightInput.translate(stack, player, partial, pose.x(), pose.y(), pose.z());
     }
 }

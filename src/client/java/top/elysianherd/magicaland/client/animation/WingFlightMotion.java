@@ -75,19 +75,11 @@ public final class WingFlightMotion {
         advancing = ahead ? Math.min(20, advancing + 1) : 0;
 
         beforeYaw = yaw;
-        // 蹬地时沿用身体朝向，离地后用六刻逐渐恢复转向速度。
-        float control = switch (stage) {
-            case LAUNCH -> smooth((age - 6.5) / 6);
-            case RUN_LAUNCH -> smooth((age - 5.5) / 6);
-            default -> 1;
-        };
-        if (control > 0) {
-            float error = (float) Math.IEEEremainder(head - yaw, 360);
-            if (moving || Math.abs(error) > 28) steering = true;
-            if (Math.abs(error) < 1.25 && !moving) steering = false;
-            float limit = moving ? 19 : 9;
-            if (steering) yaw += control * Math.clamp(error * (moving ? .57f : .34f), -limit, limit);
-        }
+        boolean launch = stage == Stage.LAUNCH || stage == Stage.RUN_LAUNCH;
+        float error = (float) Math.IEEEremainder(head - yaw, 360);
+        if (moving || Math.abs(error) > 28) steering = true;
+        if (Math.abs(error) < 1.25 && !moving) steering = false;
+        if (steering) yaw = FlightHeading.turn(yaw, head, moving, launch ? age : -1, stage == Stage.RUN_LAUNCH, true);
 
         oldTurn = turn;
         oldSide = side;

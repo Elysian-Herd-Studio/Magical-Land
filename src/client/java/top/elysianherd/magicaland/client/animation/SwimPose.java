@@ -55,8 +55,12 @@ final class SwimPose {
             owner = f.motion();
             start = f.age() < 4 ? PonyGaitTurn.captureBrake(snapshots) : null;
         }
-        if (start != null && f.age() < 4) pose.putAll(PonyGaitTurn.blend(start, pose, smooth(f.age() / 4)));
-        else start = null;
+        if (start != null) {
+            var target = pose.get("Body");
+            if (f.age() < 4) pose.putAll(PonyGaitTurn.blend(start, pose, smooth(f.age() / 4)));
+            if (f.entering() && target != null) pose.get("Body")[4] = f.entryHeight(start.get("Body")[4], target[4]);
+            else if (f.age() >= 4) start = null;
+        }
         last = pose;
         lastTick = tick;
         SwimSprint.fit(pose);

@@ -467,7 +467,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         controller.setAnimation(face ? pair.face() : pair.body());
         if (face && controller instanceof PonyTimedAnimationController<?> timed)
             timed.seekAnimation(Math.floor(frame.time() * 32) / 32);
-        else if (controller instanceof PonySneakController<?> main) main.followAir(frame);
+        else if (controller instanceof PonySneakController<?> main) main.followAir(frame, player);
         return PlayState.CONTINUE;
     }
 
@@ -552,10 +552,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             return new AnimationSelection("sit", SIT_ANIM);
         }
 
-        var flightConfig = PonyFlightVisuals.config(player);
-        boolean authoredFlight = player.getAbilities().flying && !player.isInWater()
-                && (flightConfig == null || flightConfig.showWings);
-        if (authoredFlight || PonyFlightVisuals.flying(player)) {
+        if (PonyFlightVisuals.flying(player)) {
             String action = PonyFlightVisuals.sprinting(player) ? "elytra_fly" : "fly";
             return new AnimationSelection(action, flightAnimation(action));
         }
@@ -658,6 +655,14 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         if (controller instanceof PonySneakController<?> locomotion) {
             locomotion.setPlaybackSpeed(PonySneakController.speed(mainAnimationName,
                     player == null ? Double.NaN : player.walkAnimation.speed(state.getPartialTick()), player));
+            var landing = PonyDirectionalGait.landing(player);
+            if (landing != null && landing.resuming()
+                    && landing.gait().equals(PonyGroundGait.playbackClip(mainAnimationName, player))) {
+                controller.transitionLength(0);
+                controller.setAnimation(animation);
+                locomotion.seekAnimation(landing.phase(state.getPartialTick()));
+                return;
+            }
         }
         if (animation == WING_FLIGHT && controller instanceof PonySneakController<?> locomotion) {
             locomotion.transitionLength(0);

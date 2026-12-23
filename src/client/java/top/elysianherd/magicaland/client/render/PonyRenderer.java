@@ -20,6 +20,7 @@ import top.elysianherd.magicaland.client.animation.ClientGaze;
 import top.elysianherd.magicaland.client.animation.ClientIdle;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.ClientWeather;
+import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.animation.ClientWingFlight;
@@ -287,8 +288,9 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 String style = config == null ? "01" : config.eyeStyle;
                 currentFace = face;
                 if (config == null || carry == null || !carry.scope(face, style)) {
-                    var weather = config != null && !emote && worldFlightRender()
-                            ? ClientWeather.face(animatable.getPlayer(), partialTick) : null;
+                    boolean automatic = config != null && !emote && worldFlightRender();
+                    var weather = automatic ? ClientWeather.face(animatable.getPlayer(), partialTick) : null;
+                    if (automatic && weather == null) weather = ClientAirMotion.face(animatable.getPlayer(), partialTick);
                     if (weather != null && face.weather(style, weather, PonyWeatherEyes.model())) {
                         gazeSmoother.reset();
                         turnGaze.reset();
@@ -335,7 +337,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
             maneSurfaces = surfaces;
             maneSurfaceTexture = surfaceTexture;
             try {
-                if (body && !emote && !isReRender && (heldItems.ground() || heldItems.flying()))
+                if (body && !emote && !isReRender && heldItems.usesCarryPose())
                     carry = prepareCarry(poseStack, bone, animatable, partialTick);
                 super.renderRecursively(poseStack, animatable, bone, newRenderType, bufferSource, newBuffer, isReRender,
                         partialTick, packedLight, packedOverlay, packedColor);

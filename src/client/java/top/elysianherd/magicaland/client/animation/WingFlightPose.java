@@ -25,8 +25,8 @@ final class WingFlightPose {
             layer(pose, clip, "wing_pivot", phase, 51, 12, 6, Math.abs(frame.turn()), frame.turn() < 0);
         }
 
-        alignShoulder(pose.get("LOpendWing"));
-        alignShoulder(pose.get("ROpendWing"));
+        alignShoulder(pose.get("LOpendWing"), 1);
+        alignShoulder(pose.get("ROpendWing"), -1);
         if (segment != frame.start() || previous == null) {
             start = previous == null ? PonyGaitTurn.captureBrake(snapshots) : previous;
             segment = frame.start();
@@ -48,9 +48,11 @@ final class WingFlightPose {
         PonyGaitTurn.write(pose, queues);
     }
 
-    // 保留翼根贴近脖子时的避让，压小振翅时向尾侧的行程。
-    private static void alignShoulder(float[] wing) {
+    private static void alignShoulder(float[] wing, int side) {
         if (wing == null) return;
+        // 翼根下移半格，下拍时按内角抬起的幅度再让开背部。
+        float down = Math.clamp((1 + side * wing[2] - wing[0]) * .5f, 0f, 1f);
+        wing[4] -= .5f + .95f * down * down * (3 - 2 * down);
         float travel = wing[5] - 1.25f;
         if (travel > 0) wing[5] = 1.25f + travel / (1 + travel);
     }

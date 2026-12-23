@@ -4,25 +4,28 @@ import static top.elysianherd.magicaland.animation.AirAction.*;
 import top.elysianherd.magicaland.animation.AirAction;
 
 final class PonyLandingAnimation {
+    private static final double KICK_PERIOD = 7.5;
+
     private PonyLandingAnimation() {}
 
     static AirAction drop(double height) {
-        return height >= 8 ? HIGH : height >= 3 ? MEDIUM : LOW;
+        return height >= 12 ? HIGH : height >= 6 ? MEDIUM : LOW;
     }
 
     static AirAction contact(double distance, boolean jump, boolean sprint) {
-        if (jump && distance < 1.8) return sprint ? RUN_LAND : JUMP_LAND;
+        if (jump && distance < 3) return sprint ? RUN_LAND : JUMP_LAND;
         if (distance <= .5) return null;
-        return switch (drop(distance)) {
-            case HIGH -> HEAVY;
-            case MEDIUM -> FIRM;
-            default -> LIGHT;
-        };
+        return distance >= 8 ? HEAVY : distance >= 3 ? FIRM : LIGHT;
     }
 
     static int recovery(AirAction action, boolean moving) {
         if (!moving || action == RUN_LAND) return action.ticks;
-        return action == HEAVY ? 6 : action == FIRM ? 4 : 3;
+        if (action.sneakLand()) return 6;
+        return action == HEAVY ? 7 : action == FIRM ? 5 : 4;
+    }
+
+    static double probeDepth(double velocity) {
+        return Math.clamp(-10 * velocity, 16, 32);
     }
 
     static int remaining(double gap, double velocity) {
@@ -35,15 +38,22 @@ final class PonyLandingAnimation {
         return 25;
     }
 
-    static double sample(AirAction action, double elapsed, int left, double partial) {
-        // 远离地面时重复空中蹬腿，最后三刻留给伸蹄。
-        double time = elapsed + partial;
-        if (left <= 3) return Math.max(0, action.ticks - left + partial);
-        double approach = action.ticks - left + partial;
-        if (action == HIGH) approach += Math.max(0, Math.rint((time - approach) / 7.5)) * 7.5;
-        double weight = Math.clamp((7 - left + partial) / 4, 0, 1);
-        time += (approach - time) * weight;
-        if (action == HIGH && time > 17) time = 9.5 + (time - 9.5) % 7.5;
-        return Math.clamp(time, 0, action.ticks - .001);
+    static double advance(AirAction action, double time, int left) {
+        if (left >= 25) return time + 1;
+        // 剩余时间均分给空中动作，最后三刻按原速伸蹄。
+        int available = left - 3;
+        double need = action.ticks - 3 - time;
+        if (action == HIGH && available > 0 && need >= 0) {
+            double extra = Math.rint((available - need) / KICK_PERIOD);
+            need += Math.max(0, extra) * KICK_PERIOD;
+        }
+        if (available > 0 && need > 0) return time + need / available;
+        // 伸蹄时跨过台阶，沿当前姿势继续接近触地帧。
+        return time + Math.max(0, (action.ticks - 1 - time) / (left - 1));
+    }
+
+    static double kickPhase(double time) {
+        int end = HIGH.ticks - 3;
+        return time > end ? end - KICK_PERIOD + (time - end) % KICK_PERIOD : time;
     }
 }
