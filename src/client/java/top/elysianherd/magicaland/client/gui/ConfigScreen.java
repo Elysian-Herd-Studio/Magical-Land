@@ -1,6 +1,9 @@
 package top.elysianherd.magicaland.client.gui;
 
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -73,8 +76,7 @@ public class ConfigScreen extends Screen {
             ColorPicker.openPicker.open = false;
             ColorPicker.openPicker = null;
         }
-        this.clearWidgets();
-        this.init();
+        this.rebuildWidgets();
     }
 
     @Override
@@ -223,6 +225,9 @@ public class ConfigScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        GuiEventListener focused = getFocused();
+        while (focused instanceof ContainerEventHandler parent) focused = parent.getFocused();
+        if (focused instanceof EditBox field && !field.isMouseOver(mouseX, mouseY)) field.setFocused(false);
         if (ColorPicker.openPicker != null && ColorPicker.openPicker.open) {
             if (ColorPicker.openPicker.isMouseOver(mouseX, mouseY)) {
                 if (ColorPicker.openPicker.mouseClicked(mouseX, mouseY, button)) {
@@ -252,6 +257,7 @@ public class ConfigScreen extends Screen {
             ColorPicker.openPicker = null;
             return true;
         }
+        if (keyCode == 256 && currentTab.getContent() instanceof Settings settings && settings.cancelEdit()) return true;
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 

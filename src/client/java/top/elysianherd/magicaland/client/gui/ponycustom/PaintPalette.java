@@ -70,10 +70,10 @@ final class PaintPalette {
 
     boolean click(double x, double y, int button) {
         if (button == 0 && hex.isMouseOver(x, y)) {
+            boolean focused = isTyping();
             hex.setFocused(true);
             hex.mouseClicked(x, y, button);
-            hex.moveCursorToEnd(false);
-            hex.setHighlightPos(0);
+            if (!focused) { hex.moveCursorToEnd(false); hex.setHighlightPos(0); }
             return false;
         }
         if (isTyping()) updateHex(Color.HSBtoRGB(hsv[0], hsv[1], hsv[2]));

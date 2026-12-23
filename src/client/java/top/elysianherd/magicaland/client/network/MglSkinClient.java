@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
@@ -39,6 +40,8 @@ public final class MglSkinClient {
             .build();
     private static final int MAX_RESPONSE = 2_000_000;
     private static final int MAX_AVATAR_RESPONSE = 256_000;
+    private static String loginState;
+    private static HttpServer loginServer;
 
     public record RemoteSkin(long id, String name, String username, String data, boolean isPublic) {}
 
@@ -57,7 +60,23 @@ public final class MglSkinClient {
 
     public static String username() { return Config.getInstance().mglSkinUsername; }
 
+    public static void setServiceUrl(String value) {
+        String next = normalizeServiceUrl(value);
+        Config config = Config.getInstance();
+        if (value.equals(config.mglSkinUrl)) return;
+        boolean changed;
+        try {
+            changed = !next.equals(baseUrl());
+        } catch (IllegalArgumentException invalidPreviousUrl) {
+            changed = true;
+        }
+        config.mglSkinUrl = value;
+        if (changed) logout();
+        else Config.save();
+    }
+
     public static void logout() {
+        cancelLogin();
         Config config = Config.getInstance();
         config.mglSkinToken = "";
         config.mglSkinUsername = "";
@@ -204,21 +223,42 @@ public final class MglSkinClient {
     }
 
     public static void beginLogin(Consumer<String> success, Consumer<String> failure) {
+        cancelLogin();
         String state = UUID.randomUUID().toString();
         try {
+            String service = baseUrl();
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            server.createContext("/callback", exchange -> handleCallback(exchange, server, state, success, failure));
+            loginServer = server;
+            loginState = state;
+            Consumer<String> fail = error -> {
+                if (!state.equals(loginState)) return;
+                cancelLogin();
+                failure.accept(error);
+            };
+            server.createContext("/callback", exchange -> handleCallback(exchange, state, success, fail));
             server.setExecutor(null);
             server.start();
             String callback = "http://127.0.0.1:" + server.getAddress().getPort() + "/callback";
-            String url = baseUrl() + "/minecraft?callback=" + encode(callback) + "&state=" + encode(state);
+            String url = service + "/minecraft?callback=" + encode(callback) + "&state=" + encode(state);
             Util.getPlatform().openUri(URI.create(url));
         } catch (Exception error) {
+            cancelLogin();
             failure.accept(message("login_open_error"));
         }
     }
 
-    private static void handleCallback(HttpExchange exchange, HttpServer server, String expectedState,
+    private static void cancelLogin() {
+        loginState = null;
+        stopLoginServer();
+    }
+
+    private static void stopLoginServer() {
+        if (loginServer == null) return;
+        loginServer.stop(0);
+        loginServer = null;
+    }
+
+    private static void handleCallback(HttpExchange exchange, String expectedState,
             Consumer<String> success, Consumer<String> failure) {
         try {
             String query = exchange.getRequestURI().getRawQuery();
@@ -226,17 +266,20 @@ public final class MglSkinClient {
             String state = queryValue(query, "state");
             if (code == null || !expectedState.equals(state)) {
                 String message = message("login_callback_invalid");
-                onGameThread(() -> failure.accept(message));
                 sendCallbackResponse(exchange, 400, message);
+                onGameThread(() -> failure.accept(message));
             } else {
                 sendCallbackResponse(exchange, 200, message("login_return"));
-                exchangeToken(code, success, failure);
+                onGameThread(() -> {
+                    if (!expectedState.equals(loginState) || loginServer == null) return;
+                    stopLoginServer();
+                    exchangeToken(code, expectedState, success, failure);
+                });
             }
-        } catch (IOException error) {
+        } catch (IOException | IllegalArgumentException error) {
             onGameThread(() -> failure.accept(message("login_callback_error")));
         } finally {
             exchange.close();
-            server.stop(0);
         }
     }
 
@@ -248,7 +291,7 @@ public final class MglSkinClient {
         exchange.getResponseBody().write(bytes);
     }
 
-    private static void exchangeToken(String code, Consumer<String> success, Consumer<String> failure) {
+    private static void exchangeToken(String code, String expectedState, Consumer<String> success, Consumer<String> failure) {
         JsonObject body = new JsonObject();
         body.addProperty("code", code);
         request("POST", "/api/auth/minecraft/token", GSON.toJson(body), response -> {
@@ -257,6 +300,8 @@ public final class MglSkinClient {
                 String token = root.get("token").getAsString();
                 String username = root.getAsJsonObject("user").get("username").getAsString();
                 onGameThread(() -> {
+                    if (!expectedState.equals(loginState)) return;
+                    loginState = null;
                     Config config = Config.getInstance();
                     config.mglSkinToken = token;
                     config.mglSkinUsername = username;
@@ -314,12 +359,24 @@ public final class MglSkinClient {
 
     private static String baseUrl() {
         String configured = Config.getInstance().mglSkinUrl;
-        String value = configured == null || configured.isBlank()
-                ? Config.DEFAULT_MGL_SKIN_URL : configured.trim();
-        if (value.startsWith("http://localhost")) value = "http://127.0.0.1" + value.substring("http://localhost".length());
-        if (value.startsWith("https://localhost")) value = "https://127.0.0.1" + value.substring("https://localhost".length());
-        while (value.endsWith("/")) value = value.substring(0, value.length() - 1);
-        return value;
+        return normalizeServiceUrl(configured == null || configured.isBlank()
+                ? Config.DEFAULT_MGL_SKIN_URL : configured.trim());
+    }
+
+    private static String normalizeServiceUrl(String value) {
+        URI uri = URI.create(value);
+        boolean https = "https".equalsIgnoreCase(uri.getScheme());
+        int port = uri.getPort();
+        if ((!https && !"http".equalsIgnoreCase(uri.getScheme())) || uri.getHost() == null
+                || uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null
+                || uri.getRawAuthority().endsWith(":") || port == 0 || port > 65535)
+            throw new IllegalArgumentException("Invalid service URL");
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        if ("localhost".equals(host)) host = "127.0.0.1";
+        String path = uri.getRawPath();
+        while (path.endsWith("/")) path = path.substring(0, path.length() - 1);
+        return (https ? "https://" : "http://") + host
+                + (port < 0 || port == (https ? 443 : 80) ? "" : ":" + port) + path;
     }
 
     private static String encode(String value) { return URLEncoder.encode(value, StandardCharsets.UTF_8); }

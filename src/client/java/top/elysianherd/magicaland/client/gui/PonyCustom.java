@@ -15,6 +15,7 @@ import top.elysianherd.magicaland.client.gui.ponycustom.*;
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 import top.elysianherd.magicaland.client.gui.widget.Toggle;
+import java.util.Map;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 import top.elysianherd.magicaland.client.gui.widget.ViewCube;
 
@@ -27,6 +28,14 @@ public class PonyCustom implements ViewCube.RotationTarget {
     private CustomizationList listWidget;
     private PonyCustomPageContext pageContext;
     private CustomizationLayout layout;
+    private final AppearanceTab[] tabs = new AppearanceTab[AppearanceTab.Icon.values().length];
+    private long openedAtMs;
+    private ViewCube viewCube;
+    private PonyManagerScreen library;
+    private PreviewCamera.Pose initialPose;
+    private PreviewCamera.Pose renderedPose;
+    private Rect renderedModel;
+    private long transitionStart;
     private int selectedPage = PonyCustomPageContext.Page.BODY.ordinal();
     private boolean refreshRequested;
     private PonyCustomPageContext.Page managementReturnPage = PonyCustomPageContext.Page.BODY;
@@ -45,11 +54,18 @@ public class PonyCustom implements ViewCube.RotationTarget {
     private boolean automaticFocus = true;
     private boolean snapCamera;
     private long lastPreviewFrame;
-    private long openedAtMs;
+    private Map<Toggle.AnimationId, Float> toggleAnimations = Map.of();
+    private float focusToggleAnimation = -1;
+    private Toggle focusToggle;
+    private int builtPage = -1;
 
     public void onEnter() {
         openedAtMs = Util.getMillis();
         selectedPage = PonyCustomPageContext.Page.BODY.ordinal();
+        toggleAnimations = Map.of();
+        focusToggleAnimation = -1;
+        focusToggle = null;
+        builtPage = -1;
         refreshRequested = false;
         managementReturnPage = PonyCustomPageContext.Page.BODY;
         isDraggingModel = false;
@@ -57,20 +73,64 @@ public class PonyCustom implements ViewCube.RotationTarget {
         focusedMarkSide = null;
         focusedSatchel = false;
         camera.reset();
+        renderedPose = null;
+        renderedModel = null;
         lastPreviewFrame = 0;
         resetCameraAngle();
         java.util.Arrays.fill(scrollPositions, 0);
         for (PonyCustomPage page : pages) page.onEnter();
     }
 
+    void enterFromLibrary(PonyManagerScreen library, PonyPreviewRenderer renderer, PreviewCamera.Pose pose) {
+        this.library = library;
+        ponyRenderer = renderer;
+        initialPose = pose;
+        renderedPose = pose;
+        renderedModel = library.layout().model();
+        if (pose != null) setPreviewRotation(pose.yaw(), pose.pitch());
+    }
+
+    boolean isTransitioning() { return library != null; }
+
+    CustomizationLayout layout() { return layout; }
+    Rect previewArea() { return renderedModel == null ? layout.model() : renderedModel; }
+    PreviewCamera.Pose previewPose() { return renderedPose; }
+
+    PonyPreviewRenderer releaseRenderer() {
+        finishTransition();
+        var renderer = ponyRenderer;
+        ponyRenderer = null;
+        return renderer;
+    }
+
+    void finishTransition() {
+        if (library == null) return;
+        library = null;
+        initialPose = null;
+        PonyStyleThumbnails.clearModels();
+    }
+
+    private PresetEditTransition transitionFrame() {
+        if (library == null) return null;
+        long now = System.nanoTime();
+        if (transitionStart == 0) transitionStart = now;
+        var frame = PresetEditTransition.at(now - transitionStart, library.width, library.layout(), layout);
+        if (frame.progress() < 1) return frame;
+        finishTransition();
+        return null;
+    }
+
     public void onExit() {
+        finishTransition();
         refreshRequested = false;
         isDraggingModel = false;
         currentPage().onLeave();
-        PonyStyleThumbnails.clear();
-        PreviewLandscape.clear();
-        if (ponyRenderer != null) ponyRenderer.close();
-        ponyRenderer = null;
+        if (ponyRenderer != null) {
+            PonyStyleThumbnails.clear();
+            PreviewLandscape.clear();
+            ponyRenderer.close();
+            ponyRenderer = null;
+        }
     }
 
     public boolean mouseClicked(double x, double y, int button) {
@@ -107,6 +167,10 @@ public class PonyCustom implements ViewCube.RotationTarget {
         listWidget = null;
         pageContext = null;
         layout = null;
+        toggleAnimations = Map.of();
+        focusToggleAnimation = -1;
+        focusToggle = null;
+        builtPage = -1;
     }
 
     @Override public float getPreviewYaw() { return previewYaw; }
@@ -119,6 +183,13 @@ public class PonyCustom implements ViewCube.RotationTarget {
     @Override public boolean isPreviewActive() { return ModelManager.getActiveModel() != null; }
 
     public void init(PonyCustomScreen screen, int x, int y, int width, int height) {
+        if (builtPage == selectedPage && listWidget != null) {
+            toggleAnimations = listWidget.captureToggleAnimations();
+            if (focusToggle != null) focusToggleAnimation = focusToggle.animationPosition();
+        } else {
+            toggleAnimations = Map.of();
+        }
+        builtPage = selectedPage;
         isDraggingModel = false;
         layout = CustomizationLayout.of(x, y, width, height);
         initRenderer();
@@ -129,14 +200,15 @@ public class PonyCustom implements ViewCube.RotationTarget {
                     if (listWidget != null) listWidget.restoreScrollAmount(0);
                 }, this::focusCutieMark);
         listWidget = new CustomizationList(Minecraft.getInstance(), details);
+        listWidget.setToggleAnimations(toggleAnimations);
         currentPage().build(pageContext, listWidget);
         listWidget.restoreScrollAmount(scrollPositions[selectedPage]);
-        screen.addConsoleElement(listWidget);
+        screen.addPanelElement(listWidget);
         for (AppearanceTab.Icon icon : AppearanceTab.Icon.values()) {
             AppearanceTab tab = new AppearanceTab(layout.tab(icon.ordinal()), icon,
                     icon.page.ordinal() == selectedPage, openedAtMs, () -> switchPage(icon.page, 0));
             tab.active = !currentPage().isEditingPreset();
-            screen.addConsoleWidget(tab);
+            tabs[icon.ordinal()] = screen.addPanelElement(tab);
         }
         buildPreviewControls(screen);
     }
@@ -153,9 +225,11 @@ public class PonyCustom implements ViewCube.RotationTarget {
                     snapCamera = !automaticFocus;
                     pageContext.refreshKeepingScroll();
                 });
-        screen.addConsoleWidget(focus);
+        if (focusToggleAnimation >= 0) focus.restoreAnimationPosition(focusToggleAnimation);
+        focusToggle = screen.addPanelElement(focus);
+        viewCube = null;
         if (!automaticFocus && layout.model().width() >= 170 && layout.model().height() >= 140) {
-            screen.addConsoleWidget(new ViewCube(layout.model().right() - 46, layout.model().y() + 2, 44, 44, this));
+            viewCube = screen.addPanelElement(new ViewCube(layout.model().right() - 46, layout.model().y() + 2, 44, 44, this));
         }
     }
 
@@ -163,10 +237,13 @@ public class PonyCustom implements ViewCube.RotationTarget {
         if (!refreshRequested) return;
         refreshRequested = false;
         scrollPositions[selectedPage] = listWidget.getScrollAmount();
+        toggleAnimations = listWidget.captureToggleAnimations();
+        if (focusToggle != null) focusToggleAnimation = focusToggle.animationPosition();
         int focusedIndex = listWidget.children().indexOf(listWidget.getFocused());
         pageContext.reinit();
         if (!currentPage().isEditingPreset() && focusedIndex >= 0 && focusedIndex < listWidget.children().size()) {
             SettingsList.Entry entry = listWidget.children().get(focusedIndex);
+            if (!entry.isInteractive()) return;
             listWidget.setFocused(entry);
             entry.setFocused(entry.widget);
             pageContext.getScreen().setFocused(listWidget);
@@ -181,6 +258,7 @@ public class PonyCustom implements ViewCube.RotationTarget {
         currentPage().onLeave();
         scrollPositions[selectedPage] = listWidget.getScrollAmount();
         selectedPage = page.ordinal();
+        toggleAnimations = Map.of();
         if (page == PonyCustomPageContext.Page.FACE) focusPart(PonyStylePart.EYE);
         else if (page == PonyCustomPageContext.Page.MANE) focusPart(((ManePage) currentPage()).selectedStylePart());
         else focusPart(null);
@@ -225,19 +303,73 @@ public class PonyCustom implements ViewCube.RotationTarget {
             float delta, float alpha) {
         if (layout == null) return;
         applyPendingRefresh();
-        Rect panel = layout.details();
-        EditorStyle.frame(context, panel.x(), panel.y(), panel.width(), panel.height(), 0xFFC6C6C6);
+        var frame = transitionFrame();
+        if (frame != null) {
+            renderPreview(context, delta, mouseX, mouseY, frame);
+            renderTransition(context, frame, delta, alpha);
+            return;
+        }
         // 挑染预览使用列表滚动后这一帧悬停的编号。
         boolean mane = currentPage() instanceof ManePage;
-        if (!mane) renderPreview(context, delta, mouseX, mouseY);
-        currentPage().render(pageContext, context, mouseX, mouseY, delta, alpha);
-        listWidget.render(context, mane && controls.isOpen() ? -1 : mouseX, mouseY, delta);
-        if (mane) renderPreview(context, delta, mouseX, mouseY);
+        if (!mane) renderPreview(context, delta, mouseX, mouseY, null);
+        renderDetails(context, mouseX, mouseY, delta, alpha);
+        if (mane) renderPreview(context, delta, mouseX, mouseY, null);
+        focusToggle.render(context, mouseX, mouseY, delta);
+        if (viewCube != null) viewCube.render(context, mouseX, mouseY, delta);
         if (!controls.isOpen()) listWidget.renderSwatchOverlay(context, mouseX, mouseY);
+    }
+
+    private void renderDetails(GuiGraphics context, int mouseX, int mouseY, float delta, float alpha) {
+        Rect panel = layout.details();
+        EditorStyle.frame(context, panel.x(), panel.y(), panel.width(), panel.height(), EditorStyle.PANEL_COLOR);
+        currentPage().render(pageContext, context, mouseX, mouseY, delta, alpha);
+        listWidget.render(context, currentPage() instanceof ManePage && controls.isOpen() ? -1 : mouseX, mouseY, delta);
+        for (var tab : tabs) tab.render(context, mouseX, mouseY, delta);
         scrollPositions[selectedPage] = listWidget.getScrollAmount();
     }
 
-    private void renderPreview(GuiGraphics context, float delta, int mouseX, int mouseY) {
+    void renderOutgoingPanel(GuiGraphics context, float delta) {
+        renderDetails(context, -1, -1, delta, 1);
+    }
+
+    void renderPaintingReturn(GuiGraphics context, PaintingTransition frame, PreviewCamera.Pose from, float delta) {
+        renderPreview(context, delta, -1, -1, null, frame, from);
+        if (frame.model().y() > layout.preview().y()) renderTransitionControls(context, frame.model(), delta);
+    }
+
+    private void renderTransition(GuiGraphics context, PresetEditTransition frame, float delta, float alpha) {
+        var matrices = context.pose();
+        matrices.pushPose();
+        try {
+            matrices.translate(frame.offsetX(), 0, 0);
+            if (frame.outgoing()) library.renderOutgoingPanel(context, delta);
+            else renderDetails(context, -1, -1, delta, alpha);
+        } finally {
+            matrices.popPose();
+        }
+        renderTransitionControls(context, frame.model(), delta);
+    }
+
+    void renderTransitionControls(GuiGraphics context, Rect model, float delta) {
+        Rect preview = layout.preview();
+        context.enableScissor(preview.x(), preview.y(), preview.right(), model.y());
+        var matrices = context.pose();
+        matrices.pushPose();
+        try {
+            matrices.translate(0, model.y() - layout.model().y(), 0);
+            focusToggle.render(context, -1, -1, delta);
+        } finally {
+            matrices.popPose();
+            context.disableScissor();
+        }
+    }
+
+    private void renderPreview(GuiGraphics context, float delta, int mouseX, int mouseY, PresetEditTransition frame) {
+        renderPreview(context, delta, mouseX, mouseY, frame, null, null);
+    }
+
+    private void renderPreview(GuiGraphics context, float delta, int mouseX, int mouseY, PresetEditTransition frame,
+            PaintingTransition paintingFrame, PreviewCamera.Pose paintingFrom) {
         ModelConfig config = ModelManager.getActiveModel();
         if (config == null || ponyRenderer == null) return;
         var player = Minecraft.getInstance().player;
@@ -265,7 +397,17 @@ public class PonyCustom implements ViewCube.RotationTarget {
                     box.maxX(), box.maxY(), box.maxZ()), area.width(), area.height(), seconds, snapCamera, controls.perspective());
             snapCamera = false;
             previewYaw = pose.yaw(); previewPitch = pose.pitch();
+            if (frame != null) {
+                area = frame.model();
+                pose = frame.fit(initialPose, pose);
+            }
+            if (paintingFrame != null) {
+                area = paintingFrame.model();
+                pose = paintingFrame.fit(paintingFrom, pose);
+            }
             ponyRenderer.renderCustomization(context, config, area, pose, now, delta, mouseX, mouseY, controls, satchel);
+            renderedModel = area;
+            renderedPose = pose;
         } catch (Exception e) {
             LOGGER.warn("Failed to render pony customization preview", e);
         }

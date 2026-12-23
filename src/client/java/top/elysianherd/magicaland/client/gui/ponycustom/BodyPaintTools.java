@@ -1,6 +1,7 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import net.minecraft.client.Minecraft;
+import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -292,9 +293,7 @@ public final class BodyPaintTools {
     }
 
     static void panel(GuiGraphics draw, Rect r) {
-        draw.fill(r.x() - 1, r.y() - 1, r.right() + 1, r.bottom() + 1, 0xDD0D0C0D);
-        draw.fill(r.x(), r.y(), r.right(), r.bottom(), 0xF21D1A1C);
-        draw.renderOutline(r.x(), r.y(), r.width(), r.height(), 0xFF665E58);
+        EditorStyle.popupPanel(draw, r.x(), r.y(), r.width(), r.height());
     }
 
     static void swatch(GuiGraphics draw, int x, int y, int side, int color) {

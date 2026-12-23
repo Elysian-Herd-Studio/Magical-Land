@@ -14,24 +14,18 @@ public class SectionLabel extends AbstractWidget {
 
     @Override
     public void renderWidget(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        if (this.alpha < 0.05f) return;
-        if (EditorStyle.inEditor()) {
-            var font = Minecraft.getInstance().font;
-            int y = getY() + height / 2;
-            String label = font.plainSubstrByWidth(getMessage().getString(), width - 4);
-            context.drawString(font, label, getX() + 2, y - 4, 0xFF373737, false);
-            int line = getX() + font.width(label) + 8;
-            if (line < getX() + width) {
-                context.fill(line, y, getX() + width, y + 1, 0xFF898989);
-                context.fill(line, y + 1, getX() + width, y + 2, 0xFFE6E6E6);
-            }
-            return;
+        draw(context, getMessage(), getX() + 2, getY() + height / 2 - 4, getX() + width);
+    }
+
+    public static void draw(GuiGraphics context, Component title, int x, int y, int right) {
+        var font = Minecraft.getInstance().font;
+        String label = font.plainSubstrByWidth(title.getString(), right - x - 2);
+        context.drawString(font, label, x, y, 0xFF373737, false);
+        int line = x + font.width(label) + 6;
+        if (line < right) {
+            context.fill(line, y + 4, right, y + 5, 0xFF898989);
+            context.fill(line, y + 5, right, y + 6, 0xFFE6E6E6);
         }
-        int combinedAlpha = (int) (136 * this.alpha);
-        if (combinedAlpha < 5) return;
-        int textColor = (combinedAlpha << 24) | 0xFFFFFF;
-        context.drawString(Minecraft.getInstance().font, this.getMessage(),
-                this.getX() + 6, this.getY() + (this.height - 8) / 2, textColor);
     }
 
     @Override

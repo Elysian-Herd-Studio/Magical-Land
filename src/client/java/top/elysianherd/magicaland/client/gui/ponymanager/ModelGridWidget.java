@@ -25,7 +25,6 @@ public final class ModelGridWidget extends AbstractWidget {
     private final ModelGridLayout layout;
     private final Supplier<String> selectedName;
     private final Consumer<String> onSelect;
-    private final Supplier<String> activeKey;
     private final Runnable onCreate;
     private final Runnable onActivate;
     private int lastClick = -1;
@@ -36,7 +35,7 @@ public final class ModelGridWidget extends AbstractWidget {
     private double scrollbarOffset;
 
     public ModelGridWidget(Rect bounds, List<ModelEntry> models, Supplier<String> selectedName,
-            Consumer<String> onSelect, Supplier<String> activeKey, Runnable onCreate, Runnable onActivate) {
+            Consumer<String> onSelect, Runnable onCreate, Runnable onActivate) {
         super(bounds.x(), bounds.y(), bounds.width(), bounds.height(), text("models"));
         this.models = List.copyOf(models);
         int count = models.size() + (onCreate == null ? 0 : 1);
@@ -45,7 +44,6 @@ public final class ModelGridWidget extends AbstractWidget {
         this.layout = grid.height() <= height ? grid : ModelGridLayout.of(width - 6, height, count);
         this.selectedName = selectedName;
         this.onSelect = onSelect;
-        this.activeKey = activeKey;
         this.onCreate = onCreate;
         this.onActivate = onActivate;
         cursor = Math.max(0, selectedIndex());
@@ -104,10 +102,9 @@ public final class ModelGridWidget extends AbstractWidget {
         var font = Minecraft.getInstance().font;
         int hovered = active ? indexAt(mouseX, mouseY) : -1;
         int selected = selectedIndex();
-        String applied = activeKey == null ? null : activeKey.get();
         int w = layout.cardWidth(), h = layout.cardHeight();
         int top = getY() + 3, bottom = getY() + getHeight() - 3;
-        context.enableScissor(getX(), top, getX() + getWidth(), bottom);
+        EditorStyle.enablePanelScissor(context, getX(), top, getX() + getWidth(), bottom);
         try {
             int first = (int) scroll / layout.rowHeight() * layout.columns();
             for (int i = first; i < layout.count(); i++) {
@@ -130,9 +127,7 @@ public final class ModelGridWidget extends AbstractWidget {
                     color = 0xFFFF9999;
                     context.drawCenteredString(font, "!", x + w / 2, y + h / 2 - 10, color);
                 }
-                if (model.key().equals(applied))
-                    context.drawString(font, "✓", x + w - 13, y + 4, 0xFFA5FF67);
-                else if (model.badge() != null) badge(context, font, model.badge(), x, y, w);
+                if (model.badge() != null) badge(context, font, model.badge(), x, y, w);
                 context.drawCenteredString(font, font.plainSubstrByWidth(model.name(), w - 8),
                         x + w / 2, y + h - 12, color);
             }
@@ -257,7 +252,7 @@ public final class ModelGridWidget extends AbstractWidget {
             if (model.badge() != null) label = label.copy().append(" · ").append(model.badge());
             builder.add(NarratedElementType.TITLE, label);
         } else if (onCreate != null) builder.add(NarratedElementType.TITLE, text("create"));
-        builder.add(NarratedElementType.USAGE, text(activeKey == null ? "import_hint" : "select_hint"));
+        builder.add(NarratedElementType.USAGE, text(onCreate == null ? "import_hint" : "select_hint"));
     }
 
     private static Component text(String key) { return Component.translatable("text.magicaland.pony_manager." + key); }

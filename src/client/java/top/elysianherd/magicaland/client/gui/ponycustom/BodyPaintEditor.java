@@ -26,7 +26,8 @@ public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoClosea
     private final ModelConfig model;
     private final long frozenTime = System.nanoTime();
     private final Deque<String> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
-    private Rect area;
+    private Rect area, renderedArea;
+    private PreviewCamera.Pose renderedPose;
     private Gesture gesture = Gesture.NONE;
     private int pointer = -1;
     private float zoom, panX, panY, yaw, pitch;
@@ -47,10 +48,16 @@ public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoClosea
     }
 
     public boolean edits(ModelConfig current) { return model == current; }
+    public Rect canvasArea() { return area; }
+    public Rect previewArea() { return renderedArea == null ? area : renderedArea; }
+    public PreviewCamera.Pose previewPose() { return renderedPose; }
+
+    public void renderTools(GuiGraphics context, float delta) { tools.render(context, -1, -1, delta); }
 
     public void resize(int width, int height) {
         finish();
         area = new Rect(38, 30, width - 38, height - 30);
+        renderedArea = null;
         tools.resize(width, height);
         picking.clear();
     }
@@ -66,21 +73,15 @@ public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoClosea
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         flush();
         var client = Minecraft.getInstance();
-        var config = AppearanceAnatomy.apply(client.player == null ? null : client.player.getUUID(), model);
-        var box = PreviewGeometryBounds.framingBounds(config, null);
-        camera.angle(yaw, pitch);
-        var fit = camera.update(new PreviewCamera.Box(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(),
-                box.maxZ()), area.width(), area.height(), 0, true, controls.perspective());
-        var pose = new PreviewCamera.Pose(fit.x(), fit.y(), fit.z(), fit.yaw(), fit.pitch(),
-                fit.scale() * zoom, panX, panY);
+        var config = previewConfig();
+        var pose = fitPose(config);
         picking.begin(area, pose, controls.perspective());
-        renderer.setPaintVisibility(tools.hideMane(), tools.hideWings());
         boolean hover = gesture == Gesture.NONE && !tools.blocks(mouseX, mouseY) && !controls.isOpen()
                 && area.contains(mouseX, mouseY);
         var window = client.getWindow();
         double pointerX = client.mouseHandler.xpos() * window.getGuiScaledWidth() / window.getScreenWidth();
         double pointerY = client.mouseHandler.ypos() * window.getGuiScaledHeight() / window.getScreenHeight();
-        renderer.renderEditor(context, config, area, pose, frozenTime, 0, mouseX, mouseY, controls, () -> {
+        renderPreview(context, config, area, pose, mouseX, mouseY, () -> {
             PaintPicking.Hit hit = hover ? picking.pick(pointerX, pointerY) : null;
             picking.overlay(hit, tools);
         });
@@ -94,6 +95,34 @@ public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoClosea
                         area.x() + area.width() / 2, area.bottom() - 18, 0xffffe19c);
         }
         tools.render(context, mouseX, mouseY, delta);
+    }
+
+    public void renderTransition(GuiGraphics context, PaintingTransition frame, PreviewCamera.Pose from) {
+        flush();
+        picking.clear();
+        var config = previewConfig();
+        renderPreview(context, config, frame.model(), frame.fit(from, fitPose(config)), -1, -1, () -> {});
+    }
+
+    private ModelConfig previewConfig() {
+        var player = Minecraft.getInstance().player;
+        return AppearanceAnatomy.apply(player == null ? null : player.getUUID(), model);
+    }
+
+    private PreviewCamera.Pose fitPose(ModelConfig config) {
+        var box = PreviewGeometryBounds.framingBounds(config, null);
+        camera.angle(yaw, pitch);
+        var fit = camera.update(new PreviewCamera.Box(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(),
+                box.maxZ()), area.width(), area.height(), 0, true, controls.perspective());
+        return new PreviewCamera.Pose(fit.x(), fit.y(), fit.z(), fit.yaw(), fit.pitch(), fit.scale() * zoom, panX, panY);
+    }
+
+    private void renderPreview(GuiGraphics context, ModelConfig config, Rect viewport, PreviewCamera.Pose pose,
+            int mouseX, int mouseY, Runnable overlay) {
+        renderer.setPaintVisibility(tools.hideMane(), tools.hideWings());
+        renderer.renderEditor(context, config, viewport, pose, frozenTime, 0, mouseX, mouseY, controls, overlay);
+        renderedArea = viewport;
+        renderedPose = pose;
     }
 
     public boolean click(double x, double y, int button) {
@@ -162,6 +191,13 @@ public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoClosea
         }
         gesture = Gesture.NONE;
         pointer = -1;
+    }
+
+    public void leave() {
+        finish();
+        tools.mouseReleased();
+        tools.closePopup();
+        picking.clear();
     }
 
     public boolean scroll(double x, double y, double amount) {

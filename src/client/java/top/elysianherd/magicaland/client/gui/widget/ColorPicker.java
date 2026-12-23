@@ -19,13 +19,12 @@ public class ColorPicker extends AbstractWidget {
     private final Consumer<String> onColorChanged;
     private Consumer<Boolean> onLockChanged;
     private Consumer<Boolean> onExpandedChanged;
-    private boolean expanded;
+    private DropdownAnimation disclosure;
     private String disclosureNarrationKey = "text.magicaland.config.color_details";
     private Supplier<String> automaticColor;
     private IntSupplier linkedTopColor;
     private String currentColor;
     public boolean open = false;
-    private float currentAlpha = 0.15f;
 
     private static final int PICKER_WIDTH = 75;
     private static final int PICKER_HEIGHT = 103;
@@ -111,25 +110,25 @@ public class ColorPicker extends AbstractWidget {
         this.onLockChanged = onLockChanged;
     }
 
-    public void setDisclosure(boolean expanded, Consumer<Boolean> onExpandedChanged) {
-        setDisclosure(expanded, onExpandedChanged, "text.magicaland.config.color_details");
+    public void setDisclosure(DropdownAnimation disclosure, Consumer<Boolean> onExpandedChanged) {
+        setDisclosure(disclosure, onExpandedChanged, "text.magicaland.config.color_details");
     }
 
-    public void setDisclosure(boolean expanded, Consumer<Boolean> onExpandedChanged, String narrationKey) {
-        this.expanded = expanded;
+    public void setDisclosure(DropdownAnimation disclosure, Consumer<Boolean> onExpandedChanged, String narrationKey) {
+        this.disclosure = disclosure;
         this.onExpandedChanged = onExpandedChanged;
         this.disclosureNarrationKey = narrationKey;
     }
 
     private void changeExpanded(boolean expanded) {
-        if (this.expanded == expanded) return;
-        this.expanded = expanded;
+        if (disclosure.isOpen() == expanded) return;
+        disclosure.setOpen(expanded);
         open = false;
         inputFocused = false;
         dragMode = DragMode.NONE;
         if (openPicker == this) openPicker = null;
         this.playDownSound(Minecraft.getInstance().getSoundManager());
-        onExpandedChanged.accept(expanded);
+        if (onExpandedChanged != null) onExpandedChanged.accept(expanded);
     }
 
     public void setLocked(boolean locked) {
@@ -245,9 +244,9 @@ public class ColorPicker extends AbstractWidget {
         this.inputFocused = false;
         hexSelected = false;
 
-        if (onExpandedChanged != null && mouseX >= getX() && mouseX < getX() + EditorStyle.DISCLOSURE_WIDTH
+        if (disclosure != null && mouseX >= getX() && mouseX < getX() + EditorStyle.DISCLOSURE_WIDTH
                 && mouseY >= getY() && mouseY < getY() + height) {
-            changeExpanded(!expanded);
+            changeExpanded(!disclosure.isOpen());
             return true;
         }
 
@@ -355,13 +354,13 @@ public class ColorPicker extends AbstractWidget {
                 return true;
             }
         }
-        if (visible && active && isFocused() && !open && onExpandedChanged != null) {
+        if (visible && active && isFocused() && !open && disclosure != null) {
             if (keyCode == 262 || keyCode == 263) {
                 changeExpanded(keyCode == 262);
                 return true;
             }
             if (keyCode == 257 || keyCode == 335 || keyCode == 32) {
-                changeExpanded(!expanded);
+                changeExpanded(!disclosure.isOpen());
                 return true;
             }
         }
@@ -459,51 +458,29 @@ public class ColorPicker extends AbstractWidget {
 
     private void renderMainButton(GuiGraphics context, int mouseX, int mouseY) {
         boolean hovered = mouseX >= this.getX() && mouseY >= this.getY() && mouseX < this.getX() + this.width && mouseY < this.getY() + this.height;
-        float targetAlpha = (hovered || open) ? 0.35f : 0.15f;
-
-        if (currentAlpha < targetAlpha) {
-            currentAlpha = Math.min(targetAlpha, currentAlpha + 0.05f);
-        } else if (currentAlpha > targetAlpha) {
-            currentAlpha = Math.max(targetAlpha, currentAlpha - 0.05f);
-        }
-
-        int alphaVal = (int) (currentAlpha * this.alpha * 255);
-        int textAlpha = (int) (this.alpha * 255);
-
-        boolean editor = EditorStyle.inEditor();
         boolean linked = locked && automaticColor != null;
-        if (editor) {
-            int bg = open || hovered && !linked ? 0xFFE1E1E1 : linked ? 0xFFB0B0B0 : 0xFFD5D5D5;
-            context.fill(getX(), getY(), getX() + width, getY() + height, bg);
-            context.fill(getX(), getY() + height - 1, getX() + width, getY() + height, 0xFF959595);
-        } else if (alphaVal > 0) {
-            fillRoundedRect(context, this.getX(), this.getY(), this.width, this.height, (alphaVal << 24) | 0xFFFFFF);
-        }
+        int background = linked ? 0xFFB0B0B0 : EditorStyle.PANEL_COLOR;
+        context.fill(getX(), getY(), getX() + width, getY() + height, background);
 
-        if (textAlpha > 0) {
-            int labelX = getX() + (onExpandedChanged == null ? 6 : EditorStyle.DISCLOSURE_WIDTH);
-            if (referenceColor != 0) {
-                int top = getY() + height / 2 - 5;
-                context.fill(labelX, top, labelX + 10, top + 10, 0xFF383838);
-                context.fill(labelX + 1, top + 1, labelX + 9, top + 9, referenceColor);
-                labelX += 14;
-            }
-            int labelRight = getX() + width - (automaticColor != null ? 54 : 38);
-            var textRenderer = Minecraft.getInstance().font;
-            int ink = editor ? (linked ? 0xFF515151 : 0xFF222222) : (textAlpha << 24) | 0xFFFFFF;
-            context.drawString(textRenderer, textRenderer.plainSubstrByWidth(getMessage().getString(), Math.max(0, labelRight - labelX)),
-                    labelX, getY() + (height - 8) / 2, ink, !editor);
-            if (onExpandedChanged != null) {
-                EditorStyle.disclosure(context, getX(), getY(), height, expanded,
-                        hovered && mouseX < getX() + EditorStyle.DISCLOSURE_WIDTH, ink);
-            }
+        int labelX = getX() + (disclosure == null ? 6 : EditorStyle.DISCLOSURE_WIDTH);
+        if (referenceColor != 0) {
+            int top = getY() + height / 2 - 5;
+            context.fill(labelX, top, labelX + 10, top + 10, 0xFF383838);
+            context.fill(labelX + 1, top + 1, labelX + 9, top + 9, referenceColor);
+            labelX += 14;
+        }
+        int labelRight = getX() + width - (automaticColor != null ? 54 : 38);
+        var textRenderer = Minecraft.getInstance().font;
+        int ink = linked ? 0xFF515151 : 0xFF222222;
+        context.drawString(textRenderer, textRenderer.plainSubstrByWidth(getMessage().getString(), Math.max(0, labelRight - labelX)),
+                labelX, getY() + (height - 8) / 2, ink, false);
+        if (disclosure != null) {
+            EditorStyle.disclosure(context, getX(), getY(), height, disclosure.progress(),
+                    hovered && mouseX < getX() + EditorStyle.DISCLOSURE_WIDTH, ink);
         }
 
         if (automaticColor != null) {
             int cx = getX() + width - 44;
-            if (hovered && Math.abs(mouseX - cx) < 10) {
-                context.fill(cx - 9, getY() + 1, cx + 9, getY() + height - 1, 0x66FFFFFF);
-            }
             EditorStyle.lock(context, cx, getY() + height / 2, locked);
         }
 
@@ -512,24 +489,22 @@ public class ColorPicker extends AbstractWidget {
         int previewX = swatchX();
         int previewY = swatchY();
 
-        if (editor) context.fill(previewX - 1, previewY - 1, previewX + previewWidth + 1, previewY + previewHeight + 1, 0xFF303030);
-        int combinedAlpha = Mth.clamp((int) (this.alpha * 255), 0, 255);
-        if (combinedAlpha > 0) {
-            try {
-                String hex = currentColor.startsWith("#") ? currentColor.substring(1) : currentColor;
-                if (hex.length() > 6) hex = hex.substring(hex.length() - 6);
-                int colorInt = (int) Long.parseLong(hex, 16);
-                int swatch = (combinedAlpha << 24) | (colorInt & 0xFFFFFF);
-                if (editor) {
-                    context.fill(previewX, previewY, previewX + previewWidth, previewY + previewHeight, swatch);
-                    if (linked && linkedTopColor != null) {
-                        int top = (combinedAlpha << 24) | (linkedTopColor.getAsInt() & 0xFFFFFF);
-                        context.fill(previewX, previewY, previewX + previewWidth, previewY + previewHeight / 2, top);
-                    }
-                } else fillRoundedRect(context, previewX, previewY, previewWidth, previewHeight, swatch);
-            } catch (Exception e) {
-                fillRoundedRect(context, previewX, previewY, previewWidth, previewHeight, (combinedAlpha << 24) | 0xFFFFFF);
+        if (!linked && (hovered || open)) {
+            context.renderOutline(previewX - 2, previewY - 2, previewWidth + 4, previewHeight + 4, 0xFFFFFFFF);
+        }
+        context.fill(previewX - 1, previewY - 1, previewX + previewWidth + 1, previewY + previewHeight + 1, 0xFF303030);
+        try {
+            String hex = currentColor.startsWith("#") ? currentColor.substring(1) : currentColor;
+            if (hex.length() > 6) hex = hex.substring(hex.length() - 6);
+            int colorInt = (int) Long.parseLong(hex, 16);
+            context.fill(previewX, previewY, previewX + previewWidth, previewY + previewHeight,
+                    0xFF000000 | (colorInt & 0xFFFFFF));
+            if (linked && linkedTopColor != null) {
+                context.fill(previewX, previewY, previewX + previewWidth, previewY + previewHeight / 2,
+                        0xFF000000 | (linkedTopColor.getAsInt() & 0xFFFFFF));
             }
+        } catch (Exception e) {
+            context.fill(previewX, previewY, previewX + previewWidth, previewY + previewHeight, 0xFFFFFFFF);
         }
     }
 
@@ -557,37 +532,33 @@ public class ColorPicker extends AbstractWidget {
         context.pose().pushPose();
         context.pose().translate(0, 0, 400);
 
-        int pickerAlpha = (int) (this.alpha * 255);
-        int bgAlpha = (int) (this.alpha * 89);
-        int inputBgAlpha = (int) (this.alpha * 64);
-
-        if (EditorStyle.inEditor()) EditorStyle.frame(context, px, py, PICKER_WIDTH, PICKER_HEIGHT, 0xFF383838);
-        else fillRoundedRect(context, px, py, PICKER_WIDTH, PICKER_HEIGHT, (bgAlpha << 24) | 0xFFFFFF);
+        EditorStyle.popupPanel(context, px, py, PICKER_WIDTH, PICKER_HEIGHT);
 
         for (int i = 0; i < sbSize; i++) {
             float s_val = (float) i / sbSize;
             int colorTop = Color.HSBtoRGB(h, s_val, 1.0f);
             int colorBottom = Color.HSBtoRGB(h, s_val, 0.0f);
-            context.fillGradient(sbX + i, sbY, sbX + i + 1, sbY + sbSize, (pickerAlpha << 24) | (colorTop & 0xFFFFFF), (pickerAlpha << 24) | (colorBottom & 0xFFFFFF));
+            context.fillGradient(sbX + i, sbY, sbX + i + 1, sbY + sbSize,
+                    0xFF000000 | (colorTop & 0xFFFFFF), 0xFF000000 | (colorBottom & 0xFFFFFF));
         }
 
         int markerX = sbX + (int) (s * sbSize);
         int markerY = sbY + (int) ((1.0f - v) * sbSize);
-        context.fill(markerX - 2, markerY - 2, markerX + 2, markerY + 2, (pickerAlpha << 24) | 0xFFFFFF);
-        context.fill(markerX - 1, markerY - 1, markerX + 1, markerY + 1, (pickerAlpha << 24) | 0x000000);
+        context.fill(markerX - 2, markerY - 2, markerX + 2, markerY + 2, 0xFFFFFFFF);
+        context.fill(markerX - 1, markerY - 1, markerX + 1, markerY + 1, 0xFF000000);
 
         for (int i = 0; i < sbSize; i++) {
             float h_val = (float) i / sbSize;
             int hueColor = Color.HSBtoRGB(h_val, 1.0f, 1.0f);
-            context.fill(sbX + i, hueY, sbX + i + 1, hueY + HUE_HEIGHT, (pickerAlpha << 24) | (hueColor & 0xFFFFFF));
+            context.fill(sbX + i, hueY, sbX + i + 1, hueY + HUE_HEIGHT, 0xFF000000 | (hueColor & 0xFFFFFF));
         }
 
         int hMarkerX = sbX + (int) (h * sbSize);
-        context.fill(hMarkerX - 1, hueY - 2, hMarkerX + 1, hueY + HUE_HEIGHT + 2, (pickerAlpha << 24) | 0xFFFFFF);
+        context.fill(hMarkerX - 1, hueY - 2, hMarkerX + 1, hueY + HUE_HEIGHT + 2, 0xFFFFFFFF);
 
         int inputWidth = getCopyX() - sbX - 2;
-        fillRoundedRect(context, sbX, inputY, inputWidth, INPUT_HEIGHT, (inputBgAlpha << 24) | 0x000000);
-        if (inputFocused) context.renderOutline(sbX, inputY, inputWidth, INPUT_HEIGHT, (pickerAlpha << 24) | 0xFFFFFF);
+        context.fill(sbX, inputY, sbX + inputWidth, inputY + INPUT_HEIGHT, 0xFF171717);
+        if (inputFocused) context.renderOutline(sbX, inputY, inputWidth, INPUT_HEIGHT, 0xFFFFFFFF);
 
         var font = Minecraft.getInstance().font;
         String displayText = hexInput;
@@ -598,7 +569,7 @@ public class ColorPicker extends AbstractWidget {
             displayText += "_";
         }
         context.drawString(font, font.plainSubstrByWidth(displayText, inputWidth - 3),
-                sbX + 2, inputY + 2, (pickerAlpha << 24) | 0xFFFFFF, false);
+                sbX + 2, inputY + 2, 0xFFFFFFFF, false);
         renderCopyButton(context, mouseX, mouseY);
         context.pose().popPose();
     }
@@ -609,8 +580,7 @@ public class ColorPicker extends AbstractWidget {
         boolean copied = Util.getMillis() < copiedUntil;
         EditorStyle.button(draw, x, y, COPY_WIDTH, INPUT_HEIGHT, true, hovered, copied);
         if (copied) {
-            for (int i = 0; i < 3; i++) draw.fill(x + 3 + i, y + 5 + i, x + 5 + i, y + 7 + i, 0xFFBCFF93);
-            for (int i = 0; i < 5; i++) draw.fill(x + 5 + i, y + 7 - i, x + 7 + i, y + 9 - i, 0xFFBCFF93);
+            PixelCheckIcon.draw(draw, x + 3, y + 2, 0xFFBCFF93);
         } else {
             draw.renderOutline(x + 3, y + 2, 6, 6, 0xFFFFFFFF);
             draw.fill(x + 5, y + 4, x + 11, y + 10, 0xFF414141);
@@ -623,24 +593,12 @@ public class ColorPicker extends AbstractWidget {
         }
     }
 
-    private void fillRoundedRect(GuiGraphics context, int x, int y, int width, int height, int color) {
-        int x1 = x;
-        int y1 = y;
-        int x2 = x + width;
-        int y2 = y + height;
-        context.fill(x1 + 2, y1, x2 - 2, y1 + 1, color);
-        context.fill(x1 + 1, y1 + 1, x2 - 1, y1 + 2, color);
-        context.fill(x1, y1 + 2, x2, y2 - 2, color);
-        context.fill(x1 + 1, y2 - 2, x2 - 1, y2 - 1, color);
-        context.fill(x1 + 2, y2 - 1, x2 - 2, y2, color);
-    }
-
     @Override
     protected void updateWidgetNarration(NarrationElementOutput builder) {
         this.defaultButtonNarrationText(builder);
-        if (onExpandedChanged != null) {
+        if (disclosure != null) {
             builder.add(net.minecraft.client.gui.narration.NarratedElementType.USAGE,
-                    Component.translatable(disclosureNarrationKey + (expanded ? ".collapse" : ".expand")));
+                    Component.translatable(disclosureNarrationKey + (disclosure.isOpen() ? ".collapse" : ".expand")));
         }
     }
 }

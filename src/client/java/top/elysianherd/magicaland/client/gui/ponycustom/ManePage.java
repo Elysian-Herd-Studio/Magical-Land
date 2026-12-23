@@ -10,6 +10,9 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
+import top.elysianherd.magicaland.client.gui.widget.DropdownAnimation;
+import top.elysianherd.magicaland.client.gui.widget.HorizontalTabBar;
+import top.elysianherd.magicaland.client.gui.widget.PixelCheckIcon;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 import top.elysianherd.magicaland.client.render.BodyPalette;
 import top.elysianherd.magicaland.client.render.ManeDye;
@@ -19,15 +22,23 @@ import top.elysianherd.magicaland.client.render.ManePalette.Part;
 
 public class ManePage implements PonyCustomPage {
     private static final String HOVER_GOLD = "#FFD234";
+    private final HorizontalTabBar partTabs = createPartTabs();
     private Part selectedPart = Part.FRONT;
-    private boolean streaksExpanded;
+    private final DropdownAnimation streaks = new DropdownAnimation();
     private int hoveredRegion = -1;
     private PonyCustomPageContext context;
+
+    private static HorizontalTabBar createPartTabs() {
+        Component[] labels = java.util.Arrays.stream(Part.values()).map(ManePartTabs::label).toArray(Component[]::new);
+        var tabs = new HorizontalTabBar(labels, labels.length, 0, 20);
+        tabs.setInverted(true);
+        return tabs;
+    }
 
     @Override
     public void onEnter() {
         selectedPart = Part.FRONT;
-        streaksExpanded = false;
+        streaks.reset();
         hoveredRegion = -1;
     }
 
@@ -40,7 +51,7 @@ public class ManePage implements PonyCustomPage {
     public ModelConfig previewConfig(ModelConfig config) {
         int region = hoveredRegion;
         hoveredRegion = -1;
-        if (!streaksExpanded || region < 0 || config == null || ColorPicker.openPicker != null) return config;
+        if (!streaks.isOpen() || region < 0 || config == null || ColorPicker.openPicker != null) return config;
         return ManeDye.previewRegion(config, selectedPart, region, HOVER_GOLD);
     }
 
@@ -56,7 +67,7 @@ public class ManePage implements PonyCustomPage {
         Part part = selectedPart;
         PonyStylePart stylePart = stylePart(part);
         list.addWidget(new Header(x, width, config, stylePart), SettingsList.Alignment.RIGHT);
-        list.addWidget(new ManePartTabs(x, width, part, config, next -> {
+        list.addWidget(new ManePartTabs(x, width, part, config, partTabs, next -> {
             context.focusPart(stylePart(next));
             if (selectedPart == next) return;
             selectedPart = next;
@@ -85,15 +96,11 @@ public class ManePage implements PonyCustomPage {
                     context.refreshKeepingScroll();
                 }), SettingsList.Alignment.RIGHT);
         boolean supportsStreaks = ManeDye.supports(config, part);
-        list.addWidget(new ManeColorRow(x, width, context, config, part, list, streaksExpanded,
-                supportsStreaks ? () -> {
-                    streaksExpanded = !streaksExpanded;
-                    hoveredRegion = -1;
-                    context.refreshKeepingScroll();
-                } : null), SettingsList.Alignment.RIGHT);
-        if (supportsStreaks && streaksExpanded) {
+        list.addWidget(new ManeColorRow(x, width, context, config, part, list,
+                supportsStreaks ? streaks : null), SettingsList.Alignment.RIGHT);
+        if (supportsStreaks) {
             int indent = width >= 160 ? 12 : 4;
-            addRegions(list, config, part, x + indent, width - indent);
+            list.addDropdown(streaks, () -> addRegions(list, config, part, x + indent, width - indent));
         }
         if (soft && !ManePalette.linked(config, part)) {
             addStop(context, list, config, part, false, x, width, 20);
@@ -147,7 +154,7 @@ public class ManePage implements PonyCustomPage {
             context.focusPart(part);
             ManeMirror.set(config, part, !ManeMirror.enabled(config, part));
             ModelManager.saveActiveModel();
-            if (part == PonyStylePart.TAIL && streaksExpanded) context.refreshKeepingScroll();
+            if (part == PonyStylePart.TAIL) context.refreshKeepingScroll();
         }
 
         @Override
@@ -161,7 +168,7 @@ public class ManePage implements PonyCustomPage {
             draw.fill(labelX - 15, y - 1, labelX - 4, y + 10, 0xFFFFFFFF);
             draw.fill(labelX - 15, y - 1, labelX - 5, y + 9, 0xFF35343B);
             draw.fill(labelX - 13, y + 1, labelX - 5, y + 9, 0xFF6E6D76);
-            if (ManeMirror.enabled(config, part)) draw.drawString(font, "✓", labelX - 13, y, 0xFFC5FF8C);
+            if (ManeMirror.enabled(config, part)) PixelCheckIcon.draw(draw, labelX - 14, y + 1, 0xFFC5FF8C);
         }
 
         @Override

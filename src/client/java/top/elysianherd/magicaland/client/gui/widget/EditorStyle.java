@@ -1,28 +1,84 @@
 package top.elysianherd.magicaland.client.gui.widget;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import com.mojang.math.Axis;
 
 public final class EditorStyle {
-    public interface StyledScreen {}
+    public static final int PANEL_COLOR = 0xFFC6C6C6;
+    public static final int BUTTON_HOVER_COLOR = 0xFF717A9B;
+    private static final int OUTLINE = 0xFF161616;
+    private static final int FOCUS_OUTLINE = 0xFFFFE397;
+    private static final int SHADOW = 0xFF555555;
+
     private EditorStyle() {}
 
-    static boolean inEditor() {
-        return Minecraft.getInstance().screen instanceof StyledScreen;
+    public static void enablePanelScissor(GuiGraphics draw, int left, int top, int right, int bottom) {
+        // 面板平移时，裁剪框仍使用屏幕坐标。
+        int offset = Math.round(draw.pose().last().pose().m30());
+        draw.enableScissor(left + offset, top, right + offset, bottom);
     }
 
     public static void frame(GuiGraphics draw, int x, int y, int w, int h, int color) {
+        frame(draw, x, y, w, h, color, false);
+    }
+
+    public static void frameWithTopTabs(GuiGraphics draw, int x, int y, int w, int h) {
+        frame(draw, x, y, w, h, PANEL_COLOR, true);
+    }
+
+    private static void frame(GuiGraphics draw, int x, int y, int w, int h, int color, boolean squareTop) {
         int r = x + w, b = y + h;
-        draw.fill(x + 2, y, r - 2, b, 0xFF161616);
-        draw.fill(x, y + 2, r, b - 2, 0xFF161616);
-        draw.fill(x + 1, y + 1, r - 1, b - 1, 0xFF555555);
-        draw.fill(x + 1, y + 1, r - 3, b - 3, 0xFFF7F7F7);
-        draw.fill(x + 3, y + 3, r - 3, b - 3, color);
+        draw.fill(x + 2, y, r - 2, b, OUTLINE);
+        draw.fill(x, squareTop ? y : y + 2, r, b - 2, OUTLINE);
+        draw.fill(x + 1, y + 1, r - 1, b - 1, SHADOW);
+        surface(draw, x, y, r - 3, b - 3, color);
+    }
+
+    public static void sideTab(GuiGraphics draw, int x, int y, int right, int height,
+            boolean selected, boolean hovered, boolean focused) {
+        int bottom = y + height;
+        int edge = selected ? right : right - 1;
+        int outline = focused ? FOCUS_OUTLINE : OUTLINE;
+        draw.fill(x + 2, y, edge, bottom, outline);
+        draw.fill(x, y + 2, edge, bottom - 2, outline);
+        draw.fill(x + 1, y + 1, edge, bottom - 1, SHADOW);
+        surface(draw, x, y, selected ? edge + 2 : edge, bottom - 3, tabColor(selected, hovered));
+    }
+
+    public static void topTab(GuiGraphics draw, int x, int y, int right, int height,
+            boolean selected, boolean hovered, boolean focused) {
+        int bottom = y + height;
+        int edge = selected ? bottom : bottom - 1;
+        int outline = focused ? FOCUS_OUTLINE : OUTLINE;
+        draw.fill(x + 2, y, right - 2, edge, outline);
+        draw.fill(x, y + 2, right, edge, outline);
+        draw.fill(x + 1, y + 1, right - 1, edge, SHADOW);
+        surface(draw, x, y, right - 3, selected ? edge + 2 : edge, tabColor(selected, hovered));
+    }
+
+    private static int tabColor(boolean selected, boolean hovered) {
+        return selected ? PANEL_COLOR : hovered ? 0xFFA6B0C5 : 0xFF888888;
+    }
+
+    private static void surface(GuiGraphics draw, int x, int y, int right, int bottom, int color) {
+        draw.fill(x + 1, y + 1, right, bottom, 0xFFF7F7F7);
+        draw.fill(x + 3, y + 3, right, bottom, color);
+    }
+
+    public static void popupPanel(GuiGraphics draw, int x, int y, int w, int h) {
+        draw.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xDD0D0C0D);
+        draw.fill(x, y, x + w, y + h, 0xF21D1A1C);
+        draw.renderOutline(x, y, w, h, 0xFF665E58);
     }
 
     public static void button(GuiGraphics draw, int x, int y, int w, int h, boolean active, boolean hover, boolean selected) {
-        int fill = !active ? 0xFF474747 : selected ? 0xFF50793D : hover ? 0xFF717A9B : 0xFF686868;
-        draw.fill(x, y, x + w, y + h, active && hover ? 0xFFFFFFFF : 0xFF1C1C1C);
+        button(draw, x, y, w, h, active, hover, selected, hover);
+    }
+
+    public static void button(GuiGraphics draw, int x, int y, int w, int h,
+            boolean active, boolean hover, boolean selected, boolean highlightOutline) {
+        int fill = !active ? 0xFF474747 : selected ? 0xFF50793D : hover ? BUTTON_HOVER_COLOR : 0xFF686868;
+        draw.fill(x, y, x + w, y + h, active && highlightOutline ? 0xFFFFFFFF : 0xFF1C1C1C);
         draw.fill(x + 1, y + 1, x + w - 1, y + h - 1, active ? 0xFF343434 : 0xFF363636);
         draw.fill(x + 1, y + 1, x + w - 2, y + h - 2, active ? selected ? 0xFF9ECC75 : 0xFFAEAEAE : 0xFF676767);
         draw.fill(x + 2, y + 2, x + w - 2, y + h - 2, fill);
@@ -39,13 +95,17 @@ public final class EditorStyle {
 
     public static final int DISCLOSURE_WIDTH = 18;
 
-    public static void disclosure(GuiGraphics draw, int left, int top, int height, boolean expanded,
+    public static void disclosure(GuiGraphics draw, int left, int top, int height, float progress,
             boolean hovered, int color) {
-        if (hovered) draw.fill(left + 2, top + 2, left + DISCLOSURE_WIDTH - 2, top + height - 2, 0x40FFFFFF);
-        int x = left + 6, y = top + height / 2;
-        for (int i = 0; i < 4; i++) {
-            if (expanded) draw.fill(x + i, y - 2 + i, x + 7 - i, y - 1 + i, color);
-            else draw.fill(x + i, y - 3 + i, x + i + 1, y + 4 - i, color);
+        if (hovered) draw.fill(left + 2, top + 2, left + DISCLOSURE_WIDTH - 2, top + height - 2, 0xFFC2C2C2);
+        var matrices = draw.pose();
+        matrices.pushPose();
+        try {
+            matrices.translate(left + DISCLOSURE_WIDTH / 2, top + height / 2 + 1, 0);
+            matrices.mulPose(Axis.ZP.rotationDegrees(progress * 90));
+            for (int i = 0; i < 4; i++) draw.fill(i - 3, i - 4, i - 2, 3 - i, color);
+        } finally {
+            matrices.popPose();
         }
     }
 

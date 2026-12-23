@@ -11,6 +11,7 @@ import org.lwjgl.glfw.GLFW;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
+import top.elysianherd.magicaland.client.gui.widget.HorizontalTabBar;
 import top.elysianherd.magicaland.cutiemark.CutieMarkData;
 import static top.elysianherd.magicaland.client.gui.ponycustom.CutieMarkPage.tr;
 
@@ -19,6 +20,7 @@ final class CutieMarkTabs extends AbstractWidget {
     private static final int SIZE = CutieMarkData.SIZE;
     private final ModelConfig config;
     private final PixelCanvasHistory editor;
+    private final HorizontalTabBar sideTabs;
     private final Consumer<Boolean> focusSide;
     private final Runnable toggleLink;
     private final String[] data = new String[2];
@@ -26,11 +28,12 @@ final class CutieMarkTabs extends AbstractWidget {
     private int cursor;
     private int lastTip = -1;
 
-    CutieMarkTabs(int x, int width, ModelConfig config, PixelCanvasHistory editor,
+    CutieMarkTabs(int x, int width, ModelConfig config, PixelCanvasHistory editor, HorizontalTabBar sideTabs,
             Consumer<Boolean> focusSide, Runnable toggleLink) {
         super(x, 0, width, 20, tr(editor.left() ? "left" : "right"));
         this.config = config;
         this.editor = editor;
+        this.sideTabs = sideTabs;
         this.focusSide = focusSide;
         this.toggleLink = toggleLink;
         cursor = editor.left() ? 0 : 1;
@@ -76,6 +79,9 @@ final class CutieMarkTabs extends AbstractWidget {
     }
 
     @Override public boolean mouseClicked(double x, double y, int button) {
+        initSideTabs();
+        if (sideTabs.mouseClicked(x, y, button,
+                active && visible && ColorPicker.openPicker == null, this::activate)) return true;
         int i = at(x, y);
         if (button != 0 || i < 0) return false;
         activate(i);
@@ -96,10 +102,11 @@ final class CutieMarkTabs extends AbstractWidget {
 
     @Override public void renderWidget(GuiGraphics draw, int mouseX, int mouseY, float delta) {
         int over = at(mouseX, mouseY), y = getY();
-        for (int i = 0; i < LOCK; i++) {
-            EditorStyle.tab(draw, left(i), y, right(i), over == i, editor.left() == (i == 0));
-            drawSide(draw, i, y);
-        }
+        initSideTabs();
+        sideTabs.render(draw, mouseX, mouseY,
+                active && visible && ColorPicker.openPicker == null,
+                (context, font, name, index, left, top, cellWidth, color) ->
+                        drawSide(context, index, name, left, top, cellWidth, color));
         EditorStyle.button(draw, left(LOCK), y, 20, 20, active, over == LOCK, !editor.linked());
         EditorStyle.lock(draw, left(LOCK) + 10, y + 10, editor.linked());
         EditorStyle.button(draw, left(MIRROR), y, 20, 20, active, over == MIRROR, false);
@@ -112,13 +119,15 @@ final class CutieMarkTabs extends AbstractWidget {
         if (isFocused() && over < 0) draw.renderOutline(left(cursor), y, right(cursor) - left(cursor), height, 0xFFFFFFFF);
     }
 
-    private void drawSide(GuiGraphics draw, int i, int y) {
+    private void initSideTabs() {
+        sideTabs.init(getX(), getY(), Math.max(1, (width - 46) / 2), editor.left() ? 0 : 1);
+    }
+
+    private void drawSide(GuiGraphics draw, int i, Component name, int left, int y, int available, int color) {
         var font = Minecraft.getInstance().font;
-        Component name = label(i);
-        int available = right(i) - left(i);
         int textWidth = font.width(name);
         boolean showPreview = available >= SIZE + 6 + textWidth;
-        int x = left(i) + (available - textWidth - (showPreview ? SIZE + 4 : 0)) / 2;
+        int x = left + (available - textWidth - (showPreview ? SIZE + 4 : 0)) / 2;
         if (showPreview) {
             String current = config.cutieMarkData(i == 0);
             if (!current.equals(data[i])) {
@@ -128,14 +137,14 @@ final class CutieMarkTabs extends AbstractWidget {
             draw.fill(x - 1, y + 2, x + SIZE + 1, y + 4 + SIZE, 0xFF534F52);
             draw.fill(x, y + 3, x + SIZE, y + 3 + SIZE, 0xFF929297);
             for (int k = 0; k < previews[i].length; k++) {
-                int color = previews[i][k];
-                if (color == 0) continue;
+                int pixelColor = previews[i][k];
+                if (pixelColor == 0) continue;
                 int px = x + k % SIZE, py = y + 3 + k / SIZE;
-                draw.fill(px, py, px + 1, py + 1, color);
+                draw.fill(px, py, px + 1, py + 1, pixelColor);
             }
             x += SIZE + 4;
         }
-        draw.drawString(font, name, x, y + 5, 0xFF343138, false);
+        draw.drawString(font, name, x, y + 6, color, false);
     }
 
     private static void drawMirror(GuiGraphics draw, int x, int y) {

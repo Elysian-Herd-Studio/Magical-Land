@@ -56,10 +56,7 @@ public final class AppearanceTab extends AbstractButton {
         int left = getX() + (selected ? 0 : 2);
         int right = getX() + width;
         int y = getY();
-        EditorStyle.frame(context, left, y, right - left, height,
-                selected ? 0xFFC6C6C6 : isHoveredOrFocused() ? 0xFFA6B0C5 : 0xFF888888);
-        if (selected) context.fill(right - 3, y + 3, right + 2, y + height - 3, 0xFFC6C6C6);
-        if (isFocused()) context.renderOutline(left, y, right - left, height, 0xFFFFE397);
+        EditorStyle.sideTab(context, left, y, right, height, selected, isHoveredOrFocused(), isFocused());
 
         int cell = icon.ordinal();
         if (icon == Icon.CUTIE_MARK) {

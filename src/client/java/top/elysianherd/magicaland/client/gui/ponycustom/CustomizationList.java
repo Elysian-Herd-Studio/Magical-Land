@@ -5,6 +5,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.Util;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
+import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 
 public final class CustomizationList extends SettingsList {
@@ -30,7 +31,7 @@ public final class CustomizationList extends SettingsList {
             if (entry.widget instanceof StyleGridWidget grid) grid.setViewport(bounds.y(), bounds.bottom());
             if (entry.widget instanceof PixelCanvasWidget canvas) canvas.setViewport(bounds.y(), bounds.bottom());
         }
-        context.enableScissor(bounds.x(), getY(), bounds.right(), getBottom());
+        EditorStyle.enablePanelScissor(context, bounds.x(), getY(), bounds.right(), getBottom());
         try {
             super.renderWidget(context, dragColor == null ? mouseX : -1, mouseY, delta);
         } finally {
@@ -41,7 +42,9 @@ public final class CustomizationList extends SettingsList {
     private ColorPicker swatchAt(double x, double y) {
         if (!bounds.contains(x, y) || y < getY() || y >= getBottom() || ColorPicker.openPicker != null) return null;
         for (int i = 0; i < children().size(); i++) {
-            var widget = children().get(i).widget;
+            Entry entry = children().get(i);
+            if (!entry.isInteractive()) continue;
+            var widget = entry.widget;
             int rowY = getRowTop(i);
             if (rowY > y) break;
             if (y >= rowY + widget.getHeight() || widget.getY() != rowY) continue;
@@ -130,7 +133,7 @@ public final class CustomizationList extends SettingsList {
             draw.pose().pushPose();
             draw.pose().translate(0, 0, 400);
             if (allowed) {
-                draw.enableScissor(bounds.x(), getY(), bounds.right(), getBottom());
+                EditorStyle.enablePanelScissor(draw, bounds.x(), getY(), bounds.right(), getBottom());
                 target.outlineSwatch(draw, 0xFFFFD234);
                 draw.disableScissor();
             }

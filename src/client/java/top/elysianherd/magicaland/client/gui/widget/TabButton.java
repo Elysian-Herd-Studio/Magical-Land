@@ -36,10 +36,9 @@ public class TabButton extends AbstractButton {
         boolean isSelected = !this.active;
 
         int textColor = isSelected ? 0xFFFFFFFF : (hovered ? 0xFFDDDDDD : 0xFFAAAAAA);
-
         int textX = this.getX() + 8;
 
-        context.drawString(Minecraft.getInstance().font, this.getMessage(),
+        context.drawString(Minecraft.getInstance().font, getMessage(),
                 textX, this.getY() + (this.height - 8) / 2, textColor);
     }
 }

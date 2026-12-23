@@ -7,18 +7,23 @@ import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.ContainerObjectSelectionList;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class SettingsList extends ContainerObjectSelectionList<SettingsList.Entry> {
-    private long lastInteractionTime = 0;
-    private double lastScrollAmount = 0.0;
-    private long lastRenderTime = 0;
-    private float scrollbarAlpha = 0.0f;
+    private record Dropdown(DropdownAnimation animation, int first, int end) {}
+
+    private final List<Dropdown> dropdowns = new ArrayList<>();
     private double targetScrollAmount = 0.0;
     private boolean isDraggingScrollbar = false;
+    private boolean focusRedirected;
     private final int originalTop;
     private final int originalBottom;
+    private Map<Toggle.AnimationId, Float> toggleAnimations = Map.of();
+    private final Map<String, Integer> toggleOccurrences = new HashMap<>();
 
     public SettingsList(Minecraft minecraftClient, int width, int top, int bottom,
             int itemHeight) {
@@ -46,15 +51,73 @@ public class SettingsList extends ContainerObjectSelectionList<SettingsList.Entr
     }
 
     public void addWidget(AbstractWidget widget) {
+        prepareAnimation(widget);
         this.addEntry(new Entry(widget, this, Alignment.CENTER));
     }
 
     public void addWidget(AbstractWidget widget, Alignment alignment) {
+        prepareAnimation(widget);
         this.addEntry(new Entry(widget, this, alignment));
     }
 
+    public void addDropdown(DropdownAnimation animation, Runnable addRows) {
+        int first = children().size();
+        addRows.run();
+        Dropdown dropdown = new Dropdown(animation, first, children().size());
+        for (int i = first; i < dropdown.end; i++) children().get(i).dropdown = animation;
+        dropdowns.add(dropdown);
+        updateDropdown(dropdown);
+    }
+
+    private void updateDropdown(Dropdown dropdown) {
+        int height = 0;
+        for (int i = dropdown.first; i < dropdown.end; i++) height += fullRowHeight(i);
+        int remaining = Math.round(height * dropdown.animation.progress());
+        for (int i = dropdown.first; i < dropdown.end; i++) {
+            Entry entry = children().get(i);
+            int full = fullRowHeight(i);
+            entry.visibleHeight = Math.min(full, Math.max(0, remaining));
+            if (!dropdown.animation.isOpen()) {
+                if (entry.getFocused() != null) entry.setFocused(null);
+                if (entry == getFocused()) setFocused(null);
+            }
+            remaining -= full;
+        }
+    }
+
+    private void prepareAnimation(AbstractWidget widget) {
+        if (widget instanceof Toggle toggle) {
+            String key = toggle.animationKey();
+            int occurrence = toggleOccurrences.merge(key, 1, Integer::sum) - 1;
+            Float position = toggleAnimations.get(new Toggle.AnimationId(key, occurrence));
+            if (position != null) toggle.restoreAnimationPosition(position);
+        }
+    }
+
+    public Map<Toggle.AnimationId, Float> captureToggleAnimations() {
+        Map<Toggle.AnimationId, Float> positions = new HashMap<>();
+        Map<String, Integer> occurrences = new HashMap<>();
+        for (Entry entry : children()) {
+            if (!(entry.widget instanceof Toggle toggle)) continue;
+            String key = toggle.animationKey();
+            int occurrence = occurrences.merge(key, 1, Integer::sum) - 1;
+            positions.put(new Toggle.AnimationId(key, occurrence), toggle.animationPosition());
+        }
+        return Map.copyOf(positions);
+    }
+
+    public void setToggleAnimations(Map<Toggle.AnimationId, Float> animations) {
+        toggleAnimations = Map.copyOf(animations);
+        toggleOccurrences.clear();
+    }
+
+    private int fullRowHeight(int index) {
+        return Math.max(itemHeight, children().get(index).layoutHeight() + 4);
+    }
+
     private int rowHeight(int index) {
-        return Math.max(itemHeight, children().get(index).widget.getHeight() + 4);
+        Entry entry = children().get(index);
+        return entry.dropdown == null ? fullRowHeight(index) : entry.visibleHeight;
     }
 
     private int rowOffset(int index) {
@@ -83,11 +146,23 @@ public class SettingsList extends ContainerObjectSelectionList<SettingsList.Entr
         }
     }
 
+    public void focusWidget(AbstractWidget widget) {
+        for (Entry entry : children()) {
+            if (entry.widget != widget) continue;
+            Entry previous = getFocused();
+            if (previous != null && previous != entry) previous.setFocused(null);
+            entry.setFocused(widget);
+            setFocused(entry);
+            focusRedirected = true;
+            return;
+        }
+    }
+
     @Override
     protected void ensureVisible(Entry entry) {
         // 大型缩略图池自行定位选中卡片，不把整池反复拉回顶部。
-        if (entry.widget.getHeight() <= itemHeight)
-            ensureWidgetAreaVisible(entry.widget, 0, entry.widget.getHeight());
+        if (entry.layoutHeight() <= itemHeight)
+            ensureWidgetAreaVisible(entry.widget, 0, entry.layoutHeight());
     }
 
     @Override
@@ -98,18 +173,21 @@ public class SettingsList extends ContainerObjectSelectionList<SettingsList.Entr
 
     @Override
     protected void renderListItems(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        int rowY = getRowTop(0);
         for (int i = 0; i < children().size(); i++) {
-            int rowY = getRowTop(i);
-            if (rowY >= getBottom() || rowY + rowHeight(i) <= getY()) continue;
-            children().get(i).render(context, i, rowY, getRowLeft(), getRowWidth(), rowHeight(i) - 4,
-                    mouseX, mouseY, isMouseOver(mouseX, mouseY) && mouseY >= rowY && mouseY < rowY + rowHeight(i), delta);
+            if (rowY >= getBottom()) break;
+            int height = rowHeight(i);
+            if (height > 0 && rowY + height > getY()) {
+                children().get(i).render(context, i, rowY, getRowLeft(), getRowWidth(), height - 4,
+                        mouseX, mouseY, isMouseOver(mouseX, mouseY) && mouseY >= rowY && mouseY < rowY + height, delta);
+            }
+            rowY += height;
         }
     }
 
     public void restoreScrollAmount(double amount) {
         this.setScrollAmount(amount);
         this.targetScrollAmount = this.getScrollAmount();
-        this.lastScrollAmount = this.targetScrollAmount;
     }
 
     @Override
@@ -119,28 +197,12 @@ public class SettingsList extends ContainerObjectSelectionList<SettingsList.Entr
 
     @Override
     protected int getScrollbarPosition() {
-        return this.getX() + this.width - 6;
-    }
-
-    private void renderRoundedScrollbar(GuiGraphics context, int x, int y, int width, int height, float alpha) {
-        if (alpha <= 0.01f)
-            return;
-
-        int alphaInt = (int) (alpha * 255.0f);
-        int color = (alphaInt << 24) | 0x00C0C0C0;
-
-        int x1 = x;
-        int y1 = y;
-        int x2 = x + width;
-        int y2 = y + height;
-
-        context.fill(x1 + 1, y1, x2 - 1, y1 + 1, color);
-        context.fill(x1, y1 + 1, x2, y2 - 1, color);
-        context.fill(x1 + 1, y2 - 1, x2 - 1, y2, color);
+        return getX() + this.width - 6;
     }
 
     @Override
     public void renderWidget(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        for (Dropdown dropdown : dropdowns) updateDropdown(dropdown);
         this.targetScrollAmount = net.minecraft.util.Mth.clamp(this.targetScrollAmount, 0.0,
                 this.getMaxScroll());
         if (Math.abs(this.targetScrollAmount - this.getScrollAmount()) > 0.1) {
@@ -152,48 +214,26 @@ public class SettingsList extends ContainerObjectSelectionList<SettingsList.Entr
         }
 
         context.pose().pushPose();
-        this.renderListItems(context, mouseX, mouseY, delta);
-        context.pose().popPose();
+        try {
+            this.renderListItems(context, mouseX, mouseY, delta);
+        } finally {
+            context.pose().popPose();
+        }
 
         int maxScroll = this.getMaxScroll();
         if (maxScroll > 0) {
-            long currentTime = System.currentTimeMillis();
-            long deltaMs = currentTime - (this.lastRenderTime == 0 ? currentTime : this.lastRenderTime);
-            this.lastRenderTime = currentTime;
-
             int i = this.getScrollbarPosition();
-
-            boolean isHovering = mouseX >= i - 20 && mouseX <= i + 26 && mouseY >= this.getY() && mouseY <= this.getBottom();
-            boolean isScrolling = Math.abs(this.getScrollAmount() - this.lastScrollAmount) > 0.01;
-
-            if (isHovering || isScrolling) {
-                this.lastInteractionTime = currentTime;
+            int j = (int) ((float) getHeight() * (float) getHeight()
+                    / (float) this.getMaxPosition());
+            j = net.minecraft.util.Mth.clamp(j, 32, getHeight() - 8);
+            int k = (int) this.getScrollAmount() * (getHeight() - j) / maxScroll + getY();
+            if (k < getY()) {
+                k = getY();
             }
-            this.lastScrollAmount = this.getScrollAmount();
-
-            long timeSinceLastInteraction = currentTime - this.lastInteractionTime;
-
-            if (timeSinceLastInteraction < 1000) {
-                this.scrollbarAlpha = Math.min(1.0f, this.scrollbarAlpha + deltaMs / 200.0f);
-            } else {
-                this.scrollbarAlpha = Math.max(0.0f, this.scrollbarAlpha - deltaMs / 500.0f);
-            }
-
-            if (this.scrollbarAlpha > 0.0f || EditorStyle.inEditor()) {
-                int j = (int) ((float) (getHeight()) * (float) (getHeight())
-                        / (float) this.getMaxPosition());
-                j = net.minecraft.util.Mth.clamp(j, 32, getHeight() - 8);
-                int k = (int) this.getScrollAmount() * (getHeight() - j) / maxScroll + this.getY();
-                if (k < this.getY()) {
-                    k = this.getY();
-                }
-                if (EditorStyle.inEditor()) {
-                    context.fill(i, getY(), i + 6, getBottom(), 0xFF474747);
-                    context.fill(i, k, i + 6, k + j, 0xFF222222);
-                    context.fill(i + 1, k + 1, i + 5, k + j - 1, 0xFFEBEBEB);
-                    context.fill(i + 2, k + 2, i + 5, k + j - 1, 0xFF989898);
-                } else this.renderRoundedScrollbar(context, i, k, 6, j, this.scrollbarAlpha);
-            }
+            context.fill(i, getY(), i + 6, getBottom(), 0xFF474747);
+            context.fill(i, k, i + 6, k + j, 0xFF222222);
+            context.fill(i + 1, k + 1, i + 5, k + j - 1, 0xFFEBEBEB);
+            context.fill(i + 2, k + 2, i + 5, k + j - 1, 0xFF989898);
         }
     }
 
@@ -208,16 +248,27 @@ public class SettingsList extends ContainerObjectSelectionList<SettingsList.Entr
             }
         }
         if (!isMouseOver(mouseX, mouseY)) return false;
-        for (int index = 0; index < children().size(); index++) {
+        int rowY = getRowTop(0);
+        for (int index = 0; index < children().size() && mouseY >= rowY; index++) {
+            int height = rowHeight(index);
+            if (mouseY >= rowY + height) {
+                rowY += height;
+                continue;
+            }
             Entry entry = children().get(index);
-            int rowY = getRowTop(index);
-            if (mouseY < rowY || mouseY >= rowY + rowHeight(index)) continue;
+            if (!entry.isInteractive()) return false;
             entry.position(getRowLeft(), rowY, getRowWidth());
+            focusRedirected = false;
             if (entry.mouseClicked(mouseX, mouseY, button)) {
-                setFocused(entry);
+                if (focusRedirected) {
+                    if (getFocused() != entry) entry.setFocused(null);
+                } else {
+                    setFocused(entry);
+                }
                 if (button == 0) setDragging(true);
                 return true;
             }
+            return false;
         }
         return false;
     }
@@ -247,7 +298,7 @@ public class SettingsList extends ContainerObjectSelectionList<SettingsList.Entr
         if (this.isDraggingScrollbar) {
             int maxScroll = this.getMaxScroll();
             if (maxScroll > 0) {
-                int j = (int) ((float) (getHeight()) * (float) (getHeight())
+                int j = (int) ((float) getHeight() * (float) getHeight()
                         / (float) this.getMaxPosition());
                 j = net.minecraft.util.Mth.clamp(j, 32, getHeight() - 8);
                 double d = Math.max(1.0, maxScroll / (double) (getHeight() - j));
@@ -260,6 +311,7 @@ public class SettingsList extends ContainerObjectSelectionList<SettingsList.Entr
 
         GuiEventListener focused = this.getFocused();
         if (focused instanceof Entry entry) {
+            if (!entry.isInteractive()) return false;
             if (entry.widget.mouseDragged(mouseX, mouseY, button, deltaX, deltaY)) {
                 return true;
             }
@@ -276,6 +328,8 @@ public class SettingsList extends ContainerObjectSelectionList<SettingsList.Entr
         public final AbstractWidget widget;
         private final SettingsList parent;
         private final Alignment alignment;
+        private DropdownAnimation dropdown;
+        private int visibleHeight;
 
         public Entry(AbstractWidget widget, SettingsList parent) {
             this(widget, parent, Alignment.CENTER);
@@ -287,14 +341,22 @@ public class SettingsList extends ContainerObjectSelectionList<SettingsList.Entr
             this.alignment = alignment;
         }
 
+        private int layoutHeight() {
+            return widget instanceof SettingsTextField field ? field.layoutHeight() : widget.getHeight();
+        }
+
+        public boolean isInteractive() {
+            return dropdown == null || dropdown.isOpen() && visibleHeight >= layoutHeight();
+        }
+
         @Override
         public List<? extends GuiEventListener> children() {
-            return Collections.singletonList(this.widget);
+            return isInteractive() ? Collections.singletonList(widget) : Collections.emptyList();
         }
 
         @Override
         public List<? extends NarratableEntry> narratables() {
-            return Collections.singletonList(this.widget);
+            return isInteractive() ? Collections.singletonList(widget) : Collections.emptyList();
         }
 
         private void position(int x, int y, int entryWidth) {
@@ -305,32 +367,21 @@ public class SettingsList extends ContainerObjectSelectionList<SettingsList.Entr
 
         @Override
         public boolean isMouseOver(double x, double y) {
-            return parent.isMouseOver(x, y) && widget.isMouseOver(x, y);
+            return isInteractive() && parent.isMouseOver(x, y) && widget.isMouseOver(x, y);
         }
 
         @Override
         public void render(GuiGraphics context, int index, int y, int x, int entryWidth, int entryHeight, int mouseX,
                 int mouseY, boolean hovered, float tickDelta) {
             position(x, y, entryWidth);
-
-            int widgetTop = y;
-            int widgetBottom = y + this.widget.getHeight();
-
-            int fadeDistance = 15;
-            float alpha = 1.0f;
-
-            if (EditorStyle.inEditor() || widget.getHeight() > parent.itemHeight) {
-                alpha = 1;
-            } else if (widgetTop < this.parent.getY()) {
-                alpha = Math.max(0.0f, 1.0f - (float) (this.parent.getY() - widgetTop) / fadeDistance);
-            } else if (widgetBottom > this.parent.getBottom()) {
-                alpha = Math.max(0.0f, 1.0f - (float) (widgetBottom - this.parent.getBottom()) / fadeDistance);
+            boolean clip = dropdown != null && visibleHeight < layoutHeight();
+            boolean interactive = isInteractive();
+            if (clip) EditorStyle.enablePanelScissor(context, x, y, x + entryWidth, y + visibleHeight);
+            try {
+                widget.render(context, interactive ? mouseX : -1, interactive ? mouseY : -1, tickDelta);
+            } finally {
+                if (clip) context.disableScissor();
             }
-
-            float finalAlpha = alpha < 0.01f ? 0.0f : alpha;
-            this.widget.setAlpha(finalAlpha);
-
-            this.widget.render(context, mouseX, mouseY, tickDelta);
         }
     }
 }

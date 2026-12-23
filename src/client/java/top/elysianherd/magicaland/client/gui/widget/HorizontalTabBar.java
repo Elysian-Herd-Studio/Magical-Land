@@ -2,10 +2,17 @@ package top.elysianherd.magicaland.client.gui.widget;
 
 import java.util.function.IntConsumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 public final class HorizontalTabBar {
+    @FunctionalInterface
+    public interface LabelRenderer {
+        void render(GuiGraphics context, Font renderer, Component label, int index,
+                int left, int top, int cellWidth, int color);
+    }
+
     private final Component[] labels;
     private int columns;
     private final int gap;
@@ -14,10 +21,11 @@ public final class HorizontalTabBar {
     private int y;
     private int cellWidth;
     private int selected;
+    private boolean inverted;
     private float indicatorX = -1;
     private float indicatorY = -1;
-    private float targetX = -1;
-    private float targetY = -1;
+    private int indicatorColumns = -1;
+    private int indicatorCellWidth = -1;
 
     public HorizontalTabBar(Component[] labels, int columns, int gap, int rowHeight) {
         this.labels = labels.clone();
@@ -27,43 +35,59 @@ public final class HorizontalTabBar {
     }
 
     public void setColumns(int columns) {
-        this.columns = Math.max(1, columns);
+        int next = Math.max(1, columns);
+        if (this.columns != next) resetIndicator();
+        this.columns = next;
+    }
+
+    public void setInverted(boolean inverted) {
+        this.inverted = inverted;
     }
 
     public void init(int x, int y, int cellWidth, int selected) {
         this.x = x;
         this.y = y;
         this.cellWidth = Math.max(1, cellWidth);
+        if (indicatorColumns != columns || indicatorCellWidth != this.cellWidth) {
+            resetIndicator();
+            indicatorColumns = columns;
+            indicatorCellWidth = this.cellWidth;
+        }
         setSelected(selected);
     }
 
     public void setSelected(int selected) {
-        this.selected = Math.max(0, Math.min(labels.length - 1, selected));
+        this.selected = Math.max(-1, Math.min(labels.length - 1, selected));
     }
 
     public void resetIndicator() {
         indicatorX = -1;
         indicatorY = -1;
-        targetX = -1;
-        targetY = -1;
     }
 
     public void render(GuiGraphics context, int mouseX, int mouseY, boolean enabled) {
+        render(context, mouseX, mouseY, enabled, (draw, renderer, label, index, left, top, cellWidth, color) -> {
+            int textX = left + (cellWidth - renderer.width(label)) / 2;
+            draw.drawString(renderer, label, textX, top + 6, color, false);
+        });
+    }
+
+    public void render(GuiGraphics context, int mouseX, int mouseY, boolean enabled, LabelRenderer labelRenderer) {
         var textRenderer = Minecraft.getInstance().font;
         for (int i = 0; i < labels.length; i++) {
             int left = left(i);
             int top = top(i);
             boolean hovered = enabled && mouseX >= left && mouseX < left + cellWidth
                     && mouseY >= top && mouseY < top + rowHeight;
-            int color = !enabled ? 0xFF555555 : i == selected ? 0xFFFFFFFF : hovered ? 0xFFCCCCCC : 0xFF777777;
-            int textX = left + (cellWidth - textRenderer.width(labels[i])) / 2;
-            context.drawString(textRenderer, labels[i], textX, top + 6, color, false);
+            int color = !enabled ? inverted ? 0xFF888888 : 0xFF555555
+                    : i == selected ? inverted ? 0xFF343138 : 0xFFFFFFFF
+                    : hovered ? inverted ? 0xFF45414A : 0xFFCCCCCC : inverted ? 0xFF514D55 : 0xFF777777;
+            labelRenderer.render(context, textRenderer, labels[i], i, left, top, cellWidth, color);
         }
 
-        int selectedLeft = left(selected);
-        int selectedTop = top(selected);
-        targetX = selectedLeft + cellWidth / 2f;
-        targetY = selectedTop + 20;
+        if (selected < 0) return;
+        float targetX = selected % columns * (cellWidth + gap) + cellWidth / 2f;
+        float targetY = selected / columns * rowHeight + Math.min(20, rowHeight - 2);
         if (indicatorX < 0) {
             indicatorX = targetX;
             indicatorY = targetY;
@@ -72,9 +96,10 @@ public final class HorizontalTabBar {
             indicatorY += (targetY - indicatorY) * 0.3f;
         }
         int width = textRenderer.width(labels[selected]) + 8;
-        int centerX = Math.round(indicatorX);
-        int lineY = Math.round(indicatorY);
-        context.fill(centerX - width / 2, lineY, centerX + width / 2, lineY + 2, 0xFFFFFFFF);
+        int centerX = x + Math.round(indicatorX);
+        int lineY = y + Math.round(indicatorY);
+        context.fill(centerX - width / 2, lineY, centerX + width / 2, lineY + 2,
+                inverted ? 0xFF343138 : 0xFFFFFFFF);
     }
 
     public boolean mouseClicked(double mouseX, double mouseY, int button, boolean enabled, IntConsumer onSelect) {

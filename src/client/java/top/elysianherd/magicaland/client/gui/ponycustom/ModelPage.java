@@ -8,6 +8,7 @@ import net.minecraft.network.chat.Component;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
+import top.elysianherd.magicaland.client.gui.widget.PixelCheckIcon;
 import top.elysianherd.magicaland.client.gui.widget.SectionLabel;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 
@@ -65,12 +66,22 @@ public class ModelPage implements PonyCustomPage {
         ModelConfig current = ModelManager.getActiveModel();
         for (String name : models) {
             boolean selected = current != null && name.equals(current.name);
-            list.addWidget(new CustomButton(x, 0, width, 20, Component.literal((selected ? "✓ " : "") + name + (ModelManager.isPresetDirty(name) ? " *" : "")),
-                    selected, button -> {
+            String label = "   " + name + (ModelManager.isPresetDirty(name) ? " *" : "");
+            list.addWidget(new CustomButton(x, 0, width, 20, Component.literal(label), selected, button -> {
                         if (selected) return;
                         if (ModelManager.loadModel(name)) context.reinit();
                         else { error = true; context.reinit(); }
-                    }), SettingsList.Alignment.RIGHT);
+                    }) {
+                @Override
+                public void renderWidget(GuiGraphics draw, int mouseX, int mouseY, float delta) {
+                    super.renderWidget(draw, mouseX, mouseY, delta);
+                    if (!selected) return;
+                    var font = Minecraft.getInstance().font;
+                    String shown = font.plainSubstrByWidth(getMessage().getString(), Math.max(0, width - 10));
+                    int labelX = getX() + (width - font.width(shown)) / 2;
+                    PixelCheckIcon.draw(draw, labelX + 1, getY() + 6, 0xFFFFFFFF);
+                }
+            }, SettingsList.Alignment.RIGHT);
         }
         list.addWidget(new CustomButton(x, 0, width, 20, tr("preset.create"), false, button -> {
             if (beginCreate(false)) context.reinit();

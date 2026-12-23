@@ -11,6 +11,7 @@ import net.minecraft.network.chat.Component;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
+import top.elysianherd.magicaland.client.gui.widget.DropdownAnimation;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 import top.elysianherd.magicaland.client.render.BodyPalette;
@@ -32,31 +33,29 @@ final class ManeColorRow extends AbstractWidget {
     private final int cellWidth;
     private final ColorPicker[] pickers;
     private final int[] regions;
-    private final Runnable disclosure;
-    private final boolean expanded;
+    private final DropdownAnimation disclosure;
     private final IntConsumer preview;
     private int cursor;
     private int tooltipIndex = -1;
 
     ManeColorRow(int x, int width, PonyCustomPageContext context, ModelConfig config, Part part,
-            SettingsList list, boolean expanded, Runnable disclosure) {
-        this(x, width, context, config, part, list, expanded, disclosure, -1, null);
+            SettingsList list, DropdownAnimation disclosure) {
+        this(x, width, context, config, part, list, disclosure, -1, null);
     }
 
     ManeColorRow(int x, int width, PonyCustomPageContext context, ModelConfig config, Part part, int row,
             SettingsList list, IntConsumer preview) {
-        this(x, width, context, config, part, list, false, null, row, preview);
+        this(x, width, context, config, part, list, null, row, preview);
     }
 
     private ManeColorRow(int x, int width, PonyCustomPageContext context, ModelConfig config, Part part,
-            SettingsList list, boolean expanded, Runnable disclosure, int row, IntConsumer preview) {
+            SettingsList list, DropdownAnimation disclosure, int row, IntConsumer preview) {
         super(x, 0, width, BUTTON, ManePartTabs.label(part));
         this.context = context;
         this.config = config;
         this.part = part;
         this.row = row;
         this.list = list;
-        this.expanded = expanded;
         this.disclosure = disclosure;
         this.preview = preview;
         int columns = row < 0 ? 1 : ManeDye.controlCount(config, part) / ROWS;
@@ -136,11 +135,12 @@ final class ManeColorRow extends AbstractWidget {
     }
 
     private Component disclosureHint() {
-        return Component.translatable("text.magicaland.customize.styles." + (expanded ? "collapse_streaks" : "expand_streaks"));
+        return Component.translatable("text.magicaland.customize.styles." + (disclosure.isOpen() ? "collapse_streaks" : "expand_streaks"));
     }
 
     private void toggleDisclosure() {
-        disclosure.run();
+        disclosure.setOpen(!disclosure.isOpen());
+        if (tooltipIndex == -2) setTooltip(Tooltip.create(disclosureHint()));
         playDownSound(Minecraft.getInstance().getSoundManager());
     }
 
@@ -150,7 +150,7 @@ final class ManeColorRow extends AbstractWidget {
         boolean over = ColorPicker.openPicker == null && list.isMouseOver(mouseX, mouseY) && clicked(mouseX, mouseY);
         boolean overArrow = disclosure != null && over && mouseX < left(0);
         if (disclosure != null) {
-            EditorStyle.disclosure(draw, getX(), getY(), height, expanded, overArrow, 0xFF222222);
+            EditorStyle.disclosure(draw, getX(), getY(), height, disclosure.progress(), overArrow, 0xFF222222);
         }
         int tip = overArrow ? -2 : -1;
         for (int i = 0; i < pickers.length; i++) {
@@ -247,7 +247,7 @@ final class ManeColorRow extends AbstractWidget {
         if (key == 262 || key == 263) {
             if (row < 0) {
                 if (disclosure == null) return false;
-                if (expanded != (key == 262)) toggleDisclosure();
+                if (disclosure.isOpen() != (key == 262)) toggleDisclosure();
             } else {
                 cursor = key == 262 ? pickers.length - 1 : 0;
                 setMessage(pickers[cursor].getMessage());

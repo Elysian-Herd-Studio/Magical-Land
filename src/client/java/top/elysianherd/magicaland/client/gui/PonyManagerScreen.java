@@ -2,12 +2,14 @@ package top.elysianherd.magicaland.client.gui;
 
 import java.util.List;
 import java.util.function.Predicate;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,11 +28,13 @@ import top.elysianherd.magicaland.client.gui.ponymanager.ModelGridWidget.ModelEn
 import top.elysianherd.magicaland.client.gui.ponymanager.PonyManagerLayout;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
+import top.elysianherd.magicaland.client.gui.widget.HorizontalTabBar;
+import top.elysianherd.magicaland.client.gui.widget.LoadingIndicator;
 import top.elysianherd.magicaland.client.gui.widget.ViewCube;
 import top.elysianherd.magicaland.client.network.MglSkinClient;
 import top.elysianherd.magicaland.client.network.MglSkinClient.RemoteSkin;
 
-public final class PonyManagerScreen extends Screen implements ViewCube.RotationTarget, EditorStyle.StyledScreen {
+public final class PonyManagerScreen extends Screen implements ViewCube.RotationTarget {
     private static final Logger LOGGER = LoggerFactory.getLogger(PonyManagerScreen.class);
     private enum Tab { LOCAL, CLOUD, SHARED }
     private final Screen parent;
@@ -39,10 +43,17 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
     private final PresetCloud cloud = new PresetCloud(this::cloudChanged);
     private final String[] selection = {"", "", ""};
     private final double[] scroll = {-1, -1, -1};
+    private final HorizontalTabBar tabBar = new HorizontalTabBar(new Component[] {
+            text("local"), text("cloud"), text("shared")
+    }, Tab.values().length, 0, 24);
     private Tab tab = Tab.LOCAL;
     private PonyManagerLayout layout;
     private PonyPreviewRenderer renderer;
+    private PonyCustomScreen outgoingEditor;
+    private PreviewCamera.Pose initialPose;
+    private long transitionStart;
     private ModelGridWidget grid;
+    private LoadingIndicator loadingIndicator;
     private List<ModelEntry> entries = List.of();
     private ModelEntry selected;
     private boolean refreshRequested, draggingPreview, previewError, menuOpen;
@@ -73,6 +84,10 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         rememberScroll();
         draggingPreview = menuOpen = false;
         layout = PonyManagerLayout.of(width, height);
+        Rect tabArea = layout.tabs();
+        tabBar.setColumns(Tab.values().length);
+        tabBar.setInverted(true);
+        tabBar.init(tabArea.x(), tabArea.y(), tabArea.width() / Tab.values().length, tab.ordinal());
         if (renderer == null) renderer = new PonyPreviewRenderer();
         ModelManager.refreshModelList();
         cloud.checkAccount();
@@ -83,6 +98,7 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         rememberScroll();
         grid = null;
         tab = next;
+        tabBar.setSelected(tab.ordinal());
         error = null;
         menuOpen = false;
         refreshRequested = true;
@@ -124,7 +140,6 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         selection[tab.ordinal()] = selected == null ? "" : selected.key();
         if (!entries.isEmpty() || tab == Tab.LOCAL) {
             grid = new ModelGridWidget(layout.grid(), entries, this::key, this::select,
-                    tab == Tab.LOCAL ? PonyManagerScreen::activeName : null,
                     tab == Tab.LOCAL ? this::create : null,
                     tab == Tab.LOCAL ? this::applySelected : this::importSelected);
             if (scroll[tab.ordinal()] >= 0) grid.restoreScrollAmount(scroll[tab.ordinal()]);
@@ -156,30 +171,24 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         }
         if (layout.model().width() >= 170 && layout.model().height() >= 140)
             control(new ViewCube(layout.model().right() - 46, layout.model().y() + 2, 44, 44, this));
-        for (Tab item : Tab.values()) addTab(item);
         if (grid != null) control(grid);
+        loadingIndicator = createLoadingIndicator();
+        if (loadingIndicator != null) addRenderableOnly(loadingIndicator);
         if (tab == Tab.LOCAL) localActions();
         else remoteActions();
         if (menuOpen) addMenu();
     }
 
-    private void addTab(Tab item) {
-        Rect area = layout.tabs();
-        int third = (area.width() - 12) / 3;
-        int left = area.x() + switch (item) {
-            case LOCAL -> 0;
-            case CLOUD -> third;
-            case SHARED -> area.width() - third;
-        };
-        int w = item == Tab.CLOUD ? area.width() - 2 * third : third;
-        Component label = text(switch (item) { case LOCAL -> "local"; case CLOUD -> "cloud"; case SHARED -> "shared"; });
-        control(new CustomButton(left, area.y(), w, 20, label, false, b -> show(item)) {
-            @Override public void renderWidget(GuiGraphics draw, int mouseX, int mouseY, float delta) {
-                EditorStyle.tab(draw, left, getY(), left + w, isHoveredOrFocused(), tab == item);
-                draw.drawString(font, label, left + (w - font.width(label)) / 2,
-                        getY() + 5, tab == item ? 0xFF171419 : 0xFF414047, false);
-            }
-        });
+    private LoadingIndicator createLoadingIndicator() {
+        if (tab == Tab.LOCAL || error != null) return null;
+        Component status = cloud.status(shared());
+        if (!(status.getContents() instanceof TranslatableContents translation)
+                || !translation.getKey().equals("text.magicaland.mglskin.loading")) return null;
+        Rect area = layout.grid();
+        boolean empty = entries.isEmpty();
+        int top = empty ? area.y() : area.bottom();
+        int bottom = empty ? area.bottom() : layout.actions().y();
+        return new LoadingIndicator(area.x(), top, area.width(), bottom - top, empty ? 0xFF39373C : 0xFF28252A);
     }
 
     private void localActions() {
@@ -191,10 +200,46 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         apply.active = readable && !current;
         apply.setTooltip(Tooltip.create(text("select_hint")));
         CustomButton edit = button(row.x() + half + 3, row.y(), row.width() - half - 29, row.height(),
-                text("edit"), () -> minecraft.setScreen(new PonyCustomScreen(this, key())));
+                text("edit"), this::editSelected);
         edit.setPrimary(true);
         edit.active = readable;
         more(row, readable);
+    }
+
+    private void editSelected() {
+        var editor = new PonyCustomScreen(this, key(), renderer, camera.pose());
+        renderer = null;
+        minecraft.setScreen(editor);
+    }
+
+    void returnFromEditor(PonyCustomScreen editor) {
+        finishTransition();
+        outgoingEditor = editor;
+        initialPose = editor.previewPose();
+        renderer = editor.releaseRenderer();
+        if (initialPose != null) camera.manual(initialPose.yaw(), initialPose.pitch());
+    }
+
+    private boolean isTransitioning() { return outgoingEditor != null; }
+
+    private PresetEditTransition transitionFrame() {
+        if (!isTransitioning()) return null;
+        long now = System.nanoTime();
+        if (transitionStart == 0) transitionStart = now;
+        var frame = PresetEditTransition.at(now - transitionStart, width, outgoingEditor.previewArea(), layout.model(),
+                outgoingEditor.panelLeft(), layout.panel().x());
+        if (frame.progress() < 1) return frame;
+        finishTransition();
+        return null;
+    }
+
+    private void finishTransition() {
+        if (!isTransitioning()) return;
+        var editor = outgoingEditor;
+        outgoingEditor = null;
+        initialPose = null;
+        transitionStart = 0;
+        editor.releaseEditor();
     }
 
     private void applySelected() {
@@ -340,15 +385,19 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
     }
 
     @Override
-    public void renderBackground(GuiGraphics draw, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics draw, int mouseX, int mouseY, float delta) {
         if (refreshRequested) rebuild();
-        super.renderBackground(draw, mouseX, mouseY, delta);
-        Rect panel = layout.panel(), view = layout.preview();
-        EditorStyle.frame(draw, panel.x(), panel.y(), panel.width(), panel.height(), 0xFFC6C6C6);
+        var frame = transitionFrame();
+        renderBackground(draw, mouseX, mouseY, delta);
+        Rect view = layout.preview();
         draw.drawString(font, title, width - 8 - font.width(title), 12, 0xFFFFFFFF);
         draw.fill(view.x(), view.y(), view.right(), view.bottom(), 0xFF1C191F);
         var model = selected == null ? ModelManager.getAppliedModel() : selected.preview();
-        if (model != null && !previewError) renderPreview(draw, model, mouseX, mouseY, delta);
+        if (model != null && !previewError) renderPreview(draw, model, mouseX, mouseY, delta, frame);
+        if (frame != null) {
+            renderTransition(draw, frame, delta);
+            return;
+        }
         if (previewError || model == null) {
             draw.drawCenteredString(font, font.plainSubstrByWidth(
                     text("preview_error").getString(), view.width() - 12), view.x() + view.width() / 2,
@@ -359,12 +408,51 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
             draw.fill(x - 4, view.bottom() - 19, x + font.width(caption) + 4, view.bottom() - 5, 0xBD19171B);
             draw.drawString(font, caption, x, view.bottom() - 16, 0xFFFFFFFF);
         }
+        renderPanel(draw, mouseX, mouseY);
+        for (var widget : renderables) widget.render(draw, mouseX, mouseY, delta);
+    }
+
+    private void renderTransition(GuiGraphics draw, PresetEditTransition frame, float delta) {
+        var matrices = draw.pose();
+        matrices.pushPose();
+        try {
+            matrices.translate(frame.offsetX(), 0, 0);
+            if (frame.outgoing()) outgoingEditor.renderOutgoingPanel(draw, delta);
+            else renderOutgoingPanel(draw, delta);
+        } finally {
+            matrices.popPose();
+        }
+        outgoingEditor.renderTransitionControls(draw, frame.model(), delta);
+        for (var child : children()) {
+            if (child instanceof AbstractWidget widget && widget.getY() < 31)
+                widget.render(draw, -1, -1, delta);
+        }
+    }
+
+    PonyManagerLayout layout() { return layout; }
+
+    private void renderPanel(GuiGraphics draw, int mouseX, int mouseY) {
+        Rect panel = layout.panel();
+        EditorStyle.frame(draw, panel.x(), panel.y(), panel.width(), panel.height(), EditorStyle.PANEL_COLOR);
+        tabBar.setSelected(tab.ordinal());
+        tabBar.render(draw, mouseX, mouseY, !menuOpen);
         renderInfo(draw, mouseX, mouseY);
     }
 
+    void renderOutgoingPanel(GuiGraphics draw, float delta) {
+        Rect panel = layout.panel();
+        renderPanel(draw, -1, -1);
+        for (var child : children()) {
+            if (child instanceof AbstractWidget widget && panel.contains(widget.getX(), widget.getY()))
+                widget.render(draw, -1, -1, delta);
+        }
+    }
+
     private void renderInfo(GuiGraphics draw, int mouseX, int mouseY) {
+        if (loadingIndicator != null) return;
         Rect area = layout.grid(), row = layout.actions();
         int y = row.y() - 13;
+        boolean hovered = !menuOpen && mouseY >= y - 2 && mouseY < row.y() && mouseX >= row.x() && mouseX < row.right();
         Component message = error != null ? error : tab == Tab.LOCAL ? Component.empty() : cloud.status(shared());
         if (entries.isEmpty()) {
             Component hint = !message.getString().isEmpty() ? message : loginRequired() ? online("cloud_login_hint")
@@ -381,7 +469,7 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         if (!message.getString().isEmpty()) {
             draw.drawString(font, font.plainSubstrByWidth(message.getString(), row.width()), row.x(), y,
                     error == null ? 0xFF28252A : 0xFF8D1C18, false);
-            if (!menuOpen && mouseY >= y - 2 && mouseY < row.y() && mouseX >= row.x() && mouseX < row.right()) setTooltipForNextRenderPass(message);
+            if (hovered) setTooltipForNextRenderPass(message);
             return;
         }
         if (selected == null) return;
@@ -396,11 +484,11 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         draw.drawString(font, label, right, y, 0xFF414045, false);
         draw.drawString(font, font.plainSubstrByWidth(selected.name(), right - row.x() - 6),
                 row.x(), y, 0xFF211E24, false);
-        if (!menuOpen && mouseY >= y - 2 && mouseY < row.y() && mouseX >= row.x() && mouseX < row.right())
-            setTooltipForNextRenderPass(Component.literal(selected.name()).append(" · ").append(detail));
+        if (hovered) setTooltipForNextRenderPass(Component.literal(selected.name()).append(" · ").append(detail));
     }
 
-    private void renderPreview(GuiGraphics context, ModelConfig model, int mouseX, int mouseY, float delta) {
+    private void renderPreview(GuiGraphics context, ModelConfig model, int mouseX, int mouseY, float delta,
+            PresetEditTransition frame) {
         try {
             ModelConfig config = AppearanceAnatomy.apply(minecraft.player == null ? null : minecraft.player.getUUID(), model);
             var box = PreviewGeometryBounds.framingBounds(config, null);
@@ -410,6 +498,10 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
             lastPreviewFrame = now;
             var pose = camera.update(new PreviewCamera.Box(box.minX(), box.minY(), box.minZ(),
                     box.maxX(), box.maxY(), box.maxZ()), area.width(), area.height(), seconds, false, controls.perspective());
+            if (frame != null) {
+                area = frame.model();
+                pose = frame.fit(initialPose, pose);
+            }
             renderer.renderEditor(context, config, area, pose, now, delta, mouseX, mouseY, controls);
         } catch (RuntimeException failure) {
             previewError = true;
@@ -419,11 +511,15 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
 
     @Override public float getPreviewYaw() { return camera.pose() == null ? 155 : camera.pose().yaw(); }
     @Override public float getPreviewPitch() { return camera.pose() == null ? -10 : camera.pose().pitch(); }
-    @Override public boolean isPreviewActive() { return !previewError && !menuOpen; }
+    @Override public boolean isPreviewActive() { return !previewError && !menuOpen && !isTransitioning(); }
     @Override public boolean orbitCamera() { return true; }
     @Override public void setPreviewRotation(float yaw, float pitch) { camera.manual(yaw, pitch); }
 
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
+        if (isTransitioning()) {
+            if (key == GLFW.GLFW_KEY_ESCAPE) onClose();
+            return true;
+        }
         if (refreshRequested) rebuild();
         if (key == GLFW.GLFW_KEY_ESCAPE && menuOpen) {
             menuOpen = false;
@@ -451,12 +547,15 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
+        if (isTransitioning() && y >= 31) return true;
         if (refreshRequested) rebuild();
         if (menuOpen && !menu.contains(x, y)) {
             menuOpen = false;
             rebuildControls();
             return true;
         }
+        if (tabBar.mouseClicked(x, y, button, !menuOpen,
+                index -> show(Tab.values()[index]))) return true;
         if (super.mouseClicked(x, y, button)) {
             if (menuOpen) focusMenu();
             return true;
@@ -471,6 +570,7 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
 
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (isTransitioning()) return true;
         if (button == 0 && draggingPreview) {
             setPreviewRotation(getPreviewYaw() + (float) dx * .5f, getPreviewPitch() - (float) dy * .5f);
             return true;
@@ -480,6 +580,7 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
 
     @Override
     public boolean mouseReleased(double x, double y, int button) {
+        if (isTransitioning()) return true;
         boolean handled = button == 0 && draggingPreview;
         if (button == 0) draggingPreview = false;
         var focused = getFocused();
@@ -487,19 +588,32 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         return super.mouseReleased(x, y, button) || handled;
     }
 
+    @Override public boolean mouseScrolled(double x, double y, double horizontal, double amount) {
+        return isTransitioning() || super.mouseScrolled(x, y, horizontal, amount);
+    }
+
+    @Override public void resize(Minecraft minecraft, int width, int height) {
+        finishTransition();
+        super.resize(minecraft, width, height);
+    }
+
     @Override public void onClose() { minecraft.setScreen(parent); }
 
     @Override
     public void removed() {
         super.removed();
+        finishTransition();
         rememberScroll();
-        if (renderer != null) renderer.close();
-        renderer = null;
+        // 预览资源随渲染器在预设库和编辑器之间交接。
+        if (renderer != null) {
+            renderer.close();
+            renderer = null;
+            PonyStyleThumbnails.clearModels();
+            PreviewLandscape.clear();
+        }
         grid = null;
         lastPreviewFrame = 0;
         camera.reset();
-        PonyStyleThumbnails.clearModels();
-        PreviewLandscape.clear();
     }
 
     private static Component text(String key, Object... args) {

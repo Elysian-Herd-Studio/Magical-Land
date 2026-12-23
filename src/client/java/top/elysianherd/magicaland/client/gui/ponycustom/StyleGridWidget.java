@@ -14,6 +14,7 @@ import top.elysianherd.magicaland.client.config.style.PonyStyleDefinition;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.config.style.PonyStyleRegistry;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
+import top.elysianherd.magicaland.client.gui.widget.PixelCheckIcon;
 
 public final class StyleGridWidget extends AbstractWidget {
     private final ModelConfig config;
@@ -80,7 +81,7 @@ public final class StyleGridWidget extends AbstractWidget {
             if (i == selected || over)
                 draw.renderOutline(x, y, w, h, i == selected ? 0xFFFFE89C : 0xFFFFFFFF);
             PonyStyleThumbnails.render(draw, config, part, styles.get(i).id, x + 2, y + 2, w - 4, h - 4);
-            if (i == selected) draw.drawString(font, "✓", x + w - 11, y + h - 11, 0xFFA5FF67);
+            if (i == selected) PixelCheckIcon.draw(draw, x + w - 11, y + h - 10, 0xFFA5FF67);
             if (over) draw.drawString(font, styles.get(i).id, x + 3, y + 3, 0xFFFFFFFF);
         }
     }

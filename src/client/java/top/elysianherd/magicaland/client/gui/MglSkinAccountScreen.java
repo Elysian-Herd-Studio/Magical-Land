@@ -10,19 +10,20 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
-import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
+import top.elysianherd.magicaland.client.gui.widget.LoadingIndicator;
 import top.elysianherd.magicaland.client.network.MglSkinClient;
 
 import java.io.IOException;
 import java.util.Locale;
 import java.util.Objects;
 
-public final class MglSkinAccountScreen extends Screen implements EditorStyle.StyledScreen {
+public final class MglSkinAccountScreen extends Screen {
     private final Screen parent;
     private final String accountToken, serviceUrl;
     private String username;
     private ResourceLocation avatarTexture;
     private CustomButton refreshButton;
+    private LoadingIndicator loadingIndicator;
     private Component status = Component.empty();
     private int requestVersion;
     private boolean loaded, loading;
@@ -53,6 +54,7 @@ public final class MglSkinAccountScreen extends Screen implements EditorStyle.St
                 text("account_edit"), false, button -> openEditor()));
         addRenderableWidget(new CustomButton(formLeft, avatarY() + 124, formWidth, 24,
                 text("logout"), false, button -> confirmLogout()));
+        loadingIndicator = new LoadingIndicator(0, statusY(), width, font.lineHeight, 0xFFAAAAAA);
         if (!loaded) refresh();
     }
 
@@ -70,7 +72,7 @@ public final class MglSkinAccountScreen extends Screen implements EditorStyle.St
         if (loading) return;
         if (!sameAccount()) { onClose(); return; }
         loaded = loading = true;
-        status = text("account_loading");
+        status = Component.empty();
         refreshButton.active = false;
         clearAvatar();
         int version = ++requestVersion;
@@ -163,6 +165,7 @@ public final class MglSkinAccountScreen extends Screen implements EditorStyle.St
     }
 
     private int avatarY() { return Math.max(38, (height - 182) / 2); }
+    private int statusY() { return avatarY() + 160; }
 
     @Override
     public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
@@ -188,7 +191,11 @@ public final class MglSkinAccountScreen extends Screen implements EditorStyle.St
         }
         context.drawCenteredString(font, font.plainSubstrByWidth(username, formWidth),
                 width / 2, avatarY + 74, 0xFFFFFFFF);
-        int statusY = avatarY + 160;
+        if (loading) {
+            loadingIndicator.render(context, mouseX, mouseY, delta);
+            return;
+        }
+        int statusY = statusY();
         var lines = font.split(status, formWidth);
         int visibleLines = Math.max(0, (height - statusY - 8) / font.lineHeight);
         for (int i = 0; i < Math.min(visibleLines, lines.size()); i++) context.drawCenteredString(font,
