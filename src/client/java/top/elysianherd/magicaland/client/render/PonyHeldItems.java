@@ -42,6 +42,7 @@ public final class PonyHeldItems {
                         Consumption consumption, boolean ground, boolean wings, PonyCarryMotion.Transfer transfer) {
         public static final Frame NONE = new Frame(null, ItemStack.EMPTY, ItemStack.EMPTY, Grip.NONE, Grip.NONE, false, 0, Hand.MAIN_HAND, Consumption.NONE, false, false, PonyCarryMotion.Transfer.NONE);
         boolean flying() { return mainGrip == Grip.AIR || offGrip == Grip.AIR; }
+        boolean stowedTool() { return mainGrip == Grip.WING && mouthItem(main); }
         boolean usesCarryPose() { return ground || flying() || mainGrip == Grip.CARRY || mainGrip == Grip.FOOD; }
         boolean hasSatchel() {
             if (offGrip == Grip.SATCHEL) return true;
@@ -58,6 +59,7 @@ public final class PonyHeldItems {
             return wings && !flat && airHand() == Hand.OFF_HAND && off.getItem() instanceof BlockItem;
         }
         Item transferItem() {
+            if (stowedTool()) return null;
             if (!main.isEmpty() && !off.isEmpty()) {
                 if (!wings || airHand() != Hand.MAIN_HAND || offGrip != Grip.NONE && offGrip != Grip.WING) return null;
             }
@@ -156,8 +158,10 @@ public final class PonyHeldItems {
                                 || ClientAirMotion.clip(player) != null || ClientBrake.clip(player) != null,
                         active ? player.getActiveItem().getItem() : null,
                         use, sameMeal(frame, state) && remainder(old, state));
+                var meal = state.meal(player.age);
+                state.stowTool(player.age, frame.stowedTool(), active || meal.reach() > .35f);
                 boolean dash = frame.wings && item != null && frame.flying() && PonyFlightVisuals.sprinting(player);
-                boolean busy = !frame.flying() || state.meal(player.age).hand() != null
+                boolean busy = !frame.flying() || meal.hand() != null
                         || Float.isFinite(state.passTime(player.age, item));
                 state.sprint.observe(player.age, frame.wings ? item : null, dash, busy);
             }
@@ -165,6 +169,8 @@ public final class PonyHeldItems {
     }
 
     private static boolean sameMeal(Frame frame, PonyCarryMotion state) {
+        if (frame.ground && frame.wings && state.hand() == Hand.OFF_HAND
+                && (frame.mainGrip == Grip.MOUTH || frame.mainGrip == Grip.CARRY)) return false;
         return !frame.flying() || frame.airItem().isEmpty() || state.hand() == frame.airHand();
     }
 
@@ -199,19 +205,19 @@ public final class PonyHeldItems {
         return stack.isOf(Items.TRIDENT) ? ModelTransformationMode.GUI : ModelTransformationMode.NONE;
     }
 
-    static Grip groundGrip(ItemStack stack, Grip grip, boolean primary, boolean mouthFree, boolean wing, boolean using) {
-        if (grip != Grip.HOOF || mouthItem(stack) || stack.getItem() instanceof RangedWeaponItem) return grip;
-        if (wing && (!using || mouthFree)) return Grip.WING;
-        if (!primary || !mouthFree) return Grip.HOOF;
-        return using ? Grip.FOOD : Grip.CARRY;
-    }
-
     static boolean stowable(ItemStack stack) {
         return grip(stack, true) == Grip.HOOF && !(stack.getItem() instanceof RangedWeaponItem);
     }
 
     private static boolean canStowOffhand(ItemStack stack) {
         return mouthItem(stack) || stowable(stack);
+    }
+
+    private static boolean offhandMeal(Consumption use, PonyCarryMotion state, ItemStack off, double tick) {
+        if (use.hand() != null) return use.hand() == Hand.OFF_HAND;
+        // 吃完后副手可能只剩空瓶、碗或空手，收翼动作仍要播完。
+        return state != null && state.hand() == Hand.OFF_HAND && remainder(off, state)
+                && state.meal(tick).hand() != null;
     }
 
     private static Grip flightGrip(ItemStack stack) {
@@ -242,6 +248,8 @@ public final class PonyHeldItems {
         boolean wings = (ground || air) && config.showWings;
         boolean usingOff = player.isUsingItem() && player.getActiveHand() == Hand.OFF_HAND;
         boolean offTool = mouthItem(off);
+        var state = MOTION.get(player);
+        double tick = player.age + (double) partialTick;
         if (usingOff && offTool) {
             secondary = Grip.MOUTH;
             if (primary == Grip.MOUTH) primary = Grip.NONE;
@@ -249,16 +257,21 @@ public final class PonyHeldItems {
         if (ground) {
             if (!wings && canStowOffhand(off) && !usingOff)
                 secondary = Grip.SATCHEL;
-            else if (wings && offTool && !usingOff)
+            else if (wings && (offTool ? !usingOff
+                    : stowable(off) && (off.getItem() instanceof BlockItem || flat(off, player))))
                 secondary = Grip.WING;
-            else
-                secondary = groundGrip(off, secondary, false, primary != Grip.MOUTH,
-                        wings && secondary == Grip.HOOF && (off.getItem() instanceof BlockItem || flat(off, player)),
-                        use.hand() == Hand.OFF_HAND);
-            primary = groundGrip(main, primary, true, secondary != Grip.MOUTH,
-                    wings && primary == Grip.HOOF && flat(main, player), use.hand() == Hand.MAIN_HAND);
-            if (secondary == Grip.WING && use.hand() == Hand.OFF_HAND && primary == Grip.CARRY)
-                primary = Grip.HOOF;
+            boolean mainBusy = !usingOff && (player.isUsingItem()
+                    || player.handSwinging && player.preferredHand == Hand.MAIN_HAND);
+            boolean feedingOff = wings && !mainBusy && (secondary == Grip.WING || off.isEmpty())
+                    && offhandMeal(use, state, off, tick);
+            if (primary == Grip.MOUTH && wings && !mainBusy
+                    && (feedingOff || state != null && state.toolWeight(tick) > 0)) {
+                primary = Grip.WING;
+            } else if (stowable(main)) {
+                if (wings && flat(main, player)) primary = Grip.WING;
+                else if (secondary != Grip.MOUTH && !feedingOff)
+                    primary = use.hand() == Hand.MAIN_HAND ? Grip.FOOD : Grip.CARRY;
+            }
         } else if ("nod".equals(emote) || "shake".equals(emote) || EmoteDefinitions.reaction(emote)) {
             // 动作占用前蹄时保留嘴里的工具与挎包，暂停蹄托持物。
             if (hoof(primary)) primary = Grip.NONE;
@@ -279,8 +292,6 @@ public final class PonyHeldItems {
                 else if (primary != Grip.MOUTH && (!player.isUsingItem() || stowable(main))) primary = Grip.CARRY;
             }
         }
-        var state = MOTION.get(player);
-        double tick = player.age + (double) partialTick;
         boolean mainLeft = player.getMainArm() == Arm.LEFT;
         var transfer = (primary == Grip.CARRY || primary == Grip.FOOD) && state != null
                 ? state.transfer(tick, main.getItem(), supportLeft(mainLeft, secondary)) : PonyCarryMotion.Transfer.NONE;
@@ -328,19 +339,15 @@ public final class PonyHeldItems {
         try {
             RenderUtils.prepMatrixForBone(matrices, bone);
             if (grip == Grip.MOUTH) {
-                matrices.translate(0, 22.05 / 16, -11.5 / 16);
                 if (stack.getItem() instanceof TridentItem) {
+                    matrices.translate(0, 22.05 / 16, -11.5 / 16);
                     matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(left ? -12 : 12));
                     matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(left ? 90 : -90));
                     matrices.scale(.68f, .68f, .68f);
                     // NONE 使用三维三叉戟；抵消物品渲染偏移，让柄中段落在嘴边。
                     matrices.translate(.5, 1.40625, .5);
                 } else {
-                    matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(left ? -15 : 15));
-                    matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(left ? 25 : -25));
-                    matrices.scale(.68f, .68f, .68f);
-                    // 普通工具的柄靠近图标左下角，把柄而非图标中心放到嘴边。
-                    matrices.translate(.25, .25, 0);
+                    PonyCarryPose.multiply(matrices, PonyCarryPose.toolGrip(left ? -1 : 1));
                 }
             } else if (grip == Grip.SHIELD) {
                 matrices.translate((bone.getPivotX() + (left ? -2.8 : 2.8)) / 16, 1.5 / 16, -3.5 / 16);

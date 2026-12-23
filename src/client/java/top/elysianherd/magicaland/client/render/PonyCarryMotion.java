@@ -54,6 +54,9 @@ final class PonyCarryMotion {
     private double stopped, started, ended;
     private Transfer departure = Transfer.NONE;
     private Meal lastMeal = Meal.NONE;
+    private double toolChanged;
+    private float toolStart;
+    private boolean stowing;
 
     final PonySprintCarry sprint = new PonySprintCarry();
     private boolean flying, scope;
@@ -167,6 +170,23 @@ final class PonyCarryMotion {
 
     Hand hand() { return lastMeal.hand(); }
     Object food() { return food; }
+
+    void stowTool(int tick, boolean holding, boolean stow) {
+        if (!holding) {
+            toolStart = 0;
+            stowing = false;
+            return;
+        }
+        if (stow == stowing) return;
+        toolStart = toolWeight(tick);
+        toolChanged = tick;
+        stowing = stow;
+    }
+
+    float toolWeight(double tick) {
+        float t = smooth((float) (tick - toolChanged), 0, stowing ? 2.5f : 3);
+        return stowing ? toolStart + (1 - toolStart) * t : toolStart * (1 - t);
+    }
 
     private void clearMeal() {
         food = null;

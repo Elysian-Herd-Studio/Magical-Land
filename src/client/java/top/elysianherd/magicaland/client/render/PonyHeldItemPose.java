@@ -117,7 +117,8 @@ final class PonyHeldItemPose implements AutoCloseable {
             Object off = frame.off().isEmpty() ? null : frame.off().getItem();
             cue = cues.sample(tick, frame.supports(true) ? (frame.mainLeft() ? main : off) : null,
                     frame.supports(false) ? (frame.mainLeft() ? off : main) : null,
-                    frame.mainGrip() == PonyHeldItems.Grip.MOUTH ? main : frame.offGrip() == PonyHeldItems.Grip.MOUTH ? off : null);
+                    frame.mainGrip() == PonyHeldItems.Grip.MOUTH || frame.stowedTool() ? main
+                            : frame.offGrip() == PonyHeldItems.Grip.MOUTH ? off : null);
         }
         void update(double tick, boolean raiseLeft, boolean raiseRight) {
             update(tick, raiseLeft, raiseRight, 0, 0);

@@ -82,8 +82,9 @@ final class PonyCarryPose {
         Vector3f bite = head.transformPosition(new Vector3f(0, 20.52f, -12.52f));
         leg = transfer.lock() > 0 ? raiseLeg(model, transfer, bite) : null;
         float mouth = motion == null || item == null ? 0 : motion.mouthHold(tick, item);
-        main = hand(frame.player(), frame.main(), frame.mainGrip(), frame.mainLeft(), transfer,
-                meal.hand() == Hand.MAIN_HAND ? eating : null, meal, feedingWing, mouth);
+        main = frame.stowedTool() ? stowTool(frame, motion == null ? 0 : motion.toolWeight(tick))
+                : hand(frame.player(), frame.main(), frame.mainGrip(), frame.mainLeft(), transfer,
+                        meal.hand() == Hand.MAIN_HAND ? eating : null, meal, feedingWing, mouth);
         off = hand(frame.player(), frame.off(), frame.offGrip(), !frame.mainLeft(), transfer,
                 meal.hand() == Hand.OFF_HAND ? eating : null, meal, feedingWing,
                 frame.airHand() == Hand.OFF_HAND ? mouth : 0);
@@ -136,6 +137,24 @@ final class PonyCarryPose {
         var item = eating == null ? rest : eating.item;
         return !wing && leg != null && transfer.weight() > 0
                 ? blend(item, hoofItem(leg, side, flat), transfer.weight()) : item;
+    }
+
+    private Matrix4f stowTool(PonyHeldItems.Frame frame, float weight) {
+        boolean left = frame.mainLeft();
+        float side = left ? -1 : 1;
+        float armor = chestOffset(frame.player());
+        var folded = new PonyCarryWing(left, armor, 1);
+        if (left) leftWing = folded;
+        else rightWing = folded;
+        var pocket = wingItem(frame.main(), side).translateLocal(side * armor, 0, 0);
+        if (weight >= 1) return pocket;
+        return wingPass(pocket, new Matrix4f(head).mul(toolGrip(side)), 1 - weight, side);
+    }
+
+    static Matrix4f toolGrip(float side) {
+        // 工具柄靠近图标左下角。
+        return new Matrix4f().translation(0, 22.05f, -11.5f)
+                .rotateY(side * 15 * DEG).rotateZ(-side * 25 * DEG).scale(.68f).translate(4, 4, 0);
     }
 
     static Matrix4f mouthItem(Matrix4f head, float side, boolean flat) {
