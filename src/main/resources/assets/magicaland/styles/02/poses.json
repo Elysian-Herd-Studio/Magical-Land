@@ -1,0 +1,30 @@
+{
+	"slow_walk": {
+		"Style02Tail02": {
+			"rotation": {
+				"0.0": [3, 0, 0]
+			}
+		}
+	},
+	"slow_walk_earsdown": {
+		"Style02Tail02": {
+			"rotation": {
+				"0.0": [5.5, 0, 0]
+			}
+		}
+	},
+	"weary_walk": {
+		"Style02Tail02": {
+			"rotation": {
+				"0.0": [12, 0, 0]
+			}
+		}
+	},
+	"slowed_walk_earsdown": {
+		"Style02Tail02": {
+			"rotation": {
+				"0.0": [1.5, 0, 0]
+			}
+		}
+	}
+}

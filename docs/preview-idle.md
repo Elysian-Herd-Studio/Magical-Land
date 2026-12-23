@@ -14,10 +14,10 @@
 
 预览相机使用静态 `PreviewGeometryBounds`，避免取景范围随待机呼吸变化。
 
-主预览另从模型资源私有烘焙完整骨骼树，不直接动画化 GeckoLib 的世界共享缓存，也不复用取景／缩略图的静止树。共享缓存对象身份仅用于识别资源重载；重载后重新私有烘焙并把动画处理器绑定到新私有树，避免世界暂停时被预览覆盖姿势。
+主预览、静态取景和世界玩家分别维护骨骼姿势，共享烘焙后的方块。切换款式只替换对应的前发、后发或尾巴，身体继续播放当前动作。资源重载后，动画处理器会重新绑定到新的骨骼树。
 
 运行 [PonyPreviewClockTest](../tests/gui/PonyPreviewClockTest.java) 时，传入仓库根目录，并将客户端类、GeckoLib 4.9.6 和 `src/main/resources` 加入类路径。测试覆盖预览计时、耳动和控制器隔离。
 
-骨骼隔离回归：`top.elysianherd.magicaland.client.model.PonyPreviewModelIsolationTest`，同样传仓库根目录，离线验证真实骨骼树、动画处理器绑定和重载后的对象隔离。
+取景和发型镜像的离线回归见 [PreviewGeometryBoundsTest](../tests/gui/PreviewGeometryBoundsTest.java) 和 [ManeMirrorPreviewTest](../tests/gui/ManeMirrorPreviewTest.java)。
 
 鼠标投影回归入口：`top.elysianherd.magicaland.client.render.PonyGuiGazeTest`，无参数，覆盖上下左右、远端鼠标、GUI 缩放、旋转取景、镜像矩阵、正侧面连续性、暂停平滑、嵌套绘制清理及世界状态隔离。

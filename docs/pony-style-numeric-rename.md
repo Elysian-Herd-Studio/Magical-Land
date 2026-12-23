@@ -1,20 +1,16 @@
 # 发型、尾巴与眼型编号
 
-2026-08-15 完成角色缩写到数字编号的迁移；2026-09-07 加入 AJ 独立前发，并将丸子头后发移至 08。
-
 ## 1. 用途
 
-数字编号用于 Java、骨骼名、动画绑定和玩家存档，便于加入原创款式。界面显示“发型08”等通用名称，旧角色缩写 `TS/RD/RR/PP/AJ/FS` 保留为兼容映射。
+前发、后发和尾巴可以独立混搭。每匹小马只挂载选中的三个部件。款式编号用于骨骼名、动画绑定和玩家存档，界面按实际编号显示“发型08”等通用名称。
 
 ## 2. 命名规则
 
-- **按部位编号**：每个部位从 `"01"` 开始，唯一键为 `(part, id)`。暂缓款式保留空号，后续套装沿用各自编号。
-- **骨骼名**：前缀为 `"Style" + id`，如 `Style01FrontMane`、`Style03Tail02`；其中 `03` 是款式，`Tail02` 表示尾巴第 2 节。
-- **RD/AJ 独立前发**：RD 保留 `Style02FrontMane`；AJ 新增 `Style05FrontMane`，保持原共用造型，仅轻微回收四处发束末端，沿用鬃毛贴图。FS 前发顺延为 `06`，使前六款的前发、后发、尾巴编号重新对应。
-- **原创款式**包括深侧分前发 `Style07FrontMane*`、背头 `Style08FrontMane`、侧分短卷后发 `Style07BackMane`、丸子头 `Style08BackMane`、短刺尾 `Style07Tail*` 和三束短尾 `Style08Tail`。各部件可独立混搭。
-- **显示实际 id**。前发、后发和尾巴的编号范围均为 `01–09`。界面使用款式编号生成名称，列表位置单独处理。
+每个部位从 `"01"` 独立计数，唯一键为 `(part, id)`。前发、后发和尾巴现有 `01–09`，眼型现有 `01–03`。单独新增前发 `10` 时，后发和尾巴的下一个编号仍是 `10`。
 
-### 旧 6 个风格的完整对照表
+骨骼名以 `Style`、两位编号和部位名开头。子骨骼沿用根骨骼的前缀，例如 `Style03Tail02` 表示款式 `03` 的尾巴第 2 节。
+
+### 旧缩写对照
 
 | 旧缩写 | 前鬃毛 id | 后鬃毛 id | 尾巴 id | 眼睛 id |
 |---|---|---|---|---|
@@ -27,47 +23,51 @@
 
 ## 3. 注册表
 
-款式定义集中在 `src/client/java/top/elysianherd/magicaland/client/config/style/`：
+内置发型位于 [`src/main/resources/assets/magicaland/styles/`](../src/main/resources/assets/magicaland/styles/)。`index.json` 的 `version` 为 `1`，`styles` 按顺序列出套装目录名，如 `"01"`、`"02"`。新增内置款式时，在索引中登记目录名，并在该目录的 `style.json` 中只列出实际提供的部件。
 
-- `PonyStylePart.java`：枚举 `FRONT_MANE/BACK_MANE/TAIL/EYE`，携带骨骼名后缀 + 展示层通用名 lang key
-- `PonyStyleDefinition.java`：单个部位款式的不可变数据（part、部位内 id）
-- `PonyStyleRegistry.java`：按部位保存候选集和旧缩写映射；核心方法 `stylesFor(part)`、`byId(part, id)`、`legacyCodeToId(part, legacyCode)`、`isValidStyleId(part, id)`、`displayOrdinal(part, id)`、`DEFAULT_ID`
+例如 `09/style.json` 定义了三个部件，其中[后发的六个通道合并为三条宽带，尾巴按镜像后的左右位置编号](mane-mask-dye.md#09-卷发与卷尾)。
 
-09 的前发、后发和尾巴分别使用 `Style09FrontMane`、`Style09BackMane` 和 `Style09Tail`。这三个部位各自从 `10` 继续编号，眼型下一个编号为 `04`。
+```json
+{
+  "parts": {
+    "front": {},
+    "back": { "slots": [1, 1, 3, 4, 4, 3] },
+    "tail": { "order": [1, 2, 4, 5, 3, 6], "reverseOnMirror": true }
+  }
+}
+```
 
-## 4. 迁移涉及的文件
+`style.json` 的可选顶层字段 `legacy` 用于读取旧缩写，如 `"TS"`。[`PonyStyleRegistry`](../src/client/java/top/elysianherd/magicaland/client/config/style/PonyStyleRegistry.java) 按部位提供款式和旧缩写映射。眼型单独注册。索引和定义随模组发布，资源包可替换已有款式的美术资源，暂不支持注册新编号。
 
-| 文件 | 改动内容 |
-|---|---|
-| `ModelConfig.java` | 删除 `MANE_STYLES`/`EYE_STYLES` 两个 `Set`；4 个风格字段默认值从 `"TS"` 改为 `PonyStyleRegistry.DEFAULT_ID`；`sanitize()` 里的校验逻辑改用按部位查注册表，并内联了 legacy 缩写→新 id 的兼容翻译（见第 5 节） |
-| `ModelManager.java` | `createModel()` 里 3 处 `"TS"` 字面量改用 `PonyStyleRegistry.DEFAULT_ID` |
-| `PonyCustomPageHelper.java` | `createStyleButton` 从"字符串数组 + 拼接文字再反解析"改造成"按部位查注册表 + `CustomButton` 的 label/value 双段构造器"，按钮上显示"通用名+实际 id"（如"发型08"），不再显示角色名；删除了不再使用的 `getNextStyle` |
-| `ManePage.java` / `FacePage.java` | 删除硬编码的 `FRONT_MANE_STYLES`/`BACK_MANE_STYLES`/`TAIL_STYLES`/`EYE_STYLES` 数组，改为在调用 `createStyleButton` 时传 `PonyStylePart` 常量，候选集完全由注册表按部位提供 |
-| `PonyRenderer.java` | 所有发型/尾巴选择统一使用 `"Style" + 部位内id + part.boneSuffix`；眼睛使用 TS=`01`、RR=`02`、FS=`03`；删除了 Bun 强制隐藏等硬编码特例 |
-| `src/main/resources/assets/magicaland/lang/en_us.json` / `zh_cn.json` | 各新增 3 条 key：`text.magicaland.style.generic.mane`（发型/Hairstyle）、`.tail`（尾巴/Tail）、`.eye`（眼睛/Eyes） |
-| `src/main/resources/assets/magicaland/geo/mare_geo.json` / `Resources/Models/Mare.geo.json` | AJ 新增 `Style05FrontMane`；FS、DeepSidePart、Undercut 的前发分别使用 `Style06FrontMane*`、`Style07FrontMane*`、`Style08FrontMane`；原 07 丸子头后发改为 08，新 07 草案撤出，尾巴不变 |
-| `Resources/BlockbenchProjects/Mare.bbmodel` | 同步迁移所有 group 和动画 animator 名称，保留 UUID、元素、贴图及关键帧，避免重新打开或导出时恢复旧命名 |
-| `src/main/resources/assets/magicaland/animations/mare_animation.json` **以及** `Resources/Animations/mare_animation.json` | 动画绑定同步使用部位内编号，移除旧 Bun 在 13 段动作中的 scale=0 隐藏轨道；Bun 改为 `Style08BackMane`，不改其他动作轨道 |
+## 4. 模型和动作
+
+源码中的素体 `geo/mare_geo.json` 保留挂点、帽子和眼型。每套 `model.json` 的 `bones` 数组只放该套的发型和尾巴骨骼，父骨骼排在子骨骼前。根骨骼的 `parent` 指向素体挂点。每套最多 128 根骨骼，每个已登记部件含 1 至 2048 个方块，`model.json` 和 `poses.json` 各限 2 MiB。
+
+| 部件 | 挂点 | 09 根骨骼 |
+|---|---|---|
+| `front` | `FrontMane` | `Style09FrontMane` |
+| `back` | `BackMane` | `Style09BackMane` |
+| `tail` | `Tail` | `Style09Tail` |
+
+有专属动作的款式在 `poses.json` 中按动作名、骨骼名、轨道三层保存数据。只写本套骨骼，时长和循环方式沿用 `animations/mare_animation.json` 中的主动作。例如 [09 尾巴的坐姿](../src/main/resources/assets/magicaland/styles/09/poses.json)使用 `sit` 下的 `Style09Tail.rotation`。芭蕾动作保留 05 后发的例外，播放时跳过 `Style05BackMane01` 轨道。
+
+Blockbench 总工程保留完整模型和动画。导出时按部位拆分，避免用整份模型或动画覆盖游戏素体和主动作。NeoForge 打包后，素体和主动作分别为 `geo/mare.geo.json` 和 `animations/mare.animation.json`，各套款式的路径保持不变。贴图与遮罩的导出方式见[资源对应](mane-shared-texture-repair.md#资源对应)。
 
 ## 5. 存档兼容策略
 
-`ModelConfig.sanitize()` 中的 `sanitizeStyle(value, part)` 先用 `legacyCodeToId` 翻译旧缩写，再用 `isValidStyleId` 校验数字编号。两者都不匹配时回退默认值。
+本地加载、周期规范化和远端同步都经过 `ModelConfig.sanitize()`。它按部位翻译旧缩写、校验数字编号，找不到的款式回退到该部位的 `01`。保存时写入数字编号。`maneColorLinkVersion` 仅用于调色联动。
 
-旧缩写按部位映射：AJ 前发/后发/尾巴为 `05`；FS 前发/后发/尾巴为 `06`，眼型为 `03`。
-
-**2026-09-07 开发期调整**涉及没有版本号的旧数字配置。原丸子头后发由 `07` 改为 `08`，当前 `07` 会显示侧分短卷。使用早期丸子头的存档需手动选择 `08`。原前发依次改为 `05→06`、`06→07`、`07→08`，`02` 仍是 RD，AJ 改选新 `05`。新旧编号含义有重叠，`sanitize()` 保留有效数字编号。正式发布前需冻结编号或加入明确的配置版本。
-
-旧缩写兼容持续保留。本地加载、周期规范化和远端同步都经过 `ModelConfig.sanitize()`；两字母缩写与两位数字无歧义，重复读取安全，保存时写入数字编号。`maneColorLinkVersion` 只用于调色联动，不是款式版本。
+**2026-09-07 开发期调整**涉及没有版本号的旧数字配置。原丸子头后发由 `07` 改为 `08`，当前 `07` 会显示侧分短卷。使用早期丸子头的存档需手动选择 `08`。原前发依次改为 `05→06`、`06→07`、`07→08`，`02` 仍是 RD，AJ 改选新 `05`。新旧编号含义有重叠，`sanitize()` 保留有效数字编号。
 
 早期全局数字编号也没有版本字段。使用过该开发版本的存档，需手动重选受影响的前发和眼型。
 
-## 6. 历史检查与待办
+## 6. 迁移与检查记录
 
-2026-08-15 重构时未运行 Fabric Loom 编译：当时环境缺少 Gradle wrapper 脚本、JAR 和全局 Gradle。已完成 Java 引用与方法签名检查、几何/动画/语言 JSON 语法校验、骨骼完整名称替换及数量核对；睡觉和蹲下的旧眼型骨骼引用也已替换。
+2026-08-15 完成角色缩写到数字编号的迁移。已完成 Java 引用与方法签名检查、几何/动画/语言 JSON 语法校验、骨骼完整名称替换及数量核对。睡觉和蹲下的旧眼型骨骼引用也已替换。当时环境缺少 Gradle wrapper 脚本、JAR 和全局 Gradle，未运行 Fabric Loom 编译。
 
 当时仅等价重命名 `AJHat`/`FSSmile` 为 `Style05Hat`/`Style03Smile`，未确认其行为或接入额外渲染。角色原稿 `Resources/Textures/{TS,RD,RR,PP,AJ,FS}.png` 作为 Blockbench 参考保留原名。
 
-2026-09-07 的 AJ 插入与 07/08 调整记录未包含游戏构建或启动验证。
+2026-09-07 加入 AJ 独立前发 `Style05FrontMane`，沿用原共用造型并轻微回收四处发束末端。丸子头后发移至 08，移除 13 段动作中的旧隐藏轨道。工程保留 UUID、元素、贴图和其余关键帧。该次记录未包含游戏构建或启动验证。
 
 ## 7. 07 / 08 后发和尾巴
 

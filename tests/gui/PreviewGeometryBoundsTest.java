@@ -17,14 +17,8 @@ public final class PreviewGeometryBoundsTest {
     private static int checks;
     public static void main(String[] args) throws Exception {
         Model raw = KeyFramesAdapter.GEO_GSON.fromJson(Files.readString(Path.of(args[0])), Model.class);
-        var privateModel = BakedModelFactory.DEFAULT_FACTORY.constructGeoModel(GeometryTree.fromModel(raw));
         var worldModel = BakedModelFactory.DEFAULT_FACTORY.constructGeoModel(GeometryTree.fromModel(raw));
-        var modelField = PreviewGeometryBounds.class.getDeclaredField("model");
-        modelField.setAccessible(true);
-        modelField.set(null, privateModel);
-        var initialized = PreviewGeometryBounds.class.getDeclaredField("initialized");
-        initialized.setAccessible(true);
-        initialized.set(null, true);
+        PreviewGeometryBounds.setBase(worldModel);
         var config = ModelConfig.sanitize(new ModelConfig());
         for (PonyStylePart part : PonyStylePart.values()) for (var style : PonyStyleRegistry.stylesFor(part)) {
             switch (part) {
@@ -32,6 +26,13 @@ public final class PreviewGeometryBoundsTest {
                 case BACK_MANE -> config.backManeStyle = style.id;
                 case TAIL -> config.tailStyle = style.id;
                 case EYE -> config.eyeStyle = style.id;
+            }
+            var privateModel = PreviewGeometryBounds.model(config);
+            for (var hair : new PonyStylePart[]{PonyStylePart.FRONT_MANE, PonyStylePart.BACK_MANE, PonyStylePart.TAIL}) {
+                var mount = privateModel.getBone(hair.boneSuffix).orElseThrow();
+                check(mount.getChildBones().size() == 1, "only one style per mount");
+                check(worldModel.getBone(hair.boneSuffix).orElseThrow().getChildBones().isEmpty(), "base stays bare");
+                if (part == hair) check(mount.getChildBones().get(0).getName().equals(style.boneNamePrefix()), "active style");
             }
             var bounds = PreviewGeometryBounds.framingBounds(config, part);
             check(bounds.width() > .25 && bounds.height() > .25 && bounds.depth() > .1, "nonempty real geometry " + part + style.id);

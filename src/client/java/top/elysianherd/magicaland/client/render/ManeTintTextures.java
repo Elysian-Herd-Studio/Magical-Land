@@ -67,18 +67,23 @@ public final class ManeTintTextures {
     }
 
     static ResourceLocation sheetForBone(String name, ManePalette.Part part) {
-        if (!name.startsWith("Style") || name.length() < 8) return LEGACY_SHEET;
+        String id = styleIdForBone(name, part);
+        if (id == null) return LEGACY_SHEET;
+        return SHEETS.computeIfAbsent(id,
+                key -> ResourceLocation.fromNamespaceAndPath("magicaland", PonyStyleRegistry.path(key, "texture.png")));
+    }
+
+    static String styleIdForBone(String name, ManePalette.Part part) {
+        if (part == null || !name.startsWith("Style")) return null;
         PonyStylePart stylePart = switch (part) {
             case FRONT -> PonyStylePart.FRONT_MANE;
             case BACK -> PonyStylePart.BACK_MANE;
             case TAIL -> PonyStylePart.TAIL;
         };
         int suffix = name.indexOf(stylePart.boneSuffix, 5);
-        if (suffix < 6) return LEGACY_SHEET;
+        if (suffix < 6) return null;
         var style = PonyStyleRegistry.byId(stylePart, name.substring(5, suffix));
-        if (style == null) return LEGACY_SHEET;
-        return SHEETS.computeIfAbsent(style.maneSheet,
-                key -> ResourceLocation.fromNamespaceAndPath("magicaland", "textures/entity/mane/" + key + ".png"));
+        return style == null ? null : style.id;
     }
 
     public static ResourceLocation get(ModelConfig config, ManePalette.Part part, ResourceLocation sheet) {
@@ -222,7 +227,9 @@ public final class ManeTintTextures {
         try {
             ManeDyeMask dyeMask = DYE_MASKS.get(name);
             if (dyeMask == null) {
-                ResourceLocation resource = ResourceLocation.fromNamespaceAndPath("magicaland", "mane_dyes/" + name + ".json");
+                String id = ManeDye.maskStyle(name);
+                if (id == null) throw new IllegalArgumentException("Unknown mane mask " + name);
+                ResourceLocation resource = ResourceLocation.fromNamespaceAndPath("magicaland", PonyStyleRegistry.path(id, "dye.json"));
                 try (InputStream input = client.getResourceManager().getResourceOrThrow(resource).open()) {
                     byte[] data = input.readNBytes(262145);
                     if (data.length > 262144) throw new IllegalArgumentException("Mane dye mask exceeds 256 KiB");

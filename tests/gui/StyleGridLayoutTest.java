@@ -37,10 +37,23 @@ public final class StyleGridLayoutTest {
         check(backs.get(7).id.equals("08"), "bun retains back 08");
         var tails = PonyStyleRegistry.stylesFor(PonyStylePart.TAIL);
         check(tails.get(6).id.equals("07"), "short spiky tail retains 07");
-        check(tails.get(7).id.equals("08") && "style_08".equals(tails.get(7).maneSheet), "three-lock tail occupies 08");
+        check(tails.get(7).id.equals("08") && "Style08Tail".equals(tails.get(7).boneNamePrefix()), "three-lock tail occupies 08");
         for (var part : new PonyStylePart[] {PonyStylePart.FRONT_MANE, PonyStylePart.BACK_MANE, PonyStylePart.TAIL}) {
             var curls = PonyStyleRegistry.stylesFor(part).get(8);
-            check("09".equals(curls.id) && "style_09".equals(curls.maneSheet), part + " uses the 09 sheet");
+            check("09".equals(curls.id) && "styles/09/texture.png".equals(PonyStyleRegistry.path(curls.id, "texture.png")),
+                    part + " uses the 09 sheet");
+            check(curls.controlCount() == (part == PonyStylePart.BACK_MANE ? 3 : 6), "09 dye controls");
+            if (part == PonyStylePart.BACK_MANE) {
+                int[] slots = {0, 0, 2, 3, 3, 2};
+                for (int i = 0; i < slots.length; i++) check(curls.colorSlot(i) == slots[i], "09 band " + i);
+            } else if (part == PonyStylePart.TAIL) {
+                int[] order = {0, 1, 3, 4, 2, 5};
+                for (int i = 0; i < order.length; i++) {
+                    check(curls.controlRegion(i, false) == order[i], "09 tail " + i);
+                    check(curls.controlRegion(i, true) == order[5 - i], "09 mirrored tail " + i);
+                    check(curls.colorSlot(i) == i, "09 tail save slot " + i);
+                }
+            }
         }
         check(StyleGridLayout.of(128, 0).move(0, 262) == -1, "empty gallery keyboard safe");
         System.out.println("PASS StyleGridLayoutTest: " + checks + " responsive, hit, visible-only, keyboard and stable-ID checks.");

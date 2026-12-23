@@ -20,9 +20,7 @@ public final class ManeMirrorPreviewTest {
     public static void main(String[] args) throws Exception {
         Path repo = Path.of(args[0]);
         Model raw = KeyFramesAdapter.GEO_GSON.fromJson(Files.readString(repo.resolve("src/main/resources/assets/magicaland/geo/mare_geo.json")), Model.class);
-        var model = BakedModelFactory.DEFAULT_FACTORY.constructGeoModel(GeometryTree.fromModel(raw));
-        var field = PreviewGeometryBounds.class.getDeclaredField("model"); field.setAccessible(true); field.set(null, model);
-        field = PreviewGeometryBounds.class.getDeclaredField("initialized"); field.setAccessible(true); field.set(null, true);
+        PreviewGeometryBounds.setBase(BakedModelFactory.DEFAULT_FACTORY.constructGeoModel(GeometryTree.fromModel(raw)));
         for (PonyStylePart part : new PonyStylePart[] {PonyStylePart.FRONT_MANE, PonyStylePart.BACK_MANE, PonyStylePart.TAIL}) {
             int changedBounds = 0;
             for (var style : PonyStyleRegistry.stylesFor(part)) {
@@ -33,6 +31,8 @@ public final class ManeMirrorPreviewTest {
                     case TAIL -> config.tailStyle = style.id;
                     default -> {}
                 }
+                var model = PreviewGeometryBounds.model(config);
+                check(model.getBone(style.boneNamePrefix()).isPresent(), "mounted " + style.boneNamePrefix());
                 var original = PreviewGeometryBounds.bounds(config, part);
                 ManeMirror.set(config, part, true);
                 var mirrored = PreviewGeometryBounds.bounds(config, part);

@@ -154,7 +154,7 @@ public class ManePage implements PonyCustomPage {
             context.focusPart(part);
             ManeMirror.set(config, part, !ManeMirror.enabled(config, part));
             ModelManager.saveActiveModel();
-            if (part == PonyStylePart.TAIL) context.refreshKeepingScroll();
+            context.refreshKeepingScroll();
         }
 
         @Override
