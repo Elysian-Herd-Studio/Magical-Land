@@ -18,6 +18,8 @@ sourceSets.main {
     resources.srcDir 'src/client/resources'
 }
 
+apply from: 'gradle/mare-animations.gradle'
+
 repositories {
     maven {
         url = 'https://api.modrinth.com/maven'
@@ -51,9 +53,7 @@ def modMetadata = [version: project.version, geckolib_version: project.geckolib_
                    neo_version: project.neo_version, minecraft_version: project.minecraft_version]
 tasks.named('processResources') {
     inputs.properties modMetadata
-    // Keep the existing Blockbench export paths and use GeckoLib names in the JAR.
     rename ~/^mare_geo\.json$/, 'mare.geo.json'
-    rename ~/^mare_animation\.json$/, 'mare.animation.json'
     filteringCharset = 'UTF-8'
     filesMatching('META-INF/neoforge.mods.toml') {
         expand modMetadata

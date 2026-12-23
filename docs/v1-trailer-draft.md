@@ -269,7 +269,7 @@ A 从兴奋转成放松的笑，再让出一点位置。群像不做整齐同步
 
 ### 先用已经存在的动作
 
-`mare_animation.json` 包含 `idle`、`walk`、`slow_walk`、`run`、`fly`、`land`、`blink_parallel`、`ear_parallel` 等动作和 `face.happy` 等表情。用于 Blender 前需转换为适配制作骨架的 Action。
+[小马分类动画](../Resources/Animations/Mare/README.md)包含 `idle`、`walk`、`slow_walk`、`run`、`fly`、`land`、`blink_parallel`、`ear_parallel` 等动作和 `face.happy` 等表情。用于 Blender 前需转换为适配制作骨架的 Action。
 
 - 普通移动与待机镜头：优先测试在 Minecraft 中用现有动画安排演员、录制后拍摄，减少转换工作。
 - 必须在 Blender 合成的镜头：先把一段 walk 和一段 fly 转换到制作骨架，检查骨名、局部坐标、父级、原点、表达式和代码附加姿态。

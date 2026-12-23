@@ -22,6 +22,7 @@ Magical Land 的玩家指南、开发资料与历史记录。安装与版本信�
 
 ## 开发与公共 API
 
+- [小马动画分类与 Blockbench 编辑](../Resources/Animations/Mare/README.md)
 - [双仓开发说明](module-split.md)：安装组合与联合开发。
 - [公共 API](appearance-api.md)：扩展接口。
 - [双仓迁移记录](repository-migration.md)

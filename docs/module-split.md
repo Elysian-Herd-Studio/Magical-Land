@@ -26,7 +26,7 @@ Magical Land 提供小马模型、自定义、动画和外观同步；谐律扩�
 
 ## NeoForge 主包构建
 
-主包使用 Gradle 9.4.1、ModDevGradle 和 Java 21。Gradle 可以自动获取 Java 21 工具链。两个源码目录共同打包，客户端入口通过 `Dist.CLIENT` 限定加载范围。美术导出的 `mare_geo.json` 和 `mare_animation.json` 在打包时分别改名为 `mare.geo.json` 和 `mare.animation.json`。
+主包使用 Gradle 9.4.1、ModDevGradle 和 Java 21。Gradle 可以自动获取 Java 21 工具链。两个源码目录共同打包，客户端入口通过 `Dist.CLIENT` 限定加载范围。打包时将 `mare_geo.json` 改名为 `mare.geo.json`，并从[分类动画](../Resources/Animations/Mare/README.md)生成 `mare.animation.json` 和各款式的专属轨道。
 
 在主包仓库运行以下命令生成安装包、公共 API 和源码包。安装使用 `build/libs` 中的普通 JAR。
 

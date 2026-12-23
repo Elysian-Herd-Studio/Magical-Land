@@ -16,7 +16,7 @@
 
 陆马悬停时会轻轻晃动后蹄，偶尔低头张望、交替蹬腿，或低头看着自己的蹄子晃动。较大的动作之间会穿插轻摆。移动时随时可以中断这些动作。贴近地面结束飞行时，后蹄与前蹄分两次落地。高处取消飞行时转入下落动作。
 
-游戏动画在 `src/main/resources/assets/magicaland/animations/mare_animation.json` 中。陆马使用 `hoist_` 系列，独角兽使用 `aether_` 系列，有翼角色使用 `wing_` 系列。`fly` 仍用于持物姿势和扩展飞行。调整无翼飞行时，`HoistMotion` 和 `AetherMotion` 分别控制时序、惯性与落地节奏。
+[陆马](../Resources/Animations/Mare/flight_hoist.animation.json)使用 `hoist_` 系列，[独角兽](../Resources/Animations/Mare/flight_aether.animation.json)使用 `aether_` 系列，[有翼角色](../Resources/Animations/Mare/flight_wing.animation.json)使用 `wing_` 系列。`fly` 仍用于持物姿势和扩展飞行。调整无翼飞行时，`HoistMotion` 和 `AetherMotion` 分别控制时序、惯性与落地节奏。
 
 ## 有翼飞行姿态接口（API 1.6）
 
