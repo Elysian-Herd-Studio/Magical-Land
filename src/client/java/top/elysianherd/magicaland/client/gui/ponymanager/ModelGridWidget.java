@@ -104,7 +104,7 @@ public final class ModelGridWidget extends ClickableWidget {
         int selected = selectedIndex();
         int w = layout.cardWidth(), h = layout.cardHeight();
         int top = getY() + 3, bottom = getY() + getHeight() - 3;
-        context.enableScissor(getX(), top, getX() + getWidth(), bottom);
+        EditorStyle.enablePanelScissor(context, getX(), top, getX() + getWidth(), bottom);
         try {
             int first = (int) scroll / layout.rowHeight() * layout.columns();
             for (int i = first; i < layout.count(); i++) {

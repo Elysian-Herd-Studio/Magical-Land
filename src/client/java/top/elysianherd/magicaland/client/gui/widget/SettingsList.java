@@ -361,7 +361,7 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
             position(x, y, entryWidth);
             boolean clip = dropdown != null && visibleHeight < widget.getHeight();
             boolean interactive = isInteractive();
-            if (clip) context.enableScissor(x, y, x + entryWidth, y + visibleHeight);
+            if (clip) EditorStyle.enablePanelScissor(context, x, y, x + entryWidth, y + visibleHeight);
             try {
                 widget.render(context, interactive ? mouseX : -1, interactive ? mouseY : -1, tickDelta);
             } finally {

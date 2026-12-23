@@ -27,6 +27,7 @@ public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoClosea
     private final long frozenTime = System.nanoTime();
     private final Deque<String> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
     private Rect area;
+    private PreviewCamera.Pose renderedPose;
     private Gesture gesture = Gesture.NONE;
     private int pointer = -1;
     private float zoom, panX, panY, yaw, pitch;
@@ -47,6 +48,10 @@ public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoClosea
     }
 
     public boolean edits(ModelConfig current) { return model == current; }
+    public Rect previewArea() { return area; }
+    public PreviewCamera.Pose previewPose() { return renderedPose; }
+
+    public void renderTools(DrawContext context, float delta) { tools.render(context, -1, -1, delta); }
 
     public void resize(int width, int height) {
         finish();
@@ -84,6 +89,7 @@ public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoClosea
             PaintPicking.Hit hit = hover ? picking.pick(pointerX, pointerY) : null;
             picking.overlay(hit, tools);
         });
+        renderedPose = pose;
         if (System.nanoTime() < warnUntil) {
             context.drawCenteredTextWithShadow(client.textRenderer, message("limit"), area.x() + area.width() / 2,
                     area.bottom() - 18, 0xffffaa99);

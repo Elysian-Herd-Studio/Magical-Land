@@ -3,6 +3,7 @@ package top.elysianherd.magicaland.client.gui.ponycustom;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
+import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 
 public final class CustomizationList extends SettingsList {
@@ -24,7 +25,7 @@ public final class CustomizationList extends SettingsList {
             if (entry.widget instanceof StyleGridWidget grid) grid.setViewport(bounds.y(), bounds.bottom());
             if (entry.widget instanceof PixelCanvasWidget canvas) canvas.setViewport(bounds.y(), bounds.bottom());
         }
-        context.enableScissor(bounds.x(), top, bounds.right(), bottom);
+        EditorStyle.enablePanelScissor(context, bounds.x(), top, bounds.right(), bottom);
         try {
             super.render(context, mouseX, mouseY, delta);
         } finally {

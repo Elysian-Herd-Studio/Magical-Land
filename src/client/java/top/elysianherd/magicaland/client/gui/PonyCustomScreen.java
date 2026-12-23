@@ -8,7 +8,10 @@ import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.ponycustom.BodyPaintEditor;
+import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
 import top.elysianherd.magicaland.client.gui.ponycustom.MagicPreview;
+import top.elysianherd.magicaland.client.gui.ponycustom.PonyPreviewRenderer;
+import top.elysianherd.magicaland.client.gui.ponycustom.PreviewCamera;
 import top.elysianherd.magicaland.client.gui.ponycustom.PreviewControls;
 import top.elysianherd.magicaland.client.gui.widget.ColorPicker;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
@@ -41,10 +44,19 @@ public final class PonyCustomScreen extends Screen {
         ponyCustom.onEnter();
     }
 
+    PonyCustomScreen(PonyManagerScreen parent, String initialPreset, PonyPreviewRenderer renderer, PreviewCamera.Pose pose) {
+        this(parent, initialPreset);
+        ponyCustom.enterFromLibrary(parent, renderer, pose);
+    }
+
     public void addConsoleWidget(net.minecraft.client.gui.widget.ClickableWidget widget) { addDrawableChild(widget); }
 
     public <T extends net.minecraft.client.gui.Element & net.minecraft.client.gui.Drawable & net.minecraft.client.gui.Selectable> void addConsoleElement(T element) {
         addDrawableChild(element);
+    }
+
+    <T extends net.minecraft.client.gui.Element & net.minecraft.client.gui.Selectable> T addPanelElement(T element) {
+        return addSelectableChild(element);
     }
 
     public void reinitScreen() {
@@ -59,7 +71,9 @@ public final class PonyCustomScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        if (!editingStarted) {
+        if (editingStarted) {
+            ponyCustom.finishTransition();
+        } else {
             editingStarted = true;
             editingAvailable = !ModelManager.isEditing() && ModelManager.beginEditing();
             if (editingAvailable && initialPreset != null && !ModelManager.loadModel(initialPreset)) {
@@ -83,7 +97,10 @@ public final class PonyCustomScreen extends Screen {
         saveButton.setPrimary(true);
         addDrawableChild(new CustomButton(width - closeWidth - 8, 6, closeWidth, 20,
                 editText("close"), false, button -> close()));
-        if (!editingAvailable) return;
+        if (!editingAvailable) {
+            ponyCustom.finishTransition();
+            return;
+        }
         controls.init(this, width - actions - 4, backButton.getWidth());
         if (painting) {
             painter.resize(width, height);
@@ -134,9 +151,7 @@ public final class PonyCustomScreen extends Screen {
                 context.drawCenteredTextWithShadow(textRenderer, lines.get(i), width / 2,
                         top + i * textRenderer.fontHeight, 0xFFFF9999);
         }
-        for (var element : children())
-            if (element instanceof net.minecraft.client.gui.widget.ClickableWidget widget)
-                widget.render(context, mouseX, mouseY, delta);
+        super.render(context, mouseX, mouseY, delta);
         if (ColorPicker.openPicker != null && ColorPicker.openPicker.open) {
             ColorPicker.openPicker.renderOverlay(context, mouseX, mouseY);
             setTooltip(java.util.List.of());
@@ -154,6 +169,7 @@ public final class PonyCustomScreen extends Screen {
             return true;
         }
         if (controls.mouseClicked(mouseX, mouseY, button)) return true;
+        if (ponyCustom.isTransitioning() && mouseY >= 31) return true;
         if (painting && painter.click(mouseX, mouseY, button)) return true;
         if (super.mouseClicked(mouseX, mouseY, button)) return true;
         if (painting) return true;
@@ -162,6 +178,7 @@ public final class PonyCustomScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (ponyCustom.isTransitioning() && keyCode != GLFW.GLFW_KEY_ESCAPE) return true;
         if (keyCode == 256 && ColorPicker.openPicker != null && ColorPicker.openPicker.open) {
             ColorPicker.openPicker.open = false;
             ColorPicker.openPicker = null;
@@ -189,7 +206,7 @@ public final class PonyCustomScreen extends Screen {
     }
 
     @Override public boolean mouseScrolled(double x, double y, double amount) {
-        if (controls.isOpen()) return true;
+        if (controls.isOpen() || ponyCustom.isTransitioning()) return true;
         return painting ? painter.scroll(x, y, amount) : super.mouseScrolled(x, y, amount);
     }
 
@@ -255,22 +272,52 @@ public final class PonyCustomScreen extends Screen {
     }
 
     private void finishEditor(boolean saved) {
-        cleanupEditor(saved);
+        if (!editorFinished && editingAvailable && parent instanceof PonyManagerScreen library) {
+            if (!saved) ModelManager.discardEditing();
+            editorFinished = true;
+            controls.close();
+            closeColorPicker();
+            library.returnFromEditor(this);
+        } else {
+            cleanupEditor(saved);
+        }
         client.setScreen(parent);
+    }
+
+    Rect previewArea() { return painting ? painter.previewArea() : ponyCustom.previewArea(); }
+    PreviewCamera.Pose previewPose() { return painting ? painter.previewPose() : ponyCustom.previewPose(); }
+    int panelLeft() { return painting ? 0 : ponyCustom.layout().tab(0).x(); }
+    PonyPreviewRenderer releaseRenderer() { return ponyCustom.releaseRenderer(); }
+
+    void renderOutgoingPanel(DrawContext context, float delta) {
+        if (painting) painter.renderTools(context, delta);
+        else ponyCustom.renderOutgoingPanel(context, delta);
+    }
+
+    void renderTransitionControls(DrawContext context, Rect model, float delta) {
+        if (!painting) ponyCustom.renderTransitionControls(context, model, delta);
     }
 
     private void cleanupEditor(boolean saved) {
         if (editorFinished) return;
         if (!saved && editingAvailable) ModelManager.discardEditing();
         editorFinished = true;
+        releaseEditor();
+    }
+
+    void releaseEditor() {
         if (painter != null) painter.close();
+        closeColorPicker();
+        ponyCustom.onExit();
+        ponyCustom.endEditingSession();
+        clearChildren();
+    }
+
+    private void closeColorPicker() {
         if (ColorPicker.openPicker != null) {
             ColorPicker.openPicker.open = false;
             ColorPicker.openPicker = null;
         }
-        ponyCustom.onExit();
-        ponyCustom.endEditingSession();
-        clearChildren();
     }
 
     @Override
