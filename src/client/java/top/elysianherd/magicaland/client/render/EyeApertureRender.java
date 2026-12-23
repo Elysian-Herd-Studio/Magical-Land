@@ -20,8 +20,8 @@ final class EyeApertureRender {
         boneToParent = new Matrix4f(local.peek().getPositionMatrix());
     }
 
-    static EyeApertureRender begin(MatrixStack parent, GeoBone bone) {
-        var eye = EyeApertures.forPupil(bone);
+    static EyeApertureRender begin(MatrixStack parent, GeoBone bone, PonyFacePose face) {
+        var eye = face == null ? EyeApertures.forPupil(bone) : face.aperture(bone);
         return eye == null ? null : new EyeApertureRender(parent, bone, eye);
     }
 

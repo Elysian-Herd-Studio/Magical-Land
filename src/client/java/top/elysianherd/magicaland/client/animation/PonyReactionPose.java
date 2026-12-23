@@ -102,7 +102,7 @@ final class PonyReactionPose {
         return pose;
     }
 
-    private static Map<String, float[]> sample(Animation animation, double tick) {
+    static Map<String, float[]> sample(Animation animation, double tick) {
         if (animation == null) return null;
         var pose = new HashMap<String, float[]>();
         for (var bone : animation.boneAnimations()) {

@@ -25,6 +25,8 @@ import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
+import top.elysianherd.magicaland.client.animation.ClientAirMotion;
+import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.animation.PonySneakController;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
@@ -87,6 +89,13 @@ public final class PonyHoofSounds {
         track.observedTick = tick;
     }
 
+    public static double runPhase(AbstractClientPlayerEntity player) {
+        Track track = player == null ? null : TRACKS.get(player.getUuid());
+        if (track == null || track.player != player) return Double.NaN;
+        double observed = "run".equals(track.observedAction) ? track.observedPhase : Double.NaN;
+        return track.cadence.runPhase(player.age, observed, track.observedTick);
+    }
+
     private static void tick(MinecraftClient client) {
         if (client.world != trackedWorld || client.player != trackedSelf) {
             clear();
@@ -119,7 +128,19 @@ public final class PonyHoofSounds {
             }
             boolean moving = distance > 1e-8 && distance < 4;
             double phase = Double.NaN;
-            if (PonyDirectionalGait.moving(action)) {
+            var air = ClientAirMotion.frame(player, 0);
+            var landing = PonyDirectionalGait.landing(player);
+            if (landing != null && landing.stepping()) {
+                action = landing.gait();
+                rate = landing.speed();
+                phase = landing.phase(0);
+            } else if (air != null && action.equals(ClientAirMotion.soundClip(player))) {
+                phase = ClientAirMotion.touchingDown(player) ? 0 : air.time();
+            } else if ("run".equals(action) && Double.isFinite(ClientAirMotion.resumeRun(player))) {
+                phase = ClientAirMotion.resumeRun(player);
+            } else if (action.startsWith("brake_")) {
+                if (action.equals(ClientBrake.clip(player))) phase = ClientBrake.elapsed(player, 0);
+            } else if (PonyDirectionalGait.moving(action)) {
                 phase = PonyDirectionalGait.phase(player, action, 0);
                 moving &= Double.isFinite(phase);
             } else {
@@ -132,12 +153,12 @@ public final class PonyHoofSounds {
             var impacts = track.cadence.updateAtRate(action, player.age, rate, player.isOnGround(), moving, phase);
             if (client.options.getSoundVolume(SoundCategory.MASTER) <= 0
                     || client.options.getSoundVolume(SoundCategory.PLAYERS) <= 0) continue;
-            for (var impact : impacts) play(client, player, impact.hoofMask(), impact.landing());
+            for (var impact : impacts) play(client, player, impact.hoofMask(), impact.landing(), impact.intensity());
         }
         TRACKS.keySet().retainAll(present);
     }
 
-    private static void play(MinecraftClient client, AbstractClientPlayerEntity player, int hooves, boolean landing) {
+    private static void play(MinecraftClient client, AbstractClientPlayerEntity player, int hooves, boolean landing, float intensity) {
         var config = player == client.player ? ModelManager.getAppliedModel() : ClientNetworkHandler.remoteModels.get(player.getUuid());
         config = AppearanceAnatomy.apply(player.getUuid(), config);
         var held = PonyHeldItems.frame(player, config, 0);
@@ -152,13 +173,17 @@ public final class PonyHoofSounds {
         BlockSoundGroup group = state.getSoundGroup();
         if (state.isAir() || group == BlockSoundGroup.INTENTIONALLY_EMPTY) return;
         SoundEvent sound = HARD.contains(group) ? SoundEvents.ENTITY_HORSE_STEP_WOOD : SoundEvents.ENTITY_HORSE_STEP;
-        float volume = player.isSneaking() ? .028f : landing ? .18f : player.isSprinting() ? .14f : .10f;
-        volume *= (float) Math.sqrt(Math.max(1, Integer.bitCount(hooves)));
+        String contact = landing ? ClientAirMotion.soundClip(player) : null;
+        boolean quiet = player.isSneaking() || "sneak_land".equals(contact) || "sneak_step_land".equals(contact);
+        float volume = quiet ? .028f : landing ? .18f : player.isSprinting() ? .14f : .10f;
+        volume *= intensity * (float) Math.sqrt(Math.max(1, Integer.bitCount(hooves)));
         if (group == BlockSoundGroup.WOOL || group == BlockSoundGroup.MOSS_CARPET) volume *= .45f;
         volume = Math.min(.28f, volume);
         float pitch = .94f + player.getRandom().nextFloat() * .12f;
-        client.getSoundManager().play(new PositionedSoundInstance(sound, SoundCategory.PLAYERS, volume, pitch,
-                SoundInstance.createRandom(), player.getX(), player.getY() + .06, player.getZ()));
+        var step = new PositionedSoundInstance(sound, SoundCategory.PLAYERS, volume, pitch,
+                SoundInstance.createRandom(), player.getX(), player.getY() + .06, player.getZ());
+        if (landing && ClientAirMotion.touchingDown(player)) client.getSoundManager().play(step, 1);
+        else client.getSoundManager().play(step);
     }
 
     private static void clear() {

@@ -29,7 +29,7 @@ final class PonyFlightCarry {
                     PonySprintCarry.Pose sprint) {
         var stack = frame.airItem();
         left = (frame.airHand() == Hand.MAIN_HAND) == frame.mainLeft();
-        spareOccupied = frame.mainGrip() != PonyHeldItems.Grip.NONE && frame.offGrip() != PonyHeldItems.Grip.NONE;
+        spareOccupied = frame.supports(!left);
         if (stack.isOf(Items.SPYGLASS)) {
             releasing = null;
             scope = lift;
@@ -113,16 +113,13 @@ final class PonyFlightCarry {
             var center = mouth.lerp(gripCenter(flat, u), smooth(v, .764f, .873f));
             var held = flat ? sprite(stack, center, 10 * u, FLAT) : block(center);
             float sign = left ? -1 : 1;
-            boolean wing = flat && frame.wings();
-            Matrix4f origin = wing ? PonyCarryPose.wingItem(stack, sign) : PonyCarryPose.mouthItem(head, sign, flat);
+            boolean wing = (flat && frame.wings()) || frame.wingBlock(flat);
+            Matrix4f origin = !wing ? PonyCarryPose.mouthItem(head, sign, flat)
+                    : flat ? PonyCarryPose.wingItem(stack, sign) : PonyCarryPose.wingBlock(frame.player(), sign);
             if (releasing != null && frame.transfer().weight() > 0)
                 origin = PonyCarryPose.blend(origin, PonyCarryPose.hoofItem(releasing, sign, flat), frame.transfer().weight());
-            float progress = smooth(v, .34f, wing ? .61f : .59f);
-            heldItem = PonyCarryPose.blend(origin, held, progress);
-            if (wing) {
-                float arc = (float) Math.sin(Math.PI * progress);
-                heldItem.translateLocal(sign * 3.9f * arc, 1.4f * arc, -3.65f * arc);
-            }
+            float progress = wing ? wingProgress(v) : smooth(v, .34f, .59f);
+            heldItem = wing ? PonyCarryPose.wingPass(origin, held, progress, sign) : PonyCarryPose.blend(origin, held, progress);
         } else if (!flat) {
             heldItem = block(new Vector3f(legs.center()).add(0, -1.42f, -.54f));
         } else {
@@ -144,15 +141,24 @@ final class PonyFlightCarry {
                 ? PonyCarryPose.blend(heldItem, sprintItem(stack, flat, sprint, u), weight) : heldItem;
     }
 
+    static float wingProgress(float pass) { return smooth(pass, .34f, .61f); }
+
     private Vector3f gripCenter(boolean flat, float u) {
         return new Vector3f(legs.center()).add(0, flat ? -1.95f + 4.995f * u : -1.42f + 3.67f * u,
                 flat ? -.95f + 1.24f * u : -.54f + .26f * u);
     }
 
     private Matrix4f sprintItem(ItemStack stack, boolean flat, PonySprintCarry.Pose sprint, float u) {
-        float bite = sprint.bite(), turn = sprint.turn();
+        return sprintItem(stack, head, flat, gripCenter(flat, u), u, sprint.bite(), sprint.turn());
+    }
+
+    static Matrix4f bittenItem(ItemStack stack, Matrix4f head, boolean flat) {
+        return sprintItem(stack, head, flat, new Vector3f(), 1, 1, 1);
+    }
+
+    private static Matrix4f sprintItem(ItemStack stack, Matrix4f head, boolean flat, Vector3f center, float u,
+                                       float bite, float turn) {
         float scale = flat ? FLAT - .03f * turn : (2.5f + .95f * turn) / 16;
-        var center = gripCenter(flat, u);
         var rotation = new Quaternionf().rotationX(flat ? 10 * u * DEG : 0);
         if (bite > 0) rotation.slerp(head.getUnnormalizedRotation(new Quaternionf()).normalize(), bite);
         var pose = new Matrix4f().rotation(rotation)

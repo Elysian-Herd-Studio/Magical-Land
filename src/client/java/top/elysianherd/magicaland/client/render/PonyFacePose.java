@@ -1,5 +1,7 @@
 package top.elysianherd.magicaland.client.render;
 
+import net.minecraft.util.Identifier;
+import software.bernie.geckolib.cache.GeckoLibCache;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.cache.object.GeoCube;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
@@ -14,7 +16,9 @@ final class PonyFacePose implements AutoCloseable {
     private static final float INWARD_LIMIT = .15f;
     private final Map<String, GeoBone> bones = new HashMap<>();
     private final Map<GeoBone, SavedPose> saved = new IdentityHashMap<>();
-    private Map<GeoBone, List<GeoCube>> scopeEyes;
+    private static final Identifier JUMP_EYES = new Identifier("magicaland", "geo/jump_eyes.geo.json");
+    private Map<GeoBone, List<GeoCube>> eyeOverrides;
+    private Map<GeoBone, EyeApertures.Eye> jumpWindows;
 
     private PonyFacePose(GeoBone root) {
         collect(root);
@@ -40,8 +44,8 @@ final class PonyFacePose implements AutoCloseable {
     }
 
     static List<GeoCube> eyeCubes(PonyFacePose face, GeoBone bone) {
-        return face == null || face.scopeEyes == null ? bone.getCubes()
-                : face.scopeEyes.getOrDefault(bone, bone.getCubes());
+        return face == null || face.eyeOverrides == null ? bone.getCubes()
+                : face.eyeOverrides.getOrDefault(bone, bone.getCubes());
     }
 
     boolean scope(String styleId, float lift, boolean left) {
@@ -54,8 +58,8 @@ final class PonyFacePose implements AutoCloseable {
         if (normal == null || closed == null || looking == null || blinking == null) return false;
         float travel = "Style02CommonFace".equals(normal.getName()) ? 2.22f : 3.19f;
         float offset = travel * (1 - wink);
-        scopeEyes = PonyScopeEye.split(normal, closed, blinking, left, offset, wink);
-        if (scopeEyes == null) return false;
+        eyeOverrides = PonyScopeEye.split(normal, closed, blinking, left, offset, wink);
+        if (eyeOverrides == null) return false;
 
         // 镜筒贴眼时锁定视线，暂时覆盖冲刺表情和双眼眨眼。
         scale("emot", 1);
@@ -68,6 +72,46 @@ final class PonyFacePose implements AutoCloseable {
             save(eye);
             eye.updateScale(1, 1, 1);
             eye.updatePosition(0, 0, 0);
+        }
+        return true;
+    }
+
+    EyeApertures.Eye aperture(GeoBone bone) {
+        return jumpWindows == null ? EyeApertures.forPupil(bone) : jumpWindows.get(bone);
+    }
+
+    boolean jumpEyes(String styleId, String mode) {
+        var model = GeckoLibCache.getBakedModels().get(JUMP_EYES);
+        if (model == null) return false;
+        var styles = PonyExpressions.eyeStyles();
+        var style = styleId == null ? styles.get("01") : styles.getOrDefault(styleId, styles.get("01"));
+        var normal = bones.get(style.bones().get("normal"));
+        var left = pupil(styleId, true);
+        var right = pupil(styleId, false);
+        String name = style.id() + "_" + mode;
+        var shell = model.getBone(name).orElse(null);
+        var leftIris = model.getBone(name + "_L").orElse(null);
+        var rightIris = model.getBone(name + "_R").orElse(null);
+        if (normal == null || left == null || right == null || shell == null || leftIris == null || rightIris == null)
+            return false;
+        var leftWindow = EyeApertures.forShell(shell, true);
+        var rightWindow = EyeApertures.forShell(shell, false);
+        if (leftWindow == null || rightWindow == null) return false;
+        jumpWindows = new IdentityHashMap<>();
+        jumpWindows.put(left, leftWindow);
+        jumpWindows.put(right, rightWindow);
+        eyeOverrides = new IdentityHashMap<>();
+        eyeOverrides.put(normal, shell.getCubes());
+        eyeOverrides.put(left, leftIris.getCubes());
+        eyeOverrides.put(right, rightIris.getCubes());
+        scale("emot", 1);
+        scale("shut", 0);
+        for (String role : List.of("angry", "happy", "scrunched", "closed")) scale(style.bones().get(role), 0);
+        for (var bone : List.of(normal, left, right)) {
+            save(bone);
+            bone.updateScale(1, 1, 1);
+            bone.updatePosition(0, 0, 0);
+            bone.updateRotation(0, 0, 0);
         }
         return true;
     }

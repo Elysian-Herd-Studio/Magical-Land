@@ -16,7 +16,7 @@ Magical Land 按角色当前的翅膀、角配置选择飞行表现：
 
 `PonyFlightAnimations` 从 `fly` 第一帧派生悬浮姿势。前腿保留原收腿幅度的 95%，小腿与蹄子的角度、位置补偿配套；普通悬浮从腿根放低约 30°，冲刺时平滑抬回。后腿普通收起 60%，冲刺收起 95%。躯干与头颈恢复中性姿态，再叠加头部视角跟随。资源包更新 `fly` 时，派生姿势随之更新。
 
-源文件为 `src/main/resources/assets/magicaland/animations/mare_animation.json` 中的 `fly`。目前没有独立的悬浮动画资源，`internal.levitate` 由代码派生。修改 `fly` 也会影响有翼飞行；需要只调无翼姿态时，对应倍率在 `PonyFlightMotion`，派生与补偿分别在 `PonyFlightAnimations` 和 `PonyFlightPose`。左右前小腿骨骼名为 `LFrontCalf`、`RFrontCalf`。
+[飞行源文件](../Resources/Animations/Mare/flight_wing.animation.json)中的 `fly` 同时用于有翼飞行和无翼悬浮。`PonyFlightAnimations` 从 `fly` 派生 `internal.levitate`，`PonyFlightMotion` 控制无翼姿态的倍率，`PonyFlightPose` 负责补偿。左右前小腿骨骼名为 `LFrontCalf`、`RFrontCalf`。
 
 进入悬浮用 5 游戏刻（约 0.25 秒）过渡，退出用 4 刻（约 0.20 秒）。身体前后倾斜最多 10°、侧倾最多 5°；腿根附加前后摆动最多 18°、侧摆最多 8°。这些是父子骨骼各自的附加角度，最终蹄部方向还包含原动画的姿势。移动和加速会带动四肢，停止后逐渐回稳。
 

@@ -77,6 +77,8 @@ public class GeckoPlayerModel extends GeoModel<GeckoPlayerAnimatable> {
     public Animation getAnimation(GeckoPlayerAnimatable object, String name) {
         if (PonyEmoteAnimations.PUPIL_TRACK.equals(name)) return PonyEmoteAnimations.pupils();
         if (PonyEmoteAnimations.OPEN_EYES.equals(name)) return PonyEmoteAnimations.openEyes();
+        if (PonyFlightAnimations.BLINK.equals(name))
+            return PonyFlightAnimations.blink(super.getAnimation(object, "blink_parallel"));
         if (PonyFlightAnimations.NAME.equals(name))
             return PonyFlightAnimations.resolve(super.getAnimation(object, "fly"));
         if (PonyIdleEarAnimations.internal(name))

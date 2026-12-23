@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import software.bernie.geckolib.core.animation.Animation;
 import software.bernie.geckolib.core.animation.EasingType;
+import software.bernie.geckolib.core.state.BoneSnapshot;
 import top.elysianherd.magicaland.client.sound.PonyHoofCadence;
 import software.bernie.geckolib.core.keyframe.AnimationPoint;
 import software.bernie.geckolib.core.keyframe.AnimationPointQueue;
@@ -19,11 +20,15 @@ final class PonyGaitTurn {
     private static final Set<String> JOINTS = Set.of("Body",
             "LForeLeg", "LFrontCalf", "LFrontHoof", "RForeLeg", "RFrontCalf", "RFrontHoof",
             "LHindLeg", "LHindCalf", "LHindHoof", "RHindLeg", "RHindCalf", "RHindHoof");
+    private static final float[] REST = {0, 0, 0, 0, 0, 0, 1, 1, 1};
     private int changed = Integer.MIN_VALUE;
     private final PonyGaitFeet feet = new PonyGaitFeet();
-    private final Map<String, float[]> steady = new HashMap<>();
     private PonyDirectionalGait.Motion owner;
     private Map<String, float[]> carry, last;
+
+    static boolean hasLegs(Map<String, float[]> pose) {
+        return pose != null && pose.keySet().containsAll(JOINTS);
+    }
 
     void reset() {
         owner = null;
@@ -36,68 +41,75 @@ final class PonyGaitTurn {
         boolean walk = PonyHoofCadence.walking(m.action);
         if (source == null || progress >= 1) {
             reset();
-            if (walk && readPose(queues)) {
-                feet.fitWalk(steady);
-                write(steady, queues);
-            }
             return;
         }
         if (owner != m || changed != m.changed) {
             carry = owner == m ? last : null;
             owner = m;
             changed = m.changed;
-            var start = carry != null ? carry : sample(source, m.sourceOffset, walk);
-            if (!start.keySet().containsAll(JOINTS)) {
+            var start = carry != null ? carry : PonyReactionPose.sample(source, m.sourceOffset);
+            if (!hasLegs(start)) {
                 reset();
                 return;
             }
             feet.begin(start, m.startYaw);
         }
-        var from = sample(source, (m.sourceOffset + m.step * partial * m.sourceLength / m.length) % m.sourceLength, walk);
-        var to = sample(target, m.phase(partial), walk);
-        if (!from.keySet().containsAll(JOINTS) || !from.keySet().equals(to.keySet())) return;
-        if (carry != null && progress < 1 / 1.8f) from = blend(carry, from, PonyDirectionalGait.smooth(progress * 1.8f));
-        last = blend(from, to, PonyDirectionalGait.smooth(progress));
+        var from = PonyReactionPose.sample(source, (m.sourceOffset + m.step * partial * m.strideRatio) % m.sourceLength);
+        var to = PonyReactionPose.sample(target, m.phase(partial));
+        if (!hasLegs(from) || !hasLegs(to)) return;
+        if (carry != null && progress < 1 / 1.8f)
+            from = blendGaits(carry, from, PonyDirectionalGait.smooth(progress * 1.8f));
+        last = blendGaits(from, to, PonyDirectionalGait.smooth(progress));
         boolean sideToFront = "walk".equals(m.action) && m.previous.startsWith("walk_")
                 || "walk".equals(m.previous) && m.action.startsWith("walk_");
         feet.correct(from, to, last, progress, m.angle(partial), (float) (m.x + partial * m.stepX),
                 (float) (m.z + partial * m.stepZ), walk, sideToFront);
-        // 连续换向时保留补偿前的姿势，避免同一帧二次补偿。
-        if (walk) {
-            last.forEach((key, value) -> {
-                if (JOINTS.contains(key)) System.arraycopy(value, 0, joint(key), 0, 9);
-            });
-            feet.fitWalk(steady);
-            write(steady, queues);
-            for (String key : List.of("Neck", "Head")) {
-                var q = queues.get(key);
-                var p = last.get(key);
-                if (q != null && p != null) rotation(q, p);
-            }
-        } else write(last, queues);
+        write(last, queues);
     }
 
-    private float[] joint(String name) {
-        return steady.computeIfAbsent(name, key -> new float[9]);
+    // 某些步态只为长尾巴加了避让角度，换向时从默认角度平滑接入。
+    private static Map<String, float[]> blendGaits(Map<String, float[]> from, Map<String, float[]> to, float weight) {
+        return blendGaits(from, to, weight, weight);
     }
 
-    private boolean readPose(Map<String, BoneAnimationQueue> queues) {
+    static Map<String, float[]> blendGaits(Map<String, float[]> from, Map<String, float[]> to, float body, float legs) {
+        for (String bone : from.keySet()) if (bone.startsWith("Style")) to.putIfAbsent(bone, REST);
+        for (String bone : to.keySet()) if (bone.startsWith("Style")) from.putIfAbsent(bone, REST);
+        return blend(from, to, body, legs);
+    }
+
+    // 松键时保留上一帧实际跑姿，直接混入正在推进的刹车片段。
+    static Map<String, float[]> captureBrake(Map<String, BoneSnapshot> snapshots) {
+        var pose = new HashMap<String, float[]>();
         for (String name : JOINTS) {
-            var q = queues.get(name);
-            if (q == null || q.rotationXQueue().isEmpty() || q.positionXQueue().isEmpty() || q.scaleXQueue().isEmpty())
-                return false;
-            var p = joint(name);
-            p[0] = value(q.rotationXQueue());
-            p[1] = value(q.rotationYQueue());
-            p[2] = value(q.rotationZQueue());
-            p[3] = value(q.positionXQueue());
-            p[4] = value(q.positionYQueue());
-            p[5] = value(q.positionZQueue());
-            p[6] = value(q.scaleXQueue());
-            p[7] = value(q.scaleYQueue());
-            p[8] = value(q.scaleZQueue());
+            var s = snapshots.get(name);
+            if (s == null) return null;
+            pose.put(name, snapshot(s));
         }
-        return true;
+        for (String name : List.of("Head", "Neck", "Tail", "FrontMane", "BackMane", "LeftEar", "RightEar")) {
+            var s = snapshots.get(name);
+            if (s != null) pose.put(name, snapshot(s));
+        }
+        return pose;
+    }
+
+    private static float[] snapshot(BoneSnapshot s) {
+        return new float[]{s.getRotX(), s.getRotY(), s.getRotZ(), s.getOffsetX(), s.getOffsetY(), s.getOffsetZ(),
+                s.getScaleX(), s.getScaleY(), s.getScaleZ()};
+    }
+
+    void blendLaunch(Map<String, float[]> start, Map<String, float[]> target, float weight,
+                     Map<String, BoneAnimationQueue> queues) {
+        var mixed = blend(start, target, weight);
+        if (hasLegs(mixed)) feet.brace(start, target, mixed, weight, false);
+        write(mixed, queues);
+    }
+
+    void blendBrake(Map<String, float[]> start, Animation clip, double time, Map<String, BoneAnimationQueue> queues) {
+        var target = PonyReactionPose.sample(clip, time);
+        if (!hasLegs(target)) return;
+        float weight = PonyDirectionalGait.smooth((float) (time / 1.5));
+        blendLaunch(start, target, weight, queues);
     }
 
     static float value(AnimationPointQueue queue) {
@@ -130,29 +142,19 @@ final class PonyGaitTurn {
     }
 
     static Map<String, float[]> blend(Map<String, float[]> from, Map<String, float[]> to, float weight) {
+        return blend(from, to, weight, weight);
+    }
+
+    private static Map<String, float[]> blend(Map<String, float[]> from, Map<String, float[]> to, float body, float legs) {
         var pose = new HashMap<String, float[]>();
         from.forEach((name, a) -> {
             var b = to.get(name);
             if (b == null) return;
+            float weight = body != legs && JOINTS.contains(name) && !"Body".equals(name) ? legs : body;
             var p = new float[9];
             for (int i = 0; i < p.length; i++) p[i] = a[i] + (b[i] - a[i]) * weight;
             pose.put(name, p);
         });
-        return pose;
-    }
-
-    private static Map<String, float[]> sample(Animation animation, double tick, boolean walk) {
-        var pose = new HashMap<String, float[]>();
-        for (var bone : animation.boneAnimations()) {
-            String name = bone.boneName();
-            boolean head = walk && ("Neck".equals(name) || "Head".equals(name));
-            if (!head && !JOINTS.contains(name)) continue;
-            var p = new float[9];
-            if (!head || !"backward_walk".equals(animation.name())) sample(p, 0, bone.rotationKeyFrames(), tick);
-            sample(p, 3, bone.positionKeyFrames(), tick);
-            sample(p, 6, bone.scaleKeyFrames(), tick);
-            pose.put(name, p);
-        }
         return pose;
     }
 

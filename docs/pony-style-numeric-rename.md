@@ -49,9 +49,9 @@
 | `back` | `BackMane` | `Style09BackMane` |
 | `tail` | `Tail` | `Style09Tail` |
 
-有专属动作的款式在 `poses.json` 中按动作名、骨骼名、轨道三层保存数据。只写本套骨骼，时长和循环方式沿用 `animations/mare_animation.json` 中的主动作。例如 [09 尾巴的坐姿](../src/main/resources/assets/magicaland/styles/09/poses.json)使用 `sit` 下的 `Style09Tail.rotation`。芭蕾动作保留 05 后发的例外，播放时跳过 `Style05BackMane01` 轨道。
+构建时按款式生成 `poses.json`，按动作名、骨骼名、轨道三层保存本套数据。时长和循环方式沿用 `animations/mare_animation.json` 中的主动作。例如 [09 尾巴的坐姿](../Resources/Animations/Mare/common.animation.json)使用 `sit` 下的 `Style09Tail.rotation`。芭蕾动作播放时跳过 `Style05BackMane01` 轨道。
 
-Blockbench 总工程保留完整模型和动画。导出时按部位拆分，避免用整份模型或动画覆盖游戏素体和主动作。贴图与遮罩的导出方式见[资源对应](mane-shared-texture-repair.md#资源对应)。
+Blockbench 工程保留素体和全部款式，模型按部位导出。编辑动作时按需导入[分类动画](../Resources/Animations/Mare/README.md)，连同款式骨骼一起调整。贴图与遮罩的导出方式见[资源对应](mane-shared-texture-repair.md#资源对应)。
 
 ## 5. 存档兼容策略
 

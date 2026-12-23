@@ -61,9 +61,11 @@ final class PonyCarryMotion {
     private float scopeStart, passStart;
     private Hand scopeHand;
     private Object previousItem, passing;
+    private Object bitten;
+    private int settled = Integer.MIN_VALUE;
     private Transfer beforeFlight = Transfer.NONE;
 
-    void flight(int tick, boolean air, Object item, Hand glass, boolean looking) {
+    void flight(int tick, boolean air, Object item, Hand glass, boolean looking, boolean grounded) {
         boolean fresh = tick < lastTick || (long) tick - lastTick > 2;
         if (fresh || scopeHand != glass) {
             scopeStart = 0;
@@ -76,17 +78,33 @@ final class PonyCarryMotion {
             scope = looking;
         }
         if (fresh || passing != item || glass != null) passing = null;
+        if (fresh || bitten != item || glass != null || air) bitten = null;
         if (air != flying) {
             float last = passTime(tick, item);
             passing = !fresh && glass == null && item == previousItem ? item : null;
             beforeFlight = air && passing != null ? transfer(tick) : Transfer.NONE;
             changeTick = tick;
             passStart = Float.isFinite(last) ? last : air ? .34f : 1.28f;
-            // 已经叼住时直接从嘴边接入落地动作，跳过重复举蹄。
-            if (!air && !fresh && !Float.isFinite(last)) passStart -= .44f * sprint.sample(tick, passing).bite();
+            // 冲刺中关飞行，已咬住的物品随头落地，前蹄直接准备接地。
+            if (!air && passing != null && sprint.sample(tick, passing).bite() >= .5f) {
+                bitten = passing;
+                passing = null;
+                settled = Integer.MIN_VALUE;
+                sprint.observe(tick, null, false, false);
+            }
             flying = air;
         }
+        if (bitten != null) {
+            if (!grounded) settled = Integer.MIN_VALUE;
+            else if (settled == Integer.MIN_VALUE) settled = tick;
+            else if (tick - settled >= 9) bitten = null;
+        }
         previousItem = glass == null ? item : null;
+    }
+
+    float mouthHold(double tick, Object item) {
+        if (item == null || item != bitten) return 0;
+        return settled == Integer.MIN_VALUE ? 1 : 1 - smooth((float) (tick - settled), 3, 9);
     }
 
     float scopeAmount(double tick) {

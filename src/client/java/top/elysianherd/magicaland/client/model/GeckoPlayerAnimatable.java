@@ -6,7 +6,6 @@ import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.core.animatable.GeoAnimatable;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.core.animation.AnimatableManager;
-import software.bernie.geckolib.core.animation.AnimationController;
 import software.bernie.geckolib.core.animation.AnimationState;
 import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.core.object.PlayState;
@@ -14,13 +13,18 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
 import top.elysianherd.magicaland.client.animation.PonyBackwardLook;
 import top.elysianherd.magicaland.client.animation.PonyIdleEars;
+import top.elysianherd.magicaland.client.animation.PonyIdleSchedule;
+import top.elysianherd.magicaland.client.animation.PonyIdleOverlay;
 import top.elysianherd.magicaland.client.animation.PonyHealthEars;
 import top.elysianherd.magicaland.client.animation.PonyIdleEarAnimations;
 import top.elysianherd.magicaland.client.animation.PonyFlightAnimations;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.animation.PonyGroundGait;
 import top.elysianherd.magicaland.client.animation.PonyJumpAnimation;
-import top.elysianherd.magicaland.client.animation.PonyLandingAnimation;
+import top.elysianherd.magicaland.animation.AirAction;
+import top.elysianherd.magicaland.animation.SprintBrake;
+import top.elysianherd.magicaland.client.animation.ClientAirMotion;
+import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.PonySneakController;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.animation.PonyTimedAnimationController;
@@ -31,15 +35,14 @@ import top.elysianherd.magicaland.client.emote.EmoteMotion;
 import top.elysianherd.magicaland.emote.EmoteDefinitions;
 import top.elysianherd.magicaland.client.sound.PonyHoofSounds;
 
-import java.util.HashMap;
 import java.util.Map;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 public class GeckoPlayerAnimatable implements GeoAnimatable {
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private AbstractClientPlayerEntity player;
     private String mainAnimationName;
+    private String brakeClip;
     private String expressionAction;
     private String bodyEmote = "";
     private long bodyEmoteGeneration = Long.MIN_VALUE;
@@ -47,7 +50,8 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     private final PonyBackwardLook backwardLook = new PonyBackwardLook();
     private final PonyHealthEars healthEars = new PonyHealthEars();
     private final PonyIdleEars idleEars = new PonyIdleEars();
-    private long earEventWindow = Long.MIN_VALUE;
+    private final PonyIdleSchedule blinks = PonyIdleSchedule.blinks();
+    private final PonyIdleSchedule swishes = PonyIdleSchedule.swishes();
 
     private static final RawAnimation FLY_ANIM = RawAnimation.begin().thenLoop("fly");
     private static final RawAnimation ELYTRA_FLY_ANIM = RawAnimation.begin().thenLoop("elytra_fly");
@@ -70,10 +74,13 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     private static final RawAnimation SLOWED_WALK_ANIM = RawAnimation.begin().thenLoop("slowed_walk");
     private static final RawAnimation SLOWED_WALK_EARSDOWN_ANIM = RawAnimation.begin().thenLoop("slowed_walk_earsdown");
     private static final RawAnimation IDLE_ANIM = RawAnimation.begin().thenLoop("idle");
-    private static final RawAnimation BLINK_ANIM = RawAnimation.begin().thenLoop("blink_parallel");
-    private static final RawAnimation TAIL_ANIM = RawAnimation.begin().thenLoop("tail_parallel");
     private static final RawAnimation ATTACKED_ANIM = RawAnimation.begin().thenPlay("attacked");
-    private static final RawAnimation JUMP_ANIM = RawAnimation.begin().thenPlayAndHold("jump1");
+    private static final Map<String, Emote> BRAKES = SprintBrake.CLIPS.stream()
+            .collect(Collectors.toUnmodifiableMap(name -> name, name -> new Emote(
+                    RawAnimation.begin().thenPlayAndHold(name), RawAnimation.begin().thenPlayAndHold("face." + name))));
+    private static final Map<AirAction, Emote> AIR = java.util.Arrays.stream(AirAction.values())
+            .collect(Collectors.toUnmodifiableMap(a -> a, a -> new Emote(
+                    RawAnimation.begin().thenPlayAndHold(a.clip), RawAnimation.begin().thenPlayAndHold("face." + a.clip))));
     private static final RawAnimation SLEEP_ANIM = RawAnimation.begin().thenLoop("sleep");
     private static final RawAnimation BOAT_ANIM = RawAnimation.begin().thenLoop("boat");
     private static final RawAnimation RIDE_ANIM = RawAnimation.begin().thenLoop("ride");
@@ -99,28 +106,14 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     private static final RawAnimation EMOTE_PUPILS = RawAnimation.begin().thenLoop(PonyEmoteAnimations.PUPIL_TRACK);
     private static final RawAnimation EMOTE_OPEN_EYES = RawAnimation.begin().thenLoop(PonyEmoteAnimations.OPEN_EYES);
 
-    private static final RawAnimation FALL_TRANSFER_ANIM = RawAnimation.begin().thenPlay("fall_transfer")
-            .thenLoop("fall");
-    private static final RawAnimation LAND_ONLY_ANIM = RawAnimation.begin().thenPlay("land");
-    private static final RawAnimation LARGER_LAND_ONLY_ANIM = RawAnimation.begin().thenPlay("larger_land");
-
     private record AnimationSelection(String name, RawAnimation animation) {}
-
-    private static class PlayerFallState {
-        int fallStartTime = -1;
-        final PonyJumpAnimation jump = new PonyJumpAnimation();
-        final PonyLandingAnimation landing = new PonyLandingAnimation();
-    }
-
-    private final Map<UUID, PlayerFallState> fallStates = new HashMap<>();
 
     public GeckoPlayerAnimatable() {
     }
 
     public void setPlayer(AbstractClientPlayerEntity player) {
         if (this.player != player) {
-            if (this.player != null)
-                fallStates.remove(this.player.getUuid());
+            brakeClip = null;
             mainAnimationName = null;
             expressionAction = null;
             bodyEmote = "";
@@ -128,7 +121,8 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             backwardLook.reset();
             healthEars.reset();
             idleEars.reset();
-            earEventWindow = Long.MIN_VALUE;
+            blinks.reset();
+            swishes.reset();
         }
         this.player = player;
     }
@@ -143,16 +137,20 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     public String hoofAnimation() {
         if (player == null) return "";
         if (isPlayingEmote()) return EmoteDefinitions.animation(EmoteClient.action(player));
+        String brake = ClientBrake.clip(player);
+        if (brake != null) return brake;
+        String air = ClientAirMotion.soundClip(player);
+        if (air != null) return air;
         if (!isLocalPlayer() && ClientNetworkHandler.hasRemoteAnimation(player.getUuid(), "controller")) {
             String action = ClientNetworkHandler.getRemoteAnimation(player.getUuid(), "controller");
-            return action == null ? "" : PonyGroundGait.playbackClip(action, player);
+            return action == null || AirAction.of(action) != null ? "" : PonyGroundGait.playbackClip(action, player);
         }
         AnimationSelection selection = resolveMainAnimation();
         return selection == null ? "" : PonyGroundGait.playbackClip(selection.name(), player);
     }
 
     public boolean allowsAutomaticGaze() {
-        if (player == null || isPlayingEmote()) return false;
+        if (player == null || isPlayingEmote() || brakeClip != null || AirAction.of(mainAnimationName) != null) return false;
         String expression = EmoteClient.expression(player);
         if (!"auto".equals(expression)) {
             var definition = PonyExpressions.expressions().get(expression);
@@ -169,7 +167,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             return;
         }
         boolean override = player.isInSneakingPose() || player.isSneaking()
-                || PonyHealthEars.authored(mainAnimationName) || isPlayingEmote();
+                || PonyHealthEars.authored(mainAnimationName) || isPlayingEmote() || brakeClip != null;
         healthEars.apply(bone, player.getHealth(), player.getMaxHealth(), override, player.hurtTime > 0,
                 player.age + (double) partialTick, getBoneResetTime());
     }
@@ -196,10 +194,10 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             if (worldSoundPass && player != null)
                 PonyHoofSounds.observeAnimation(player, action, phase, player.age + (double) partialTick);
         }));
-        controllers.add(new AnimationController<>(this, "blink_controller", 3, this::blinkPredicate));
-        controllers.add(new PonyTimedAnimationController<>(this, "expression_controller", 3, this::expressionPredicate));
-        controllers.add(new AnimationController<>(this, "ear_controller", 1, this::earPredicate));
-        controllers.add(new PonyTimedAnimationController<>(this, "tail_controller", 3, this::tailPredicate));
+        controllers.add(new PonyTimedAnimationController<>(this, "blink_controller", 0, this::blinkPredicate));
+        controllers.add(new PonyTimedAnimationController<>(this, "expression_controller", 0, this::expressionPredicate));
+        controllers.add(new PonyIdleOverlay<>(this, "ear_controller", this::earPredicate));
+        controllers.add(new PonyIdleOverlay<>(this, "tail_controller", this::tailPredicate));
     }
 
     private boolean isIdle() {
@@ -215,43 +213,33 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         if (player.hasVehicle())
             return false;
 
-        PlayerFallState fallState = fallStates.computeIfAbsent(player.getUuid(), k -> new PlayerFallState());
-        boolean isOnGround = player.isOnGround();
-        boolean moving = player.forwardSpeed != 0 || player.sidewaysSpeed != 0;
-
-        if (player.getAbilities().flying || PonyFlightVisuals.flying(player))
-            return false;
-        if (player.isTouchingWater() && moving)
-            return false;
-        if (!isOnGround && !player.isTouchingWater() && !player.getAbilities().flying
-                && (player.fallDistance > 0.1f || fallState.jump.isJumping(player.age, player.getVelocity().y)))
-            return false;
-        if (fallState.landing.isLanding())
-            return false;
-        if (player.isSneaking())
-            return false;
-        if (player.isSprinting())
-            return false;
-        if (player.forwardSpeed < 0)
-            return false;
-        if (moving)
-            return false;
-
-        return true;
+        return player.isOnGround() && !player.getAbilities().flying && !PonyFlightVisuals.flying(player)
+                && ClientAirMotion.clip(player) == null && ClientBrake.clip(player) == null
+                && !player.isSneaking() && !player.isSprinting() && player.forwardSpeed == 0 && player.sidewaysSpeed == 0;
     }
 
     private PlayState blinkPredicate(AnimationState<GeckoPlayerAnimatable> state) {
         if (player == null)
             return stopAnimation(state);
         // 停止眨眼会让 shut 恢复模型默认缩放，必须显式保持睁眼底层。
+        if (brakeClip != null) {
+            blinks.reset();
+            return state.setAndContinue(EMOTE_PUPILS);
+        }
+        if (AirAction.of(mainAnimationName) != null && "auto".equals(EmoteClient.expression(player))) {
+            blinks.reset();
+            return state.setAndContinue(EMOTE_OPEN_EYES);
+        }
+        if (isPlayingEmote()) blinks.reset();
         if (EmoteClient.action(player).startsWith("surprise"))
             return playAnimation(state, new AnimationSelection(PonyEmoteAnimations.PUPIL_TRACK, EMOTE_PUPILS));
         if (isPlayingEmote()) return playAnimation(state, new AnimationSelection(PonyEmoteAnimations.OPEN_EYES, EMOTE_OPEN_EYES));
 
-        PlayState remoteState = applyRemoteAnimation(state);
-        if (remoteState != null)
-            return remoteState;
-        return playAnimation(state, new AnimationSelection("blink_parallel", BLINK_ANIM));
+        if (isLocalPlayer()) ClientNetworkHandler.sendAnimation("blink_controller", "blink_parallel");
+        double now = motionTime(state);
+        var event = blinks.sample(player, player.getWorld(), player.getUuid(), now,
+                player.isAlive() && !player.isSleeping() && permitted("blink_controller", "blink_parallel"));
+        return PonyIdleSchedule.blink(state, event, now);
     }
 
     private PlayState expressionPredicate(AnimationState<GeckoPlayerAnimatable> state) {
@@ -265,50 +253,52 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             expressionAction = key;
         }
         if (EmoteDefinitions.reaction(emote)) return reaction(state, emote, true);
+        if (brakeClip != null && emote.isEmpty() && "auto".equals(manual)) return brake(state, true);
+        if (emote.isEmpty() && "auto".equals(manual) && AirAction.of(action) != null) {
+            var frame = ClientAirMotion.frame(player, state.getPartialTick());
+            if (frame != null) return air(state, frame, true);
+        }
         state.getController().setAnimation(!emote.isEmpty() ? EMOTES.get(emote).face()
                 : !"auto".equals(manual) ? PonyExpressions.forExpression(manual) : PonyExpressions.forAction(action));
         if (!emote.isEmpty()) seekEmote(state);
         return PlayState.CONTINUE;
     }
 
+    private double motionTime(AnimationState<?> state) {
+        return player.getWorld().getTime() + (double) state.getPartialTick();
+    }
+
+    private boolean permitted(String controller, String permission) {
+        return isLocalPlayer() || !ClientNetworkHandler.hasRemoteAnimation(player.getUuid(), controller)
+                || permission.equals(ClientNetworkHandler.getRemoteAnimation(player.getUuid(), controller));
+    }
+
+    private boolean allowMotion(String controller, String permission) {
+        boolean allowed = brakeClip == null && PonyIdleEars.allowed(mainAnimationName,
+                player.isAlive() && !player.isSpectator() && isIdle(), permitted(controller, permission));
+        if (isLocalPlayer()) ClientNetworkHandler.sendAnimation(controller, allowed ? permission : "");
+        return allowed;
+    }
+
     private PlayState earPredicate(AnimationState<GeckoPlayerAnimatable> state) {
-        boolean permission = player != null && (isLocalPlayer()
-                || !ClientNetworkHandler.hasRemoteAnimation(player.getUuid(), "ear_controller")
-                || "ear_parallel".equals(ClientNetworkHandler.getRemoteAnimation(player.getUuid(), "ear_controller")));
-        boolean allowed = PonyIdleEars.allowed(mainAnimationName,
-                player != null && player.isAlive() && !player.isSpectator() && isIdle(), permission);
-        if (isLocalPlayer()) ClientNetworkHandler.sendAnimation("ear_controller", allowed ? "ear_parallel" : "");
-        var event = player == null ? null : idleEars.sample(player, player.getWorld(), player.getUuid(),
-                player.getWorld().getTime() + (double) state.getPartialTick(), allowed);
-        if (event == null) {
-            earEventWindow = Long.MIN_VALUE;
-            state.getController().stop();
-            return PlayState.STOP;
-        }
-        if (earEventWindow != event.window()) {
-            earEventWindow = event.window();
-            state.getController().forceAnimationReset();
-        } else if (state.getController().hasAnimationFinished()) {
-            state.getController().stop();
-            return PlayState.STOP;
-        }
-        state.getController().setAnimation(PonyIdleEarAnimations.raw(event.variant()));
-        return PlayState.CONTINUE;
+        if (player == null) return PonyIdleOverlay.stopMotion(state);
+        double now = motionTime(state);
+        var event = idleEars.sample(player, player.getWorld(), player.getUuid(), now,
+                allowMotion("ear_controller", "ear_parallel"));
+        if (event == null) return PonyIdleOverlay.stopMotion(state);
+        return PonyIdleOverlay.flick(state, event, now, PonyIdleEarAnimations.raw(event.variant()), healthEars.flickSpread());
     }
 
     private PlayState tailPredicate(AnimationState<GeckoPlayerAnimatable> state) {
-        if (player == null || isPlayingEmote())
-            return stopAnimation(state);
-
-        PlayState remoteState = applyRemoteAnimation(state);
-        if (remoteState != null)
-            return remoteState;
-        if (!isIdle())
-            return stopAnimation(state);
-        return playAnimation(state, new AnimationSelection("tail_parallel", TAIL_ANIM));
+        if (player == null) return PonyIdleOverlay.stopMotion(state);
+        double now = motionTime(state);
+        var event = swishes.sample(player, player.getWorld(), player.getUuid(), now,
+                allowMotion("tail_controller", "tail_parallel"));
+        return PonyIdleSchedule.swish(state, event, now);
     }
 
     private PlayState predicate(AnimationState<GeckoPlayerAnimatable> state) {
+        brakeClip = null;
         if (state.getController() instanceof PonySneakController<?> controller) controller.setPlaybackSpeed(1);
         if (player == null)
             return stopAnimation(state);
@@ -332,6 +322,11 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             seekEmote(state);
             return PlayState.CONTINUE;
         }
+
+        brakeClip = ClientBrake.clip(player);
+        if (brakeClip != null) return brake(state, false);
+        var frame = ClientAirMotion.frame(player, state.getPartialTick());
+        if (frame != null) return air(state, frame, false);
 
         PlayState remoteState = PonyFlightVisuals.wingPose(player) == null ? applyRemoteAnimation(state) : null;
         if (remoteState != null)
@@ -357,6 +352,36 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         return PlayState.CONTINUE;
     }
 
+    private PlayState air(AnimationState<GeckoPlayerAnimatable> state, PonyJumpAnimation.Frame frame, boolean face) {
+        var pair = AIR.get(frame.action());
+        var controller = state.getController();
+        if (!face) {
+            setMainAnimation(frame.action().clip);
+            if (isLocalPlayer()) ClientNetworkHandler.sendAnimation("controller", mainAnimationName);
+        }
+        controller.transitionLength(0);
+        controller.setAnimation(face ? pair.face() : pair.body());
+        if (face && controller instanceof PonyTimedAnimationController<?> timed)
+            timed.seekAnimation(Math.floor(frame.time() * 32) / 32);
+        else if (controller instanceof PonySneakController<?> main) main.followAir(frame, player);
+        return PlayState.CONTINUE;
+    }
+
+    private PlayState brake(AnimationState<GeckoPlayerAnimatable> state, boolean face) {
+        var controller = state.getController();
+        var pair = BRAKES.get(brakeClip);
+        double phase = ClientBrake.elapsed(player, state.getPartialTick());
+        if (!face) {
+            setMainAnimation(brakeClip);
+            if (controller instanceof PonySneakController<?> main) main.beginBrake(phase);
+        }
+        controller.transitionLength(0);
+        controller.setAnimation(face ? pair.face() : pair.body());
+        if (controller instanceof PonyTimedAnimationController<?> timed)
+            timed.seekAnimation(face ? Math.floor(phase * 32) / 32 : phase);
+        return PlayState.CONTINUE;
+    }
+
     private void seekEmote(AnimationState<GeckoPlayerAnimatable> state) {
         double elapsed = EmoteClient.elapsedTicks(player, state.getPartialTick());
         // 身体过渡期间，表情停在首帧，避免提前闭眼又睁开。
@@ -371,21 +396,24 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             return;
 
         AnimationSelection main = resolveMainAnimation();
-        ClientNetworkHandler.sendAnimation("controller", main == null ? "" : main.name());
+        String brake = ClientBrake.clip(player);
+        ClientNetworkHandler.sendAnimation("controller", brake != null ? brake : main == null ? "" : main.name());
         ClientNetworkHandler.sendAnimation("blink_controller", isPlayingEmote() ? "" : "blink_parallel");
 
-        boolean idle = isIdle();
-        boolean earAllowed = PonyIdleEars.allowed(main == null ? null : main.name(),
-                idle && player.isAlive() && !player.isSpectator(), true);
-        ClientNetworkHandler.sendAnimation("ear_controller", earAllowed ? "ear_parallel" : "");
-        ClientNetworkHandler.sendAnimation("tail_controller", idle ? "tail_parallel" : "");
+        boolean motionAllowed = PonyIdleEars.allowed(main == null ? null : main.name(),
+                brake == null && isIdle() && player.isAlive() && !player.isSpectator(), true);
+        ClientNetworkHandler.sendAnimation("ear_controller", motionAllowed ? "ear_parallel" : "");
+        ClientNetworkHandler.sendAnimation("tail_controller", motionAllowed ? "tail_parallel" : "");
     }
 
     private AnimationSelection resolveMainAnimation() {
         if (player == null)
             return null;
 
-        if (player.hurtTime > 0 && PonyFlightVisuals.wingPose(player) == null)
+        String air = ClientAirMotion.clip(player);
+        if (air != null) return new AnimationSelection(air, AIR.get(AirAction.of(air)).body());
+
+        if (ClientAirMotion.attacked(player) && PonyFlightVisuals.wingPose(player) == null)
             return new AnimationSelection("attacked", ATTACKED_ANIM);
 
         if (player.isSleeping())
@@ -406,23 +434,6 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             return new AnimationSelection("sit", SIT_ANIM);
         }
 
-        PlayerFallState fallState = fallStates.computeIfAbsent(player.getUuid(), k -> new PlayerFallState());
-        boolean isOnGround = player.isOnGround();
-        boolean moving = player.forwardSpeed != 0 || player.sidewaysSpeed != 0;
-
-        boolean flying = player.getAbilities().flying || PonyFlightVisuals.flying(player);
-        var landing = fallState.landing.update(player.age, player.fallDistance, isOnGround,
-                flying, player.isTouchingWater(), moving || player.isSneaking());
-        fallState.jump.update(player.age, player.getVelocity().y,
-                !isOnGround && !flying && !player.isTouchingWater());
-        if (!isOnGround && !flying && !player.isTouchingWater()) {
-            if (player.fallDistance > 0.1f && fallState.fallStartTime == -1) {
-                fallState.fallStartTime = player.age;
-            }
-        } else {
-            fallState.fallStartTime = -1;
-        }
-
         var flightConfig = PonyFlightVisuals.config(player);
         boolean authoredFlight = player.getAbilities().flying && (flightConfig == null || flightConfig.showWings);
         if (authoredFlight || PonyFlightVisuals.flying(player)) {
@@ -430,25 +441,11 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             return new AnimationSelection(action, flightAnimation(action));
         }
 
-        if (player.isTouchingWater() && moving) {
+        if (player.isTouchingWater() && (player.forwardSpeed != 0 || player.sidewaysSpeed != 0)) {
             return player.isSprinting()
                     ? new AnimationSelection("swim", SWIM_ANIM)
                     : new AnimationSelection("swim_hold", SWIM_HOLD_ANIM);
         }
-
-        if (!isOnGround && !player.isTouchingWater() && !flying) {
-            if (fallState.jump.isJumping(player.age, player.getVelocity().y)) {
-                return new AnimationSelection("jump1", JUMP_ANIM);
-            }
-            if (player.fallDistance > 0.1f && fallState.fallStartTime != -1) {
-                return new AnimationSelection("fall_transfer", FALL_TRANSFER_ANIM);
-            }
-        }
-
-        if (landing != PonyLandingAnimation.Landing.NONE)
-            return landing == PonyLandingAnimation.Landing.HEAVY
-                    ? new AnimationSelection("larger_land", LARGER_LAND_ONLY_ANIM)
-                    : new AnimationSelection("land", LAND_ONLY_ANIM);
 
         String action = PonyDirectionalGait.select(player);
         return new AnimationSelection(action, getAnimation("controller", action));
@@ -487,10 +484,6 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     }
 
     private RawAnimation getAnimation(String controller, String name) {
-        if ("blink_controller".equals(controller))
-            return "blink_parallel".equals(name) ? BLINK_ANIM : null;
-        if ("tail_controller".equals(controller))
-            return "tail_parallel".equals(name) ? TAIL_ANIM : null;
         if (!"controller".equals(controller))
             return null;
 
@@ -516,22 +509,17 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             case "slowed_walk_earsdown" -> SLOWED_WALK_EARSDOWN_ANIM;
             case "idle" -> IDLE_ANIM;
             case "attacked" -> ATTACKED_ANIM;
-            case "jump1" -> JUMP_ANIM;
             case "sleep" -> SLEEP_ANIM;
             case "boat" -> BOAT_ANIM;
             case "ride" -> RIDE_ANIM;
             case "ride_pig" -> RIDE_PIG_ANIM;
             case "sit" -> SIT_ANIM;
-            case "fall_transfer" -> FALL_TRANSFER_ANIM;
-            case "land" -> LAND_ONLY_ANIM;
-            case "larger_land" -> LARGER_LAND_ONLY_ANIM;
             default -> null;
         };
     }
 
     private boolean isOneShot(String controller, String name) {
-        return "controller".equals(controller)
-                && ("attacked".equals(name) || "land".equals(name) || "larger_land".equals(name));
+        return "controller".equals(controller) && "attacked".equals(name);
     }
 
     private PlayState playAnimation(AnimationState<GeckoPlayerAnimatable> state, AnimationSelection selection) {
@@ -554,6 +542,23 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         if (controller instanceof PonySneakController<?> locomotion) {
             locomotion.setPlaybackSpeed(PonySneakController.speed(mainAnimationName,
                     player == null ? Double.NaN : player.limbAnimator.getSpeed(state.getPartialTick()), player));
+            var landing = PonyDirectionalGait.landing(player);
+            if (landing != null && landing.resuming()
+                    && landing.gait().equals(PonyGroundGait.playbackClip(mainAnimationName, player))) {
+                controller.transitionLength(0);
+                controller.setAnimation(animation);
+                locomotion.seekAnimation(landing.phase(state.getPartialTick()));
+                return;
+            }
+        }
+        if (animation == RUN_ANIM && controller instanceof PonySneakController<?> locomotion) {
+            double resume = ClientAirMotion.resumeRun(player);
+            if (Double.isFinite(resume)) {
+                controller.transitionLength(0);
+                controller.setAnimation(animation);
+                locomotion.seekAnimation((resume + state.getPartialTick() * PonySneakController.speed("run", 0, player)) % 7.5);
+                return;
+            }
         }
         if ("controller".equals(controller.getName()) && controller.getCurrentRawAnimation() != animation) {
             controller.transitionLength(PonyFlightAnimations.transitionTicks(controller.getCurrentRawAnimation(), animation));

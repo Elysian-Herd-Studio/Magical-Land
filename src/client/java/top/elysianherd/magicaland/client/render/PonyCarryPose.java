@@ -3,8 +3,10 @@ package top.elysianherd.magicaland.client.render;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.model.json.ModelTransformationMode;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.item.ArmorItem;
+import net.minecraft.item.BlockItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.util.Hand;
@@ -34,7 +36,7 @@ final class PonyCarryPose {
             body = new Matrix4f(stack.peek().getPositionMatrix());
         } finally { stack.pop(); }
         var motion = PonyHeldItems.motion(frame);
-        var item = frame.singleItem();
+        var item = frame.transferItem();
         float pass = motion == null || meal.hand() != null ? Float.POSITIVE_INFINITY : motion.passTime(tick, item);
         if (frame.flying() || Float.isFinite(pass)) {
             float wave = frame.wings() ? model.getBone("RForeLeg")
@@ -48,19 +50,24 @@ final class PonyCarryPose {
                     motion == null || !frame.wings() ? PonySprintCarry.Pose.NONE : motion.sprint.sample(tick, item));
             neck = air.neck;
             head = air.head;
-            if (frame.mainGrip() == Grip.WING || frame.offGrip() == Grip.WING) {
-                var folded = new PonyCarryWing(air.left, null, 0, 0);
+            boolean primary = frame.airHand() == Hand.MAIN_HAND;
+            if ((primary ? frame.mainGrip() : frame.offGrip()) == Grip.WING) {
+                var folded = frame.wingBlock(flat)
+                        ? new PonyCarryWing(air.left, chestOffset(frame.player()), PonyFlightCarry.wingProgress(pass))
+                        : new PonyCarryWing(air.left, null, 0, 0);
                 if (air.left) leftWing = folded;
                 else rightWing = folded;
             }
-            main = frame.airHand() == Hand.MAIN_HAND ? air.item : null;
-            off = frame.airHand() == Hand.OFF_HAND ? air.item : null;
+            main = primary ? air.item : null;
+            off = primary ? hand(frame.player(), frame.off(), frame.offGrip(), !frame.mainLeft(),
+                    PonyCarryMotion.Transfer.NONE, null, meal, false, 0) : air.item;
             return;
         }
         air = null;
         var transfer = frame.transfer();
         boolean left = meal.hand() == Hand.MAIN_HAND ? frame.mainLeft() : !frame.mainLeft();
-        boolean feedingWing = frame.wings() && (meal.hand() == Hand.MAIN_HAND ? frame.mainGrip() : frame.offGrip()) != Grip.FOOD;
+        Grip mealGrip = meal.hand() == Hand.MAIN_HAND ? frame.mainGrip() : frame.offGrip();
+        boolean feedingWing = frame.wings() && mealGrip != Grip.FOOD && mealGrip != Grip.CARRY;
         var eating = meal.hand() != null ? new PonyMealPose(meal, left, feedingWing) : null;
         float dip = transfer.dip(), sign = transfer.left() ? 1 : -1;
         var neckRotation = rotation(n).lerp(new Vector3f(-8, sign * 9, 0).mul(DEG), dip);
@@ -74,10 +81,12 @@ final class PonyCarryPose {
         if (nod != 0) head.translate(0, 22.5f, -4.5f).rotateX(-nod * DEG).translate(0, -22.5f, 4.5f);
         Vector3f bite = head.transformPosition(new Vector3f(0, 20.52f, -12.52f));
         leg = transfer.lock() > 0 ? raiseLeg(model, transfer, bite) : null;
+        float mouth = motion == null || item == null ? 0 : motion.mouthHold(tick, item);
         main = hand(frame.player(), frame.main(), frame.mainGrip(), frame.mainLeft(), transfer,
-                meal.hand() == Hand.MAIN_HAND ? eating : null, meal, feedingWing);
+                meal.hand() == Hand.MAIN_HAND ? eating : null, meal, feedingWing, mouth);
         off = hand(frame.player(), frame.off(), frame.offGrip(), !frame.mainLeft(), transfer,
-                meal.hand() == Hand.OFF_HAND ? eating : null, meal, feedingWing);
+                meal.hand() == Hand.OFF_HAND ? eating : null, meal, feedingWing,
+                frame.airHand() == Hand.OFF_HAND ? mouth : 0);
     }
 
     static Vector3f rotation(GeoBone bone) {
@@ -104,27 +113,29 @@ final class PonyCarryPose {
     }
 
     private Matrix4f hand(AbstractClientPlayerEntity player, ItemStack stack, Grip grip, boolean left, PonyCarryMotion.Transfer transfer,
-                          PonyMealPose eating, PonyCarryMotion.Meal meal, boolean wings) {
+                          PonyMealPose eating, PonyCarryMotion.Meal meal, boolean wings, float mouth) {
         boolean wing = grip == Grip.WING || eating != null && wings;
         if (!wing && grip != Grip.CARRY && grip != Grip.FOOD && eating == null) return null;
         float side = left ? -1 : 1;
-        Matrix4f rest;
-        if (wing) {
-            rest = wingItem(stack, side);
-        } else {
-            boolean flat = !stack.isEmpty() && PonyHeldItems.flat(stack, player);
-            rest = mouthItem(head, side, flat);
-            if (leg != null && transfer.weight() > 0)
-                rest = blend(rest, hoofItem(leg, side, flat), transfer.weight());
-        }
+        boolean flat = stack.isEmpty() || (wing && !(stack.getItem() instanceof BlockItem)) || PonyHeldItems.flat(stack, player);
+        Matrix4f rest = !wing ? mouthItem(head, side, flat)
+                : flat ? wingItem(stack, side) : wingBlock(player, side);
         if (eating != null) eating.locate(head, rest, !stack.isEmpty());
         if (wing) {
-            var held = new PonyCarryWing(left, eating == null ? null : eating.tip, meal.reach(), meal.open());
+            var held = !flat && eating == null
+                    ? new PonyCarryWing(left, chestOffset(player), mouth)
+                    : new PonyCarryWing(left, eating == null ? null : eating.tip, meal.reach(), meal.open());
             if (left) leftWing = held;
             else rightWing = held;
         }
         if (stack.isEmpty()) return null;
-        return eating == null ? rest : eating.item;
+        if (eating == null && mouth > 0) {
+            var bite = PonyFlightCarry.bittenItem(stack, head, flat);
+            return wing ? wingPass(rest, bite, mouth, side) : blend(rest, bite, mouth);
+        }
+        var item = eating == null ? rest : eating.item;
+        return !wing && leg != null && transfer.weight() > 0
+                ? blend(item, hoofItem(leg, side, flat), transfer.weight()) : item;
     }
 
     static Matrix4f mouthItem(Matrix4f head, float side, boolean flat) {
@@ -134,6 +145,20 @@ final class PonyCarryPose {
 
     static Matrix4f hoofItem(PonyCarryLeg leg, float side, boolean flat) {
         return new Matrix4f().translation(leg.item()).rotateY(side * (flat ? -42 : -7) * DEG).scale(flat ? .42f : .26f);
+    }
+
+    private static float chestOffset(AbstractClientPlayerEntity player) {
+        return player != null && player.getEquippedStack(EquipmentSlot.CHEST).getItem() instanceof ArmorItem ? .6f : 0;
+    }
+
+    static Matrix4f wingBlock(AbstractClientPlayerEntity player, float side) {
+        return new Matrix4f().translation(side * (5.27f + chestOffset(player)), 17.94f, -3.75f).scale(2.5f / 16);
+    }
+
+    static Matrix4f wingPass(Matrix4f wing, Matrix4f mouth, float progress, float side) {
+        var pose = blend(wing, mouth, progress);
+        float arc = (float) Math.sin(Math.PI * progress);
+        return pose.translateLocal(side * 3.9f * arc, 1.4f * arc, -3.65f * arc);
     }
 
     static Matrix4f wingItem(ItemStack stack, float side) {
@@ -200,8 +225,9 @@ final class PonyCarryPose {
             stack.peek().getPositionMatrix().set(body);
             multiply(stack, matrix);
             var player = frame.player();
-            MinecraftClient.getInstance().getItemRenderer().renderItem(player, primary ? frame.main() : frame.off(),
-                    ModelTransformationMode.NONE, primary == frame.mainLeft(), stack, buffers, player.getWorld(),
+            var item = primary ? frame.main() : frame.off();
+            MinecraftClient.getInstance().getItemRenderer().renderItem(player, item,
+                    PonyHeldItems.carryMode(item), primary == frame.mainLeft(), stack, buffers, player.getWorld(),
                     light, overlay, player.getId() * 2 + (primary ? 0 : 1));
         } finally { stack.pop(); }
     }

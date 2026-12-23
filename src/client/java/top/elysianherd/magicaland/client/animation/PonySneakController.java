@@ -14,6 +14,12 @@ import software.bernie.geckolib.cache.object.GeoBone;
 /** 仅主动作使用连续的局部时钟；Gecko 的直接倍率会重新缩放已播放时间。 */
 public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnimationController<T> {
     private final PonyGaitTurn turn = new PonyGaitTurn();
+    private final PonyLandingPose landingPose = new PonyLandingPose();
+    private LandingStride landing;
+    private Map<String, float[]> brakeStart;
+    private Map<String, float[]> airStart;
+    private PonyJumpAnimation.Frame air;
+    private double brakeTime = Double.NaN;
     private PonyDirectionalGait.Motion motion;
     private double previousTick = Double.NaN, playbackTick, playbackSpeed = 1;
     private PhaseObserver phaseObserver;
@@ -56,6 +62,16 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
         // 相位由位移时钟提供。即使顶墙停步，Gecko 也需要推进以切换动作。
         setPlaybackSpeed(1);
         seekAnimation(motion.phase(partial));
+    }
+
+    public void followAir(PonyJumpAnimation.Frame frame, AbstractClientPlayerEntity player) {
+        air = frame;
+        landing = PonyDirectionalGait.landing(player);
+        seekAnimation(frame.time());
+    }
+
+    public void beginBrake(double time) {
+        brakeTime = time;
     }
 
     public void setPlaybackSpeed(double speed) {
@@ -101,6 +117,10 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
     public void process(CoreGeoModel<T> model, AnimationState<T> state, Map<String, CoreGeoBone> bones,
                         Map<String, BoneSnapshot> snapshots, double tick, boolean crashOnMissingBone) {
         motion = null;
+        air = null;
+        landing = null;
+        brakeTime = Double.NaN;
+        boolean wasRunning = currentAnimation != null && "run".equals(currentAnimation.animation().name());
         if (Double.isFinite(tick) && (!Double.isFinite(previousTick) || tick > previousTick)) {
             if (!Double.isFinite(previousTick)) playbackTick = tick;
             else playbackTick += (tick - previousTick) * playbackSpeed;
@@ -131,6 +151,22 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
                     motion.previous == null ? null : model.getAnimation(animatable, motion.previous),
                     currentAnimation.animation(), boneAnimationQueues);
         } else turn.reset();
+        if (air != null && air.blend() < 1 && currentAnimation != null) {
+            if (airStart == null || air.blend() == 0) airStart = PonyGaitTurn.captureBrake(snapshots);
+            if (airStart != null) {
+                var pose = PonyReactionPose.sample(currentAnimation.animation(), air.time());
+                if (air.action().sneakJump()) turn.blendLaunch(airStart, pose, (float) air.blend(), boneAnimationQueues);
+                else PonyGaitTurn.write(PonyGaitTurn.blend(airStart, pose, (float) air.blend()), boneAnimationQueues);
+            }
+        } else airStart = null;
+        if (air != null && currentAnimation != null && air.blend() >= 1 && (landing != null || air.action().sneakLand())) {
+            landingPose.apply(currentAnimation.animation(), air.time(), landing, state.getPartialTick(),
+                    name -> model.getAnimation(animatable, name), boneAnimationQueues);
+        }
+        if (brakeTime < 1.5 && animationState == State.RUNNING && currentAnimation != null) {
+            if (wasRunning) brakeStart = PonyGaitTurn.captureBrake(snapshots);
+            if (brakeStart != null) turn.blendBrake(brakeStart, currentAnimation.animation(), brakeTime, boneAnimationQueues);
+        } else brakeStart = null;
         if (phaseObserver != null && animationState == State.RUNNING && currentAnimation != null) {
             phaseObserver.accept(currentAnimation.animation().name(),
                     Math.max(0, playbackTick - tickOffset) * getAnimationSpeed(), state.getPartialTick());

@@ -13,6 +13,8 @@ import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
+import top.elysianherd.magicaland.animation.SprintBrake;
+import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.ClientGaze;
 import top.elysianherd.magicaland.network.NetworkHandler;
 import top.elysianherd.magicaland.network.TransformationMessage;
@@ -268,6 +270,10 @@ public class ClientNetworkHandler {
                     String controller = readString(msg, "controller", 32);
                     String animation = NetworkHandler.readAnimation(msg);
                     if (uuid != null && NetworkHandler.isAllowedAnimation(controller, animation)) {
+                        if ("controller".equals(controller)) {
+                            ClientBrake.receive(uuid, animation);
+                            if (SprintBrake.CLIPS.contains(animation)) animation = "idle";
+                        }
                         remoteAnimations.computeIfAbsent(uuid, ignored -> new ConcurrentHashMap<>())
                                 .put(controller, animation);
                     }
@@ -278,6 +284,7 @@ public class ClientNetworkHandler {
                         remoteModels.remove(uuid);
                         remoteAnimations.remove(uuid);
                         EmoteClient.remove(uuid);
+                        ClientBrake.remove(uuid);
                     }
                 }
                 default -> {

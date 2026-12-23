@@ -21,6 +21,8 @@ import top.elysianherd.magicaland.client.model.ManeAssets;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 import top.elysianherd.magicaland.client.render.*;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
+import top.elysianherd.magicaland.client.animation.ClientAirMotion;
+import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.sound.MagicHeldItemSounds;
@@ -58,6 +60,8 @@ public class Client implements ClientModInitializer {
         });
         ModelManager.init();
         MagicHeldItemSounds.init();
+        ClientAirMotion.register();
+        ClientBrake.register();
         PonyHeldItems.register();
         PonyDirectionalGait.register();
         PonyHoofSounds.init();

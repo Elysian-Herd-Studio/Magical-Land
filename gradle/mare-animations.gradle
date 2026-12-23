@@ -1,0 +1,96 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+abstract class GenerateMareAnimations extends DefaultTask {
+    @InputDirectory
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getClips()
+
+    @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract ConfigurableFileCollection getModels()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Inject
+    abstract FileSystemOperations getFiles()
+
+    @TaskAction
+    void generate() {
+        def json = new JsonSlurper()
+        def owners = [:]
+        for (file in models.files) {
+            def id = file.parentFile.name
+            for (bone in json.parse(file, 'UTF-8').bones) {
+                if (owners.put(bone.name, id) != null)
+                    throw new GradleException("重复的款式骨骼 ${bone.name} ($file)")
+            }
+        }
+
+        def animations = [:]
+        def poses = [:]
+        def sources = [:]
+        def folder = clips.get().asFile
+        def required = ['common', 'emotes', 'flight_wing', 'idle', 'jump', 'locomotion', 'swim']
+        for (category in required) {
+            def file = new File(folder, "${category}.animation.json")
+            if (!file.isFile()) throw new GradleException("缺少小马动画分类 $file")
+        }
+        def categories = folder.listFiles().findAll { it.isFile() && it.name.endsWith('.animation.json') }.sort { it.name }
+        for (file in categories) {
+            def data = json.parse(file, 'UTF-8')
+            if (data.format_version != '1.8.0' || !(data.animations instanceof Map) || !data.animations)
+                throw new GradleException("无效的 Blockbench 动画文件 $file")
+            for (entry in data.animations) {
+                def name = entry.key
+                def clip = entry.value
+                if (sources.containsKey(name))
+                    throw new GradleException("动作 $name 同时出现在 ${sources[name]} 和 ${file.name}")
+                sources[name] = file.name
+                animations[name] = clip
+                if (clip.bones == null) continue
+                // 姿势随款式加载，主动画保留共用挂点和所有动作属性。
+                for (bone in clip.bones.keySet().toList()) {
+                    def id = owners[bone]
+                    if (id != null) {
+                        poses.get(id, [:]).get(name, [:])[bone] = clip.bones.remove(bone)
+                    } else if (bone ==~ /Style[0-9]+(FrontMane|BackMane|Tail).*/) {
+                        throw new GradleException("${file.name} 的 $name 引用了未登记的款式骨骼 $bone")
+                    }
+                }
+                // 两条旧动作在 Blockbench 的辅助骨骼上给预览变量赋值。
+                def rotation = clip.bones.molang?.rotation
+                if (name == 'swim' && rotation instanceof List) {
+                    if (rotation[0] == 'v.s=32') rotation[0] = 32
+                    if (rotation[1] == 'v.f=32/72') rotation[1] = '32/72'
+                } else if (name == 'elytra_fly' && rotation instanceof List && rotation[0] instanceof String) {
+                    rotation[0] = rotation[0].replace('v.bv=', '')
+                }
+            }
+        }
+
+        def root = outputDirectory.get().asFile
+        files.delete { delete(root) }
+        def assets = new File(root, 'assets/magicaland')
+        writeJson(new File(assets, 'animations/mare_animation.json'), [format_version: '1.8.0', animations: animations])
+        for (entry in poses) {
+            writeJson(new File(assets, "styles/${entry.key}/poses.json"), entry.value)
+        }
+    }
+
+    private static void writeJson(File file, Map data) {
+        file.parentFile.mkdirs()
+        file.setText(JsonOutput.toJson(data) + '\n', 'UTF-8')
+    }
+}
+
+def mareAnimations = tasks.register('generateMareAnimations', GenerateMareAnimations) {
+    group = 'build'
+    description = '合并小马动画并分出各套发型的专属轨道'
+    clips.set(layout.projectDirectory.dir('Resources/Animations/Mare'))
+    models.from(fileTree('src/main/resources/assets/magicaland/styles') { include '*/model.json' })
+    outputDirectory.set(layout.buildDirectory.dir('generated/mareAnimations'))
+}
+
+sourceSets.main.resources.srcDir(mareAnimations)

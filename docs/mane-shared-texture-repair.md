@@ -22,7 +22,7 @@
 | `Resources/Models/Mare.geo.json` | `09/model.json` | 当前套装的前发、后发和尾巴骨骼 |
 | `Resources/ManeDyes/surfaces.json` | `09/surfaces.json` | 保留文件头，`bones` 仅含当前套装的分色数据 |
 | `Resources/ManeDyes/style09.json` | `09/dye.json` | 当前套装的像素遮罩，02–09 均有独立源文件 |
-| `Resources/Animations/mare_animation.json` | `09/poses.json` | 当前套装的专属轨道，无专属轨道时省略 |
+| [分类动画](../Resources/Animations/Mare/README.md) | `09/poses.json` | 构建时提取当前套装的专属轨道，无专属轨道时省略 |
 
 在 `Resources/BlockbenchProjects/Mare.bbmodel` 的纹理列表中选中要画的款式。贴图从上到下依次为前发、后发、尾巴，每个部件单独一层。工程使用 Bedrock 多文件模式按方块的 scope 对应贴图，动画骨骼保持在同一作用域。保存后将合成 PNG 同步到对应套装的 `texture.png`。
 

@@ -3,9 +3,11 @@ package top.elysianherd.magicaland.client.animation;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.math.MathHelper;
+import top.elysianherd.magicaland.animation.AirAction;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.emote.EmoteClient;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
@@ -49,21 +51,37 @@ public final class PonyDirectionalGait {
             if (client.isPaused()) return;
             MOTIONS.keySet().removeIf(p -> p.isRemoved() || p.getWorld() != client.world);
             for (var player : client.world.getPlayers()) {
-                boolean local = player == client.player;
-                String action = local ? select(player)
-                        : ClientNetworkHandler.getRemoteAnimation(player.getUuid(), "controller");
                 Motion m = MOTIONS.get(player);
-                action = player.hurtTime > 0 ? null : PonyGroundGait.playbackClip(action, player);
-                if (!moving(action) && m == null) continue;
-                if (!PonyFlightVisuals.eligible(player) || player.getAbilities().flying || PonyFlightVisuals.flying(player)
-                        || !player.isOnGround()) {
+                if (!PonyFlightVisuals.eligible(player) || !EmoteClient.action(player).isEmpty()) {
                     MOTIONS.remove(player);
                     continue;
                 }
                 double dx = player.getX() - player.prevX, dz = player.getZ() - player.prevZ;
-                if (m != null && player.age != m.age + 1) m = null;
+                if (m != null && !continuous(player, m)) {
+                    MOTIONS.remove(player);
+                    m = null;
+                }
+                var air = ClientAirMotion.timeline(player);
+                if (player.getAbilities().flying || PonyFlightVisuals.flying(player) || !player.isOnGround() && air == null) {
+                    MOTIONS.remove(player);
+                    continue;
+                }
+                boolean local = player == client.player;
+                String action = local ? select(player)
+                        : ClientNetworkHandler.getRemoteAnimation(player.getUuid(), "controller");
+                if (air == null && m == null && !moving(action)) continue;
+                double angle = Math.toRadians(player.headYaw);
+                double left = dx * Math.cos(angle) + dz * Math.sin(angle);
+                double front = dz * Math.cos(angle) - dx * Math.sin(angle);
+                if (!local && AirAction.of(action) != null)
+                    action = remoteGait(player, left, front);
+                boolean attacked = ClientAirMotion.attacked(player);
+                action = attacked ? null : PonyGroundGait.playbackClip(action, player);
+                boolean inAir = air != null && air.contact() != null && !attacked;
+                if (!moving(action) && m == null && !inAir) continue;
                 if (m != null && Float.isFinite(m.heldYaw)) {
-                    if (dx * dx + dz * dz < 1e-6 && player.hurtTime == 0 && !player.isSneaking()
+                    if ((m.fromEmote || inAir) && "idle".equals(action) && dx * dx + dz * dz < 1e-6
+                            && player.hurtTime == 0 && !player.isSneaking()
                             && !player.isUsingItem() && !player.handSwinging) {
                         m.age = player.age;
                         continue;
@@ -71,19 +89,17 @@ public final class PonyDirectionalGait {
                     // 迈步时再把落蹄的世界朝向换算成相对视角的偏转。
                     m.startYaw = m.targetYaw = MathHelper.wrapDegrees(m.heldYaw - player.prevHeadYaw);
                     m.heldYaw = Float.NaN;
+                    m.fromEmote = false;
                     if ("idle".equals(action)) action = null;
-                }
-                if (!EmoteClient.action(player).isEmpty()) {
-                    MOTIONS.remove(player);
-                    continue;
                 }
                 if (m == null) {
                     m = new Motion();
                     MOTIONS.put(player, m);
+                    if (inAir && "idle".equals(action)) {
+                        m.hold(player.age, player.prevBodyYaw);
+                        continue;
+                    }
                 }
-                double angle = Math.toRadians(player.headYaw);
-                double left = dx * Math.cos(angle) + dz * Math.sin(angle);
-                double front = dz * Math.cos(angle) - dx * Math.sin(angle);
                 float target = 0;
                 boolean backward = "sneak_back".equals(action) || "backward_walk".equals(action);
                 if (backward || "sneak".equals(action) || "walk".equals(action)) {
@@ -94,18 +110,38 @@ public final class PonyDirectionalGait {
                 if ("idle".equals(action) && PonyHoofCadence.walking(m.action)) m.stoppedHead = player.prevHeadYaw;
                 if ("idle".equals(action) && Math.abs(MathHelper.wrapDegrees(player.headYaw - m.stoppedHead)) > 1)
                     action = null;
-                m.update(player.age, action, target, rest, speed(player, action), -16 * left, 16 * front);
-                if (m.action == null && m.progress(0) >= 1) MOTIONS.remove(player);
+                double rate = speed(player, action);
+                m.update(player.age, action, target, rest, rate, -16 * left, 16 * front);
+                if (inAir || m.landing != null) m.land(player, inAir ? air : null, action, rate);
+                if (m.action == null && m.progress(0) >= 1 && !inAir && m.landing == null) MOTIONS.remove(player);
             }
         });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> MOTIONS.clear());
+    }
+
+    private static String remoteGait(AbstractClientPlayerEntity player, double left, double front) {
+        if (Math.hypot(left, front) < .015) return "idle";
+        boolean sneak = player.isSneaking() || player.isInSneakingPose();
+        if (Math.abs(left) > 2 * Math.abs(front))
+            return (sneak ? "sneak_" : "walk_") + (left > 0 ? "left" : "right");
+        if (sneak) return front < 0 ? "sneak_back" : "sneak";
+        return front < 0 ? "backward_walk" : player.isSprinting() ? "run" : "walk";
+    }
+
+    private static boolean continuous(AbstractClientPlayerEntity p, Motion m) {
+        return p.age == m.age + 1 && p.squaredDistanceTo(p.prevX, p.prevY, p.prevZ) < 64;
+    }
+
+    public static LandingStride landing(AbstractClientPlayerEntity player) {
+        var m = MOTIONS.get(player);
+        return m == null || m.age != player.age ? null : m.landing;
     }
 
     // 结束动作后保留最后一次落蹄朝向，接入静立或下一步。
     public static void resumeFromEmote(AbstractClientPlayerEntity player, float facing) {
         var m = new Motion();
-        m.age = player.age;
-        m.action = "idle";
-        m.heldYaw = facing;
+        m.hold(player.age, facing);
+        m.fromEmote = true;
         MOTIONS.put(player, m);
     }
 
@@ -117,10 +153,8 @@ public final class PonyDirectionalGait {
     public static float bodyYaw(AbstractClientPlayerEntity player, float partial, float vanilla) {
         var m = MOTIONS.get(player);
         if (m == null || m.age != player.age) return vanilla;
-        if (Float.isFinite(m.heldYaw)) return m.heldYaw;
         float head = MathHelper.lerpAngleDegrees(partial, player.prevHeadYaw, player.headYaw);
-        if (m.action != null) return head + m.angle(partial);
-        return MathHelper.lerpAngleDegrees(smooth(m.progress(partial)), head + m.startYaw, vanilla);
+        return m.yaw(partial, head, vanilla);
     }
 
     public record Turn(float yaw, float target, int since, boolean blended) {
@@ -152,18 +186,48 @@ public final class PonyDirectionalGait {
     static final class Motion {
         int age, started, changed;
         String action, previous;
+        boolean fromEmote;
+        LandingStride landing;
         float heldYaw = Float.NaN;
         float startYaw, targetYaw, stoppedHead, duration = 5;
-        double length, offset, step, sourceOffset, sourceLength, stepX, stepZ, x, z;
+        double length, offset, step, sourceOffset, sourceLength, strideRatio, stepX, stepZ, x, z;
+
+        void hold(int tick, float facing) {
+            age = tick;
+            action = "idle";
+            heldYaw = facing;
+        }
+
+        void land(AbstractClientPlayerEntity player, PonyJumpAnimation air, String next, double distance) {
+            double time = air == null ? Double.NaN : air.landingTime();
+            if (landing == null) {
+                if (!Double.isFinite(time) || time < -3 || time >= 7 || distance <= .005) return;
+                landing = new LandingStride();
+            }
+            double reference = PonyGroundGait.referenceSpeed(next);
+            double rate = moving(next) || reference == 0 ? distance : PonyGroundGait.walkSpeed(player) / reference;
+            if (!landing.update(time, air == null ? null : air.contact(), next, rate, distance)) landing = null;
+            else if (landing.resuming() && moving(next)) {
+                offset = landing.phase(0);
+                started = age - (int) PonyHoofCadence.TRANSITION_TICKS;
+                previous = null;
+            }
+        }
+
+        float yaw(float partial, float head, float vanilla) {
+            if (Float.isFinite(heldYaw)) return heldYaw;
+            if (action != null) return head + angle(partial);
+            return MathHelper.lerpAngleDegrees(smooth(progress(partial)), head + startYaw, vanilla);
+        }
 
         void update(int tick, String next, float target, float rest, double speed, double dx, double dz) {
             boolean active = moving(action), incoming = moving(next);
             boolean continuing = active && incoming && sneaking(action) == sneaking(next);
             float yaw = action != null ? angle(1) : changed == 0 ? rest
-                    : startYaw + (rest - startYaw) * smooth(progress(1));
+                    : MathHelper.lerpAngleDegrees(smooth(progress(1)), startYaw, rest);
             if (continuing && age - started >= PonyHoofCadence.TRANSITION_TICKS) {
                 offset = (offset + step) % length;
-                if (previous != null) sourceOffset = (sourceOffset + step * sourceLength / length) % sourceLength;
+                if (previous != null) sourceOffset = (sourceOffset + step * strideRatio) % sourceLength;
             }
             age = tick;
             if (!incoming) {
@@ -188,6 +252,8 @@ public final class PonyDirectionalGait {
                 if (!continuing) started = tick;
                 previous = continuing && tick - started >= PonyHoofCadence.TRANSITION_TICKS ? action : null;
                 sourceLength = length;
+                strideRatio = previous == null ? 1
+                        : PonyHoofCadence.strideTicks(previous) / PonyHoofCadence.strideTicks(next);
                 sourceOffset = offset;
                 offset = previous == null ? 0 : PonyHoofCadence.matchPhase(previous, offset, next);
                 length = PonyHoofCadence.profile(next).lengthTicks();
@@ -205,7 +271,7 @@ public final class PonyDirectionalGait {
             step = speed;
             if (previous != null && speed > 0) {
                 double weight = smooth(progress(.5f));
-                step = Math.max(speed, .74) * ((1 - weight) * length / sourceLength + weight);
+                step = Math.max(speed, .74) * ((1 - weight) / strideRatio + weight);
             }
         }
 

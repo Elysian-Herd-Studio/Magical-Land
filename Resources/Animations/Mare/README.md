@@ -1,0 +1,30 @@
+# 小马动画
+
+[Mare.bbmodel](../../BlockbenchProjects/Mare.bbmodel) 保存素体、全部发型和尾巴、骨骼与贴图。打开工程时动画列表为空，按需导入下表中的文件。
+
+| 文件 | 内容 |
+| --- | --- |
+| [locomotion](locomotion.animation.json) | 走路、后退、横移、蹲伏、奔跑和刹车 |
+| [jump](jump.animation.json) | 跳跃、蹲跳、连续跑跳、下坠和落地 |
+| [idle](idle.animation.json) | 15 秒站立循环、眨眼、左右抖耳和甩尾 |
+| [flight_wing](flight_wing.animation.json) | 飞行、鞘翅和悬浮基础姿势 |
+| [swim](swim.animation.json) | 踩水和游泳 |
+| [emotes](emotes.animation.json) | 招手、芭蕾、点头、摇头、疑惑和惊讶 |
+| [common](common.animation.json) | 受击、睡觉、乘坐、坐姿和基础表情 |
+
+## 在 Blockbench 里修改
+
+1. 打开模型，进入 **动画 → 导入动画**，选择对应分类。例如调整蹲跳时，导入 `jump.animation.json`，一起查看 `sneak_jump` 和 `face.sneak_jump`。
+2. 将工作副本和临时导出文件保存在仓库的 `tools/tmp/` 下。修改动画时保留同一动作中的发型和尾巴骨骼轨道。
+3. 将改好的动作合回原分类。整份替换时确认导出包含该分类的全部动作。只改模型时，在未导入动画的基础工程中保存模型改动。
+
+## 生成游戏资源
+
+构建和启动开发客户端时，Gradle 自动读取本目录下的 `*.animation.json`。新分类沿用 Blockbench 的 `1.8.0` 格式，每个动作名只在一个分类中定义。新增动作按需在游戏中接入触发逻辑。
+
+在仓库根目录运行 `gradlew.bat generateMareAnimations` 可单独生成资源。输出位于 `build/generated/mareAnimations/assets/magicaland/`。
+
+- `animations/mare_animation.json` 包含主动作、通用挂点、时长和循环设置。
+- `styles/<编号>/poses.json` 保存该款式的专属轨道，骨骼归属取自[款式模型](../../../src/main/resources/assets/magicaland/styles)。只有含专属轨道的款式才会生成此文件。
+
+缺少内置分类、跨文件动作重名或引用未登记的款式骨骼时，构建会报告对应文件。修改源文件后重新生成即可。

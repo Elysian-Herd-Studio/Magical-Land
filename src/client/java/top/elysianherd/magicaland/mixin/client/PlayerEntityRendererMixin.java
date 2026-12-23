@@ -16,6 +16,7 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 import top.elysianherd.magicaland.client.render.*;
+import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.network.NetworkHandler;
 
@@ -117,7 +118,10 @@ public abstract class PlayerEntityRendererMixin
 
         matrixStack.push();
         // 原版玩家渲染先下移两像素，小马的蹲姿已在动作中完成。
-        if (player.isInSneakingPose() && PonyBodyYaw.worldPose()) matrixStack.translate(0, .125, 0);
+        if (PonyBodyYaw.worldPose()) {
+            double offset = ClientAirMotion.visualY(player, g) + (player.isInSneakingPose() ? .125 : 0);
+            if (offset != 0) matrixStack.translate(0, offset, 0);
+        }
 
         org.joml.Matrix4f gazeFrame = new org.joml.Matrix4f(matrixStack.peek().getPositionMatrix());
 

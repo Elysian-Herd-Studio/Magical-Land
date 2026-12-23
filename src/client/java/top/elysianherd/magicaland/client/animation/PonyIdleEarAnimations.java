@@ -15,7 +15,7 @@ import software.bernie.geckolib.core.keyframe.event.data.SoundKeyframeData;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 从作者的短抽耳轨道生成轻幅左右变体，原动画文件不变。 */
+/** 左右抖耳和原抽耳曲线的轻幅变体。 */
 public final class PonyIdleEarAnimations {
     private static final String PREFIX = "internal.idle_ear.";
     public static final int VARIANTS = 36;
@@ -30,7 +30,14 @@ public final class PonyIdleEarAnimations {
 
     private PonyIdleEarAnimations() {}
 
-    public static RawAnimation raw(int variant) { return RAW[variant]; }
+    private static final RawAnimation LEFT = RawAnimation.begin().thenPlay("idle_flick_left");
+    private static final RawAnimation RIGHT = RawAnimation.begin().thenPlay("idle_flick_right");
+
+    public static RawAnimation raw(int variant) {
+        if (variant == VARIANTS) return LEFT;
+        if (variant == VARIANTS + 1) return RIGHT;
+        return RAW[variant];
+    }
     public static boolean internal(String name) { return index(name) >= 0; }
 
     public static synchronized Animation resolve(Animation source, String name) {

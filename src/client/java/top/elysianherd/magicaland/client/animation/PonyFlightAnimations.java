@@ -20,6 +20,23 @@ import java.util.Set;
 
 /** 保留起飞第一帧的四肢与关节补偿，去掉振翅带动的躯干节奏。 */
 public final class PonyFlightAnimations {
+    public static final String BLINK = "internal.wing_blink";
+    private static Animation blinkSource, blink;
+
+    // 眨眼只控制开合，眼仁位置继续跟随主动作。
+    public static Animation blink(Animation source) {
+        if (source == null) return null;
+        if (source != blinkSource) {
+            var bones = java.util.Arrays.stream(source.boneAnimations())
+                    .map(b -> new BoneAnimation(b.boneName(), b.rotationKeyFrames(),
+                            new KeyframeStack<>(), b.scaleKeyFrames()))
+                    .toArray(BoneAnimation[]::new);
+            blink = new Animation(BLINK, source.length(), source.loopType(), bones, source.keyFrames());
+            blinkSource = source;
+        }
+        return blink;
+    }
+
     public static final String NAME = "internal.levitate";
     public static final RawAnimation RAW = RawAnimation.begin().thenLoop(NAME);
     private static final Set<String> LIMBS = Set.of("LForeLeg", "LFrontCalf", "LFrontHoof",

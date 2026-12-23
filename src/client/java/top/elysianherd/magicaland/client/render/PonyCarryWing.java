@@ -10,6 +10,16 @@ final class PonyCarryWing {
     private final Matrix4f folded, arm, tip;
     private final float trim;
 
+    // 翼根仍贴着身体，前端张开到方块外缘。
+    PonyCarryWing(boolean left, float armor, float mouth) {
+        this.left = left;
+        trim = 0;
+        arm = tip = null;
+        float spread = 1 - PonyCarryMotion.smooth(mouth, .15f, .75f);
+        folded = mirror(new Matrix4f().translation(4.83f + armor, 15.76f, 2.95f)
+                .rotateY(-(5 + 24 * spread) * DEG).translate(-4, -15.5f, -4));
+    }
+
     PonyCarryWing(boolean left, Vector3f end, float reach, float open) {
         this.left = left;
         open = end == null || !end.isFinite() ? 0 : clamp(open);

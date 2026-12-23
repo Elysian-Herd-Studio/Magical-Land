@@ -27,22 +27,26 @@ final class EyeApertures {
             if (!left && !right) continue;
             GeoBone parent = pupil.getParent();
             if (!parent.getName().equals(style.bones().get("normal"))) return null;
-            Eye[] eyes = CACHE.computeIfAbsent(parent, ignored -> new Eye[2]);
-            int index = left ? 0 : 1;
-            if (eyes[index] == null) {
-                try { eyes[index] = create(pupil, left); }
-                catch (IllegalArgumentException invalidWindow) { eyes[index] = UNSUPPORTED; }
-                if (eyes[index] == null) eyes[index] = UNSUPPORTED;
-            }
-            return eyes[index] == UNSUPPORTED ? null : eyes[index];
+            return forShell(parent, left);
         }
         return null;
     }
 
-    private static Eye create(GeoBone pupil, boolean left) {
+    static Eye forShell(GeoBone parent, boolean left) {
+        Eye[] eyes = CACHE.computeIfAbsent(parent, ignored -> new Eye[2]);
+        int index = left ? 0 : 1;
+        if (eyes[index] == null) {
+            try { eyes[index] = create(parent, left); }
+            catch (IllegalArgumentException invalidWindow) { eyes[index] = UNSUPPORTED; }
+            if (eyes[index] == null) eyes[index] = UNSUPPORTED;
+        }
+        return eyes[index] == UNSUPPORTED ? null : eyes[index];
+    }
+
+    private static Eye create(GeoBone parent, boolean left) {
         List<List<EyeApertureClip.Point>> regions = new ArrayList<>();
-        double lid = upperLidBottom(pupil.getParent(), left);
-        for (GeoCube cube : pupil.getParent().getCubes()) {
+        double lid = upperLidBottom(parent, left);
+        for (GeoCube cube : parent.getCubes()) {
             Matrix4f transform = cubeTransform(cube);
             for (GeoQuad quad : cube.quads()) {
                 if (!whiteFront(quad)) continue;

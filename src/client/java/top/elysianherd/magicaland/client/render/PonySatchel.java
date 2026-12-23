@@ -2,7 +2,6 @@ package top.elysianherd.magicaland.client.render;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.model.json.ModelTransformationMode;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.item.ItemStack;
@@ -58,9 +57,9 @@ final class PonySatchel {
             var world = player.getWorld();
             int seed = player.getId() * 2 + 1;
             var items = client.getItemRenderer();
-            boolean flat = !items.getModel(item, world, player, seed).hasDepth();
+            boolean flat = item.isOf(Items.TRIDENT) || !items.getModel(item, world, player, seed).hasDepth();
             PonyCarryPose.multiply(matrices, itemPose(mount, left, flat, item));
-            items.renderItem(player, item, ModelTransformationMode.NONE, left, matrices, buffers, world, light, overlay, seed);
+            items.renderItem(player, item, PonyHeldItems.carryMode(item), left, matrices, buffers, world, light, overlay, seed);
         } finally { matrices.pop(); }
     }
 

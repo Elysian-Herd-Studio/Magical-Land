@@ -12,6 +12,8 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
+import top.elysianherd.magicaland.animation.AirAction;
+import top.elysianherd.magicaland.animation.SprintBrake;
 import top.elysianherd.magicaland.gaze.ServerGaze;
 import top.elysianherd.magicaland.bodypaint.BodyPaintData;
 import top.elysianherd.magicaland.cutiemark.CutieMarkData;
@@ -116,14 +118,26 @@ public class NetworkHandler {
             return false;
         }
         Set<String> allowedAnimations = ALLOWED_ANIMATIONS.get(controller);
-        return allowedAnimations != null && (animation.isEmpty() || allowedAnimations.contains(animation));
+        return allowedAnimations != null && (animation.isEmpty() || allowedAnimations.contains(animation)
+                || "controller".equals(controller) && (SprintBrake.CLIPS.contains(animation) || AirAction.of(animation) != null));
     }
 
-    // 旧端只读 animation。方向在收发时单独编码，队列和去重仍用完整动作名。
+    // 旧端只读 animation。方向、刹车和腾空动作由附加字段细分。
     public static JsonObject animationMessage(String controller, String animation) {
         JsonObject message = new JsonObject();
         message.addProperty("type", "animation_update");
         message.addProperty("controller", controller);
+        if (SprintBrake.CLIPS.contains(animation)) {
+            message.addProperty("animation", "idle");
+            message.addProperty("brake", animation);
+            return message;
+        }
+        var air = AirAction.of(animation);
+        if (air != null && !air.legacy.equals(animation)) {
+            message.addProperty("animation", air.legacy);
+            message.addProperty("air", animation);
+            return message;
+        }
         String base = animation.startsWith("sneak_") ? "sneak"
                 : animation.startsWith("walk_") ? "walk" : animation;
         message.addProperty("animation", base);
@@ -133,6 +147,14 @@ public class NetworkHandler {
 
     public static String readAnimation(JsonObject message) {
         String animation = message.has("animation") ? readString(message, "animation", MAX_ANIMATION_LENGTH) : "";
+        if (message.has("air")) {
+            var air = AirAction.of(readString(message, "air", MAX_ANIMATION_LENGTH));
+            return air != null && air.legacy.equals(animation) ? air.clip : null;
+        }
+        if ("idle".equals(animation) && message.has("brake")) {
+            String clip = readString(message, "brake", MAX_ANIMATION_LENGTH);
+            return clip != null && SprintBrake.CLIPS.contains(clip) ? clip : null;
+        }
         if (!"sneak".equals(animation) && !"walk".equals(animation)) return animation;
         String direction = readString(message, animation + "_direction", MAX_ANIMATION_LENGTH);
         return direction != null && direction.startsWith(animation + "_") ? direction : animation;
@@ -272,7 +294,10 @@ public class NetworkHandler {
             Map<String, String> animations = playerAnimations.get(entry.getKey());
             if (animations == null) continue;
             for (Map.Entry<String, String> animation : animations.entrySet()) {
-                sendAnimationState(player, entry.getKey(), animation.getKey(), animation.getValue());
+                String clip = animation.getValue();
+                var air = AirAction.of(clip);
+                boolean finished = SprintBrake.CLIPS.contains(clip) || air != null && air.grounded();
+                sendAnimationState(player, entry.getKey(), animation.getKey(), finished ? "idle" : clip);
             }
         }
     }
