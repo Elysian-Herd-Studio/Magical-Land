@@ -122,6 +122,30 @@ final class PonyGaitTurn {
         set(q.rotationZQueue(), p[2]);
     }
 
+    // 下车或下床时立即复位下一段动作未使用的通道。
+    static void releaseUnused(Animation previous, Map<String, BoneAnimationQueue> queues) {
+        for (var track : previous.boneAnimations()) {
+            var q = queues.get(track.boneName());
+            if (q == null) continue;
+            if (q.rotationXQueue().isEmpty() && !track.rotationKeyFrames().xKeyframes().isEmpty()) {
+                PonyGaitTurn.set(q.rotationXQueue(), 0);
+                PonyGaitTurn.set(q.rotationYQueue(), 0);
+                PonyGaitTurn.set(q.rotationZQueue(), 0);
+            }
+            if (q.positionXQueue().isEmpty() && !track.positionKeyFrames().xKeyframes().isEmpty()) {
+                PonyGaitTurn.set(q.positionXQueue(), 0);
+                PonyGaitTurn.set(q.positionYQueue(), 0);
+                PonyGaitTurn.set(q.positionZQueue(), 0);
+            }
+            if (q.scaleXQueue().isEmpty() && !track.scaleKeyFrames().xKeyframes().isEmpty()) {
+                float rest = track.boneName().endsWith("OpendWing") ? 0 : 1;
+                PonyGaitTurn.set(q.scaleXQueue(), rest);
+                PonyGaitTurn.set(q.scaleYQueue(), rest);
+                PonyGaitTurn.set(q.scaleZQueue(), rest);
+            }
+        }
+    }
+
     static void write(Map<String, float[]> pose, Map<String, BoneAnimationQueue> queues) {
         pose.forEach((name, p) -> {
             var q = queues.get(name);

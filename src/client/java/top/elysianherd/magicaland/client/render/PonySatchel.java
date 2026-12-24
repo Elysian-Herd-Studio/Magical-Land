@@ -58,9 +58,10 @@ final class PonySatchel {
             var world = player == null ? client.level : player.level();
             int seed = player == null ? 73 : player.getId() * 2 + 1;
             var items = client.getItemRenderer();
-            boolean flat = !items.getModel(item, world, player, seed).isGui3d();
+            var mode = PonyHeldItems.carryMode(player, item);
+            boolean flat = mode == ItemDisplayContext.GUI || !items.getModel(item, world, player, seed).isGui3d();
             PonyCarryPose.multiply(matrices, itemPose(mount, left, flat, item));
-            items.renderStatic(player, item, ItemDisplayContext.NONE, left, matrices, buffers, world, light, overlay, seed);
+            items.renderStatic(player, item, mode, left, matrices, buffers, world, light, overlay, seed);
         } finally { matrices.popPose(); }
     }
 

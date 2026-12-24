@@ -84,6 +84,7 @@ public final class ClientIdle {
     private static boolean standing(Minecraft client, AbstractClientPlayer player) {
         if (ClientWeather.busy(player) || ClientBrake.clip(player) != null || !EmoteClient.action(player).isEmpty() || !"auto".equals(EmoteClient.expression(player))
                 || PonyFlightVisuals.flying(player) || ClientAetherFlight.active(player) || ClientReactions.active(player)
+                || ClientSleep.waking(player)
                 || player.distanceToSqr(player.xo, player.yo, player.zo) > 1.0e-6) return false;
         if (player != client.player) {
             // 新进入追踪范围的实体可能尚未收到落地标记，站立由服务端判定。

@@ -8,6 +8,8 @@ import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.util.Mth;
+import com.mojang.math.Axis;
 import com.mojang.blaze3d.vertex.PoseStack;
 import top.elysianherd.magicaland.client.api.AppearanceAnatomy;
 import top.elysianherd.magicaland.client.config.Config;
@@ -16,6 +18,8 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 import top.elysianherd.magicaland.client.render.*;
+import top.elysianherd.magicaland.client.animation.ClientMinecart;
+import top.elysianherd.magicaland.client.render.MinecartTransform;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.animation.ClientWingFlight;
 import top.elysianherd.magicaland.client.animation.ClientAetherFlight;
@@ -106,6 +110,20 @@ public abstract class PlayerEntityRendererMixin
             }
         }
 
+        boolean worldPose = PonyBodyYaw.worldPose();
+        boolean sleeping = player.isSleeping();
+        if (worldPose && sleeping) {
+            flightRolls.remove(player.getUUID());
+            ItemLevitation.forget(player, true, false);
+            ItemLevitation.forget(player, false, false);
+            var camera = client.gameRenderer.getMainCamera();
+            if (camera.getEntity() == player && !camera.isDetached()) {
+                ponyRenderer.clearOverride();
+                ci.cancel();
+                return;
+            }
+        }
+
         configToUse = AppearanceAnatomy.apply(player.getUUID(), configToUse);
         ponyRenderer.setOverrideConfig(configToUse);
         ponyAnimatable.setPlayer(player);
@@ -118,38 +136,32 @@ public abstract class PlayerEntityRendererMixin
         }
 
         matrixStack.pushPose();
+        var cart = worldPose && !sleeping && player.isAlive() && player.getVehicle() instanceof net.minecraft.world.entity.vehicle.AbstractMinecart vehicleCart
+                ? MinecartTransform.sample(vehicleCart, g) : null;
+        var cartFrame = cart == null ? null : ClientMinecart.frame(player, g, cart);
         // 原版玩家渲染先下移两像素，小马的蹲姿已在动作中完成。
-        if (player.isCrouching() && PonyBodyYaw.worldPose()) matrixStack.translate(0, .125, 0);
+        if (worldPose && !sleeping && cart == null && player.isCrouching()) matrixStack.translate(0, .125, 0);
 
-        if (PonyBodyYaw.worldPose() && !ponyAnimatable.isPlayingEmote()) {
+        if (worldPose && !sleeping && cart == null && !ponyAnimatable.isPlayingEmote()) {
             if (configToUse.showWings) ClientWingFlight.translate(matrixStack, player, g);
             else ClientAetherFlight.translate(matrixStack, player, g);
         }
         org.joml.Matrix4f gazeFrame = new org.joml.Matrix4f(matrixStack.last().pose());
 
-        var wingPose = ponyAnimatable.isPlayingEmote() ? null : PonyRenderer.wingFlightPoseFor(player);
+        var wingPose = sleeping || cart != null || ponyAnimatable.isPlayingEmote() ? null : PonyRenderer.wingFlightPoseFor(player);
 
-        if (wingPose != null) {
+        if (cart != null) {
+            flightRolls.remove(player.getUUID());
+            cart.apply(matrixStack, player, g, cartFrame.reversed(cart.yaw()));
+        } else if (wingPose != null) {
             flightRolls.remove(player.getUUID());
             matrixStack.translate(0, .8, 0);
             matrixStack.mulPose(PonyWingFlightMath.rotation(wingPose));
             matrixStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(180));
             matrixStack.translate(0, -.8, 0);
-        } else if (player.isSleeping()) {
-            net.minecraft.core.Direction direction = player.getBedOrientation();
-            if (direction != null) {
-                float sleepYaw = direction.toYRot();
-                matrixStack.mulPose(
-                        com.mojang.math.Axis.YP.rotationDegrees(270.0F - sleepYaw));
-                matrixStack.translate(-1.7, -0.1, 0.0);
-                matrixStack.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(270.0F));
-                matrixStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(90.0F));
-            } else {
-                float bodyYaw = net.minecraft.util.Mth.rotLerp(g, player.yBodyRotO,
-                        player.yBodyRot);
-                matrixStack
-                        .mulPose(com.mojang.math.Axis.YP.rotationDegrees(180.0F - bodyYaw));
-            }
+        } else if (sleeping) {
+            float yaw = worldPose ? magicaland$alignToBed(matrixStack, player, g) : PonyBodyYaw.sample(player, g);
+            matrixStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
         } else {
             float bodyYaw = PonyBodyYaw.sample(player, g);
             matrixStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(180.0F - bodyYaw));
@@ -179,7 +191,7 @@ public abstract class PlayerEntityRendererMixin
         }
 
         double yOffset = -0.5;
-        if (player.isPassenger()) {
+        if (!sleeping && cart == null && player.isPassenger()) {
             net.minecraft.world.entity.Entity vehicle = player.getVehicle();
             if (vehicle instanceof net.minecraft.world.entity.animal.Pig) {
                 yOffset -= 0.08;
@@ -195,8 +207,10 @@ public abstract class PlayerEntityRendererMixin
 
         ponyRenderer.setBodyVisibility(visibility);
         ponyRenderer.setGazeFrame(gazeFrame, g);
-        ponyRenderer.setFlightFrame(PonyFlightVisuals.sample(player, configToUse, g));
+        ponyRenderer.setFlightFrame(sleeping || cart != null ? PonyFlightVisuals.Frame.NONE
+                : PonyFlightVisuals.sample(player, configToUse, g));
         ponyRenderer.setWingFlightPose(wingPose);
+        ponyAnimatable.setMinecartFrame(cartFrame);
         try {
             RenderType renderLayer = ponyRenderer.getRenderType(ponyAnimatable,
                     ponyRenderer.getTextureLocation(ponyAnimatable), vertexConsumerProvider, g);
@@ -208,9 +222,10 @@ public abstract class PlayerEntityRendererMixin
             ponyRenderer.setGazeFrame(null, 0);
             ponyRenderer.setFlightFrame(PonyFlightVisuals.Frame.NONE);
             ponyRenderer.setWingFlightPose(null);
+            ponyAnimatable.setMinecartFrame(null);
         }
 
-        if (visibility == PonyVisibility.VISIBLE)
+        if (!sleeping && visibility == PonyVisibility.VISIBLE)
             this.renderMagicHeldItem(player, configToUse, matrixStack, vertexConsumerProvider, i, g, gazeFrame, ponyRenderer);
 
         matrixStack.popPose();
@@ -237,6 +252,22 @@ public abstract class PlayerEntityRendererMixin
     protected RenderType getRenderType(AbstractClientPlayer player, boolean visible, boolean translucent,
             boolean outline) {
         return magicaland$featuresOnly ? null : super.getRenderType(player, visible, translucent, outline);
+    }
+
+    @Unique
+    private static float magicaland$alignToBed(PoseStack matrices, AbstractClientPlayer player, float partial) {
+        var bed = player.getSleepingPos().orElse(null);
+        var direction = player.getBedOrientation();
+        if (bed == null || direction == null || !direction.getAxis().isHorizontal())
+            return Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot);
+
+        // 床头退半格到床心，抵消世界渲染插值和 GeckoLib 的 0.01 格抬高。
+        double x = Mth.lerp(partial, player.xOld, player.getX());
+        double y = Mth.lerp(partial, player.yOld, player.getY());
+        double z = Mth.lerp(partial, player.zOld, player.getZ());
+        matrices.translate(bed.getX() + .5 - direction.getStepX() * .5 - x, bed.getY() + 9 / 16.0 - .01 - y,
+                bed.getZ() + .5 - direction.getStepZ() * .5 - z);
+        return direction.toYRot();
     }
 
     @Unique

@@ -3,7 +3,6 @@ package top.elysianherd.magicaland.client.render;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.world.item.ItemDisplayContext;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -231,8 +230,9 @@ final class PonyCarryPose {
             stack.last().pose().set(body);
             multiply(stack, matrix);
             var player = frame.player();
-            Minecraft.getInstance().getItemRenderer().renderStatic(player, primary ? frame.main() : frame.off(),
-                    ItemDisplayContext.NONE, primary == frame.mainLeft(), stack, buffers, player.level(),
+            var item = primary ? frame.main() : frame.off();
+            Minecraft.getInstance().getItemRenderer().renderStatic(player, item,
+                    PonyHeldItems.carryMode(player, item), primary == frame.mainLeft(), stack, buffers, player.level(),
                     light, overlay, player.getId() * 2 + (primary ? 0 : 1));
         } finally { stack.popPose(); }
     }

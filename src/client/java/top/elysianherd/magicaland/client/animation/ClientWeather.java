@@ -82,7 +82,7 @@ public final class ClientWeather {
         if (!p.isAlive() || p.isRemoved() || p.isSpectator() || p.isPassenger() || p.isSleeping()
                 || p.isInWater() || p.isInLava() || p.isSwimming() || p.onClimbable()
                 || p.isShiftKeyDown() || p.isCrouching() || p.isSprinting() || p.isFallFlying()
-                || p.isAutoSpinAttack() || p.isUsingItem() || p.swinging || p.hurtTime > 0 || ClientReactions.active(p)
+                || p.isAutoSpinAttack() || p.isUsingItem() || p.swinging || p.hurtTime > 0 || ClientReactions.active(p) || ClientSleep.waking(p)
                 || ClientBrake.clip(p) != null || PonyFlightVisuals.flying(p) || ClientAetherFlight.active(p)
                 || !EmoteClient.action(p).isEmpty() || !"auto".equals(EmoteClient.expression(p))) return false;
         if (p != client.player) {

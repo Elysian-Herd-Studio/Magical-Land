@@ -55,7 +55,7 @@ public final class ClientAirMotion {
                 }
                 continue;
             }
-            boolean ground = player.onGround();
+            boolean ground = player.onGround() || ClientSleep.waking(player);
             if (ground && !STATES.containsKey(player)) continue;
             var state = STATES.computeIfAbsent(player, p -> new PonyJumpAnimation());
             double dy = player.getY() - player.yo;

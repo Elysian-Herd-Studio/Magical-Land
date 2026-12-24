@@ -21,6 +21,7 @@ import top.elysianherd.magicaland.client.animation.ClientGaze;
 import top.elysianherd.magicaland.client.animation.ClientIdle;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.ClientReactions;
+import top.elysianherd.magicaland.client.animation.ClientSleep;
 import top.elysianherd.magicaland.client.animation.ClientWeather;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
@@ -296,7 +297,10 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 if (config == null || carry == null || !carry.scope(face, style)) {
                     var player = animatable.getPlayer();
                     boolean automatic = config != null && player != null && !emote && worldFlightRender();
-                    boolean reacting = automatic && face.reactionEyes(style, ClientReactions.frame(player, partialTick));
+                    boolean reacting = automatic && (animatable.minecartFrame() != null
+                            ? face.minecartEyes(style, animatable.minecartFrame(), "auto".equals(EmoteClient.expression(player)))
+                            : face.sleepEyes(style, ClientSleep.face(player, partialTick))
+                            || face.reactionEyes(style, ClientReactions.frame(player, partialTick)));
                     var weather = automatic && !reacting ? ClientWeather.face(player, partialTick) : null;
                     if (automatic && !reacting && weather == null) weather = ClientAirMotion.face(player, partialTick);
                     if (reacting || weather != null && face.weather(style, weather, PonyWeatherEyes.model())) {
@@ -402,6 +406,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         if (heldItems.flying() && heldItems.airItem().isEmpty() && meal.hand() == null) return null;
         var placement = PonyPlacementCue.sample(heldItems.player(), tick);
         if (!heldItems.flying() && meal.hand() == null && placement.hand() == null && heldItems.mainGrip() != PonyHeldItems.Grip.CARRY
+                && heldItems.offGrip() != PonyHeldItems.Grip.CARRY
                 && heldItems.mainGrip() != PonyHeldItems.Grip.WING && heldItems.offGrip() != PonyHeldItems.Grip.WING) return null;
         var model = getGeoModel();
         var neck = model.getBone("Neck").orElse(null);
@@ -436,6 +441,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
     }
 
     private SavedBone applyHeadDetail(GeoBone bone, GeckoPlayerAnimatable animatable, float partialTick) {
+        if (animatable.minecartFrame() != null) return null;
         String name = bone.getName();
         boolean ear = "LeftEar".equals(name) || "RightEar".equals(name);
         if (!ear && !"FrontMane".equals(name) && !"BackMane".equals(name)) return null;
@@ -450,6 +456,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
     }
 
     private HeadPose applyHeadLook(GeoBone bone, GeckoPlayerAnimatable animatable) {
+        if (animatable.minecartFrame() != null) return null;
         // 仅世界渲染注入设置此frame，主预览和静态缩略图都不跟随玩家视角。
         if (gazeFrame == null || headLookActive || animatable.isPlayingEmote()) return null;
         boolean neck = "Neck".equals(bone.getName());
@@ -493,7 +500,8 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         }
         float weight = EmoteClient.viewWeight(player, gazePartialTick) * ClientIdle.viewWeight(player, gazePartialTick)
                 * ClientBrake.viewWeight(player, gazePartialTick) * ClientWeather.viewWeight(player, gazePartialTick);
-        if (worldFlightRender()) weight *= ClientReactions.viewWeight(player, gazePartialTick);
+        if (worldFlightRender()) weight *= ClientReactions.viewWeight(player, gazePartialTick)
+                * ClientSleep.viewWeight(player, gazePartialTick);
         if (weight < 1) rotation = new PonyHeadLookMath.Rotation(rotation.pitch() * weight, rotation.yaw() * weight);
         if (neck) {
             GeoBone head = bone.getChildBones().stream().filter(child -> "Head".equals(child.getName())).findFirst().orElse(null);
