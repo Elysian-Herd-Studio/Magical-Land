@@ -41,7 +41,10 @@ public final class MagicFlame {
                 else entry.getValue().tick(source.age, point(source));
             }
         });
-        WorldRenderEvents.START.register(context -> worldBasis = new Matrix3f(context.matrixStack().peek().getPositionMatrix()));
+        WorldRenderEvents.START.register(context -> {
+            MatrixStack matrices = context.matrixStack();
+            worldBasis = matrices == null ? null : new Matrix3f(matrices.peek().getPositionMatrix());
+        });
         WorldRenderEvents.END.register(context -> worldBasis = null);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
     }
