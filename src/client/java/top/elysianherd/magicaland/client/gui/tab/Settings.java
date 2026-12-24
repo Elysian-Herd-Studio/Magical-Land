@@ -81,7 +81,10 @@ public class Settings implements TabContent {
     @Override
     public void render(GuiGraphics context, int x, int y, int width, int height, int mouseX, int mouseY, float delta,
             float alpha) {
-        tabBar.render(context, mouseX, mouseY, true);
+        tabBar.render(context, mouseX, mouseY, true, (draw, font, label, index, left, top, cellWidth, color) -> {
+            int textX = left + (cellWidth - font.width(label)) / 2;
+            draw.drawString(font, label, textX, top + 6, color, true);
+        });
         if (listWidget != null) {
             listWidget.render(context, mouseX, mouseY, delta);
         }
