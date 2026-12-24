@@ -1,10 +1,10 @@
 package top.elysianherd.magicaland.client.model;
 
 import net.minecraft.util.Identifier;
+import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
-import software.bernie.geckolib.core.animation.AnimatableManager;
-import software.bernie.geckolib.core.animation.Animation;
-import software.bernie.geckolib.core.animation.AnimationState;
 import software.bernie.geckolib.model.GeoModel;
 import top.elysianherd.magicaland.client.animation.PonyEmoteAnimations;
 import top.elysianherd.magicaland.client.animation.PonyFlightAnimations;
@@ -14,8 +14,8 @@ import top.elysianherd.magicaland.client.animation.PonyTimedAnimationController;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 
 public class GeckoPlayerModel extends GeoModel<GeckoPlayerAnimatable> {
-    private static final Identifier MODEL = new Identifier("magicaland", "geo/mare_geo.json");
-    private static final Identifier ANIMATION = new Identifier("magicaland", "animations/mare_animation.json");
+    private static final Identifier MODEL = Identifier.of("magicaland", "geo/mare.geo.json");
+    private static final Identifier ANIMATION = Identifier.of("magicaland", "animations/mare.animation.json");
     private BakedGeoModel source;
     private ManeAssets styles;
     private ManeRig rig;
@@ -43,9 +43,9 @@ public class GeckoPlayerModel extends GeoModel<GeckoPlayerAnimatable> {
     }
 
     @Override
-    public void handleAnimations(GeckoPlayerAnimatable animatable, long instanceId, AnimationState<GeckoPlayerAnimatable> state) {
+    public void handleAnimations(GeckoPlayerAnimatable animatable, long instanceId, AnimationState<GeckoPlayerAnimatable> state, float partialTick) {
         if (bindingsChanged) refreshBindings(animatable.getAnimatableInstanceCache().getManagerForId(instanceId));
-        super.handleAnimations(animatable, instanceId, state);
+        super.handleAnimations(animatable, instanceId, state, partialTick);
     }
 
     private void refreshBindings(AnimatableManager<GeckoPlayerAnimatable> manager) {
@@ -65,7 +65,7 @@ public class GeckoPlayerModel extends GeoModel<GeckoPlayerAnimatable> {
 
     @Override
     public Identifier getTextureResource(GeckoPlayerAnimatable object) {
-        return new Identifier("magicaland", "textures/entity/base.png");
+        return Identifier.of("magicaland", "textures/entity/base.png");
     }
 
     @Override

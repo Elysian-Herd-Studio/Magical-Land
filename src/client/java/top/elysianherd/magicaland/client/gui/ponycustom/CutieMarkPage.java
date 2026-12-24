@@ -66,7 +66,7 @@ public final class CutieMarkPage implements PonyCustomPage {
             Text prompt = Text.translatable("text.magicaland.customize.mark.link_confirm", tr(editor.left() ? "left" : "right"));
             int textHeight = MinecraftClient.getInstance().textRenderer.wrapLines(prompt, width - 12).size() * 11 + 8;
             list.addWidget(new SectionLabel(x, 0, width, textHeight, prompt) {
-                @Override public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+                @Override public void renderWidget(DrawContext draw, int mouseX, int mouseY, float delta) {
                     var font = MinecraftClient.getInstance().textRenderer;
                     int textY = getY() + 4;
                     for (var line : font.wrapLines(getMessage(), getWidth() - 12)) {

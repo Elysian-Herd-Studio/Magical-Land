@@ -1,8 +1,8 @@
 package top.elysianherd.magicaland.client.animation;
 
 import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.core.animation.Animation;
-import software.bernie.geckolib.core.keyframe.BoneAnimation;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.animation.keyframe.BoneAnimation;
 
 import java.util.Arrays;
 

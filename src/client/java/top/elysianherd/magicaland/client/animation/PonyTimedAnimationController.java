@@ -2,13 +2,13 @@ package top.elysianherd.magicaland.client.animation;
 
 import java.util.Map;
 import top.elysianherd.magicaland.client.emote.EmoteMotion;
-import software.bernie.geckolib.core.animatable.GeoAnimatable;
-import software.bernie.geckolib.core.animatable.model.CoreGeoBone;
-import software.bernie.geckolib.core.animatable.model.CoreGeoModel;
-import software.bernie.geckolib.core.animation.AnimationController;
-import software.bernie.geckolib.core.animation.AnimationState;
-import software.bernie.geckolib.core.object.PlayState;
-import software.bernie.geckolib.core.state.BoneSnapshot;
+import software.bernie.geckolib.animatable.GeoAnimatable;
+import software.bernie.geckolib.cache.object.GeoBone;
+import software.bernie.geckolib.model.GeoModel;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.AnimationState;
+import software.bernie.geckolib.animation.PlayState;
+import software.bernie.geckolib.animation.state.BoneSnapshot;
 
 /** 单段表情动作按实际经过时间播放，首次进入镜头时也保持身体与表情同步。 */
 public class PonyTimedAnimationController<T extends GeoAnimatable> extends AnimationController<T> {
@@ -27,7 +27,7 @@ public class PonyTimedAnimationController<T extends GeoAnimatable> extends Anima
         super(animatable, name, transitionTicks, handler);
     }
 
-    public void refreshTransition(CoreGeoModel<?> model) {
+    public void refreshTransition(GeoModel<?> model) {
         var processor = model.getAnimationProcessor();
         boneSnapshots.entrySet().removeIf(e -> processor.getBone(e.getKey()) != e.getValue().getBone());
         if (animationState != State.TRANSITIONING || currentAnimation == null) return;
@@ -52,7 +52,7 @@ public class PonyTimedAnimationController<T extends GeoAnimatable> extends Anima
     }
 
     @Override
-    public void process(CoreGeoModel<T> model, AnimationState<T> state, Map<String, CoreGeoBone> bones,
+    public void process(GeoModel<T> model, AnimationState<T> state, Map<String, GeoBone> bones,
                         Map<String, BoneSnapshot> snapshots, double tick, boolean crashOnMissingBone) {
         reaction = release = null;
         processing = true;
@@ -85,7 +85,7 @@ public class PonyTimedAnimationController<T extends GeoAnimatable> extends Anima
         applyReaction(model);
     }
 
-    private void applyReaction(CoreGeoModel<T> model) {
+    private void applyReaction(GeoModel<T> model) {
         if (reaction != null && currentAnimation != null && reaction.time() < currentAnimation.animation().length()) {
             PonyReactionPose.apply(reaction, release, "expression_controller".equals(getName()),
                     name -> model.getAnimation(animatable, name), boneAnimationQueues);

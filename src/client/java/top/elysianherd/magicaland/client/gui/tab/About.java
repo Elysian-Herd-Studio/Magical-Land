@@ -10,7 +10,7 @@ import top.elysianherd.magicaland.client.gui.ConfigScreen;
 
 public class About implements TabContent {
 
-    private static final Identifier ICON = new Identifier("magicaland", "icon-full.png");
+    private static final Identifier ICON = Identifier.of("magicaland", "icon-full.png");
     private static final String VERSION = FabricLoader.getInstance().getModContainer("magicaland")
             .map(container -> container.getMetadata().getVersion().getFriendlyString())
             .orElse("Unknown");

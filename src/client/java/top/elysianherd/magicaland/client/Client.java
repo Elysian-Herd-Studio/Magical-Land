@@ -51,9 +51,9 @@ public class Client implements ClientModInitializer {
         EyeTintTextures.init();
         TransformationParticles.init();
         ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-            @Override public Identifier getFabricId() { return new Identifier("magicaland", "expressions"); }
+            @Override public Identifier getFabricId() { return Identifier.of("magicaland", "expressions"); }
             @Override public void reload(ResourceManager manager) {
-                try (var input = manager.getResourceOrThrow(new Identifier("magicaland", "expressions.json")).getInputStream();
+                try (var input = manager.getResourceOrThrow(Identifier.of("magicaland", "expressions.json")).getInputStream();
                      var reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
                     PonyExpressions.reload(reader);
                 } catch (Exception e) {

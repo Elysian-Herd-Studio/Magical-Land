@@ -61,7 +61,7 @@ public class Toggle extends PressableWidget {
     }
 
     @Override
-    public void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
         boolean hovered = this.isHovered();
         EditorStyle.button(context, getX(), getY(), width, height, active, hovered, false);
         var font = MinecraftClient.getInstance().textRenderer;

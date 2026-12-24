@@ -18,13 +18,13 @@ public abstract class InventoryScreenMixin extends Screen {
 
     @WrapOperation(
             method = "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screen/ingame/InventoryScreen;drawEntity(Lnet/minecraft/client/gui/DrawContext;IIIFFLnet/minecraft/entity/LivingEntity;)V"),
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screen/ingame/InventoryScreen;drawEntity(Lnet/minecraft/client/gui/DrawContext;IIIIIFFFLnet/minecraft/entity/LivingEntity;)V"),
             require = 1, allow = 1)
-    private void magicaland$inventoryGaze(DrawContext context, int x, int y, int scale,
+    private void magicaland$inventoryGaze(DrawContext context, int left, int top, int right, int bottom, int scale, float yOffset,
             float offsetX, float offsetY, LivingEntity entity, Operation<Void> original,
             DrawContext screenContext, float delta, int mouseX, int mouseY) {
         try (var scope = PonyGuiGaze.begin(this, entity, mouseX, mouseY, width, height)) {
-            original.call(context, x, y, scale, offsetX, offsetY, entity);
+            original.call(context, left, top, right, bottom, scale, yOffset, offsetX, offsetY, entity);
         }
     }
 }

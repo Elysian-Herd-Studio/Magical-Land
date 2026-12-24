@@ -139,6 +139,6 @@ public final class LevitationTrail {
         buffer.vertex(corner.point.x, corner.point.y, corner.point.z)
                 .color((color >>> 16 & 255) / 255f, (color >>> 8 & 255) / 255f, (color & 255) / 255f, corner.alpha)
                 .texture(corner.u, corner.v).overlay(clock, 3).light(0xF000F0)
-                .normal(normal.x, normal.y, normal.z).next();
+                .normal(normal.x, normal.y, normal.z);
     }
 }

@@ -168,8 +168,8 @@ public final class MglSkinAccountScreen extends Screen {
     private int statusY() { return avatarY() + 160; }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        renderBackground(context);
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        super.renderBackground(context, mouseX, mouseY, delta);
         context.drawCenteredTextWithShadow(textRenderer, title, width / 2, 12, 0xFFFFFFFF);
         int formWidth = Math.min(280, width - 32);
         int avatarY = avatarY();
@@ -200,7 +200,6 @@ public final class MglSkinAccountScreen extends Screen {
             for (int i = 0; i < Math.min(visibleLines, lines.size()); i++) context.drawCenteredTextWithShadow(textRenderer,
                     lines.get(i), width / 2, statusY + i * textRenderer.fontHeight, 0xFFAAAAAA);
         }
-        super.render(context, mouseX, mouseY, delta);
     }
 
     @Override public void close() { client.setScreen(parent); }

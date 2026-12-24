@@ -42,7 +42,7 @@ public final class ActionRowWidget extends ClickableWidget {
         if (key == 257 || key == 335 || key == 32) { invoke(focusedAction); return true; }
         return false;
     }
-    @Override public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+    @Override public void renderWidget(DrawContext draw, int mouseX, int mouseY, float delta) {
         var font = MinecraftClient.getInstance().textRenderer;
         for (int i = 0; i < actions.size(); i++) {
             Action action = actions.get(i);

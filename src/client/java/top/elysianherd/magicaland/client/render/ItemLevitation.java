@@ -7,11 +7,11 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.component.ComponentChanges;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
 import net.minecraft.util.math.Vec3d;
@@ -30,7 +30,6 @@ public final class ItemLevitation {
     private static boolean initialized;
     private static Object trackedWorld;
     private static boolean trackedFirstPerson;
-    private static Matrix4f visualWorldFrame;
     private static Vec3d visualWorldOrigin;
 
     private ItemLevitation() {}
@@ -44,7 +43,6 @@ public final class ItemLevitation {
             if (trackedWorld != context.world() || trackedFirstPerson != first) clear();
             trackedWorld = context.world();
             trackedFirstPerson = first;
-            visualWorldFrame = new Matrix4f(context.matrixStack().peek().getPositionMatrix());
             visualWorldOrigin = context.camera().getPos();
             STATES.beginFrame(context.world(), first);
             VISUAL_STATES.beginFrame(context.world(), first);
@@ -60,7 +58,6 @@ public final class ItemLevitation {
         VISUAL_STATES.clear();
         VISUAL_ITEMS.clear();
         trackedWorld = null;
-        visualWorldFrame = null;
         visualWorldOrigin = null;
     }
 
@@ -134,12 +131,13 @@ public final class ItemLevitation {
     public static LevitationTrail applyVisualWorld(ItemVisualContext context, ItemStack stack, boolean left,
             MatrixStack matrices, float delta) {
         Entity source = context.source();
-        if (!HornAuraPass.isWorld() || visualWorldFrame == null || visualWorldOrigin == null || inactive(source, stack)) {
+        if (!HornAuraPass.isWorld() || visualWorldOrigin == null || inactive(source, stack)) {
             forget(source, !left, false, true);
             return LevitationTrail.EMPTY;
         }
-        Matrix4f worldFrame = new Matrix4f(visualWorldFrame);
-        Matrix3f worldToRender = new Matrix3f(worldFrame);
+        // 1.21.1 的实体矩阵栈以相机为原点，视角旋转由 RenderSystem 处理。
+        Matrix4f worldFrame = new Matrix4f();
+        Matrix3f worldToRender = new Matrix3f();
         Vector3f anchor = LevitationRenderSpace.anchor(worldFrame, matrices.peek().getPositionMatrix());
         LevitationMotion.Point origin = point(visualWorldOrigin);
         return applyMotion(source, source.age, stack, !left, left, false, true, matrices, origin.add(point(anchor)),
@@ -211,12 +209,13 @@ public final class ItemLevitation {
             LevitationMotion.Key key, ItemStack stack, boolean left, double time) {
         ItemStamp stamp = items.computeIfAbsent(key, ignored -> new ItemStamp());
         stamp.lastSeen = states.frame();
-        // 换槽立即比较；同一 stack 的 NBT 仅低频检查，平常不复制/序列化。
+        // 换槽时立即比较，同一物品栈每隔一段时间检查组件。
         if (stamp.stack != stack || stamp.left != left || time < stamp.checked || time - stamp.checked >= .25) {
-            if (stamp.item != stack.getItem() || stamp.left != left || !Objects.equals(stamp.nbt, stack.getNbt())) {
+            ComponentChanges changes = stack.getComponentChanges();
+            if (stamp.item != stack.getItem() || stamp.left != left || !Objects.equals(stamp.components, changes)) {
                 stamp.item = stack.getItem();
                 stamp.left = left;
-                stamp.nbt = stack.getNbt() == null ? null : stack.getNbt().copy();
+                stamp.components = changes;
                 stamp.signature = Long.toString(++stamp.generation);
             }
             stamp.stack = stack;
@@ -229,7 +228,7 @@ public final class ItemLevitation {
     private static final class ItemStamp {
         ItemStack stack;
         Item item;
-        NbtCompound nbt;
+        ComponentChanges components;
         boolean left;
         double checked;
         long generation, lastSeen;

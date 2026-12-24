@@ -18,7 +18,7 @@ import org.slf4j.LoggerFactory;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 
 public final class EyeTintTextures {
-    private static final Identifier SOURCE = new Identifier("magicaland", "textures/entity/base.png");
+    private static final Identifier SOURCE = Identifier.of("magicaland", "textures/entity/base.png");
     private static final int MAX_ENTRIES = 64;
     private static final long MAX_BYTES = 32L * 1024 * 1024;
     private static final Map<Palette, Entry> CACHE = new LinkedHashMap<>(16, 0.75f, true);
@@ -32,7 +32,7 @@ public final class EyeTintTextures {
         if (initialized) return;
         initialized = true;
         ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-            @Override public Identifier getFabricId() { return new Identifier("magicaland", "iris_colors"); }
+            @Override public Identifier getFabricId() { return Identifier.of("magicaland", "iris_colors"); }
             @Override public void reload(ResourceManager manager) { MinecraftClient.getInstance().execute(EyeTintTextures::clear); }
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

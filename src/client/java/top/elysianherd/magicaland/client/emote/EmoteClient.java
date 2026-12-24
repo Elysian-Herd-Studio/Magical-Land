@@ -3,7 +3,6 @@ package top.elysianherd.magicaland.client.emote;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.option.Perspective;
@@ -38,19 +37,14 @@ public final class EmoteClient {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> clear());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
         ClientTickEvents.END_CLIENT_TICK.register(EmoteClient::tick);
-        ClientPlayNetworking.registerGlobalReceiver(ServerEmotes.CHANNEL, (client, handler, buf, sender) -> {
-            try {
-                UUID uuid = buf.readUuid();
-                String expression = buf.readString(16), action = buf.readString(16);
-                int elapsedTicks = buf.isReadable() ? buf.readVarInt() : 0;
-                if (buf.isReadable() || elapsedTicks < 0 || elapsedTicks > 163
-                        || !EmoteDefinitions.isExpression(expression) || !EmoteDefinitions.isAction(action)) return;
-                client.execute(() -> {
-                    if (client.getNetworkHandler() != handler || client.player == null
-                            || uuid.equals(client.player.getUuid()) || !ClientNetworkHandler.remoteModels.containsKey(uuid)) return;
-                    remote.computeIfAbsent(uuid, ignored -> new EmotePlayback()).update(expression, action, tick, elapsedTicks);
-                });
-            } catch (RuntimeException ignored) { }
+        ClientPlayNetworking.registerGlobalReceiver(ServerEmotes.Broadcast.ID, (message, context) -> {
+            UUID owner = message.owner();
+            var emote = message.emote();
+            var player = context.client().player;
+            if (player == null || message.elapsed() < 0 || message.elapsed() > 163 || !emote.valid()
+                    || owner.equals(player.getUuid()) || !ClientNetworkHandler.remoteModels.containsKey(owner)) return;
+            remote.computeIfAbsent(owner, ignored -> new EmotePlayback())
+                    .update(emote.expression(), emote.action(), tick, message.elapsed());
         });
     }
 
@@ -212,7 +206,7 @@ public final class EmoteClient {
             }
         }
         boolean canPublish = Config.getInstance().broadcastOwnModel && NetworkHandler.serverHasMod
-                && client.player != null && ClientPlayNetworking.canSend(ServerEmotes.CHANNEL);
+                && client.player != null && ClientPlayNetworking.canSend(ServerEmotes.Request.ID);
         if (canPublish && !publishing) pending = true;
         publishing = canPublish;
         flush();
@@ -220,10 +214,9 @@ public final class EmoteClient {
 
     private static void flush() {
         if (!pending || !Config.getInstance().broadcastOwnModel || !NetworkHandler.serverHasMod
-                || !ClientPlayNetworking.canSend(ServerEmotes.CHANNEL)) return;
+                || !ClientPlayNetworking.canSend(ServerEmotes.Request.ID)) return;
         try {
-            ClientPlayNetworking.send(ServerEmotes.CHANNEL, PacketByteBufs.create()
-                    .writeString(local.expression(), 16).writeString(local.action(), 16));
+            ClientPlayNetworking.send(new ServerEmotes.Request(local.expression(), local.action()));
             pending = false;
         } catch (RuntimeException ignored) { }
     }

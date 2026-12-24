@@ -33,9 +33,9 @@ import top.elysianherd.magicaland.network.TransformationMessage;
 
 public final class TransformationParticles {
     private static final Map<UUID, Long> LAST_PLAYED = new LinkedHashMap<>();
-    private static final BufferBuilder BUFFER = new BufferBuilder(4096);
-    private static final Identifier DOT = new Identifier("minecraft", "generic_0");
-    private static final Identifier STAR = new Identifier("minecraft", "glitter_3");
+    private static final EffectBuffer BUFFER = new EffectBuffer(4096);
+    private static final Identifier DOT = Identifier.of("minecraft", "generic_0");
+    private static final Identifier STAR = Identifier.of("minecraft", "glitter_3");
     private static boolean initialized;
     private static long budgetStart;
     private static int budgetUsed;
@@ -133,7 +133,7 @@ public final class TransformationParticles {
                 RenderSystem.setShader(GameRenderer::getParticleProgram);
                 RenderSystem.setShaderTexture(0, SpriteAtlasTexture.PARTICLE_ATLAS_TEXTURE);
                 RenderSystem.setShaderColor(1, 1, 1, 1);
-                BUFFER.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR_LIGHT);
+                var buffer = new BufferBuilder(BUFFER, VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR_LIGHT);
                 Vec3d cameraPosition = camera.getPos();
                 double travel = TransformationBurstMath.displacement(t);
                 int index = 0;
@@ -156,36 +156,30 @@ public final class TransformationParticles {
                     float maxU = sprite.getMinU() + (sprite.getMaxU() - sprite.getMinU()) * uvHigh;
                     float minV = sprite.getMinV() + (sprite.getMaxV() - sprite.getMinV()) * uvLow;
                     float maxV = sprite.getMinV() + (sprite.getMaxV() - sprite.getMinV()) * uvHigh;
-                    vertex(px, py, pz, right, up, -1, -1, maxU, maxV, speck.rgb(), opacity);
-                    vertex(px, py, pz, right, up, -1, 1, maxU, minV, speck.rgb(), opacity);
-                    vertex(px, py, pz, right, up, 1, 1, minU, minV, speck.rgb(), opacity);
-                    vertex(px, py, pz, right, up, 1, -1, minU, maxV, speck.rgb(), opacity);
+                    vertex(buffer, px, py, pz, right, up, -1, -1, maxU, maxV, speck.rgb(), opacity);
+                    vertex(buffer, px, py, pz, right, up, -1, 1, maxU, minV, speck.rgb(), opacity);
+                    vertex(buffer, px, py, pz, right, up, 1, 1, minU, minV, speck.rgb(), opacity);
+                    vertex(buffer, px, py, pz, right, up, 1, -1, minU, maxV, speck.rgb(), opacity);
                 }
-                BufferRenderer.drawWithGlobalProgram(BUFFER.end());
+                var built = buffer.endNullable();
+                if (built != null) BufferRenderer.drawWithGlobalProgram(built);
             } finally {
-                try {
-                    if (BUFFER.isBuilding()) {
-                        var unfinished = BUFFER.endNullable();
-                        if (unfinished != null) unfinished.release();
-                    }
-                    BUFFER.clear();
-                } finally {
-                    RenderSystem.depthMask(oldDepthWrite);
-                    RenderSystem.blendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
-                    if (oldBlend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
-                    RenderSystem.setShaderTexture(0, oldTexture);
-                    RenderSystem.setShader(() -> oldShader);
-                    RenderSystem.setShaderColor(oldColor[0], oldColor[1], oldColor[2], oldColor[3]);
-                }
+                BUFFER.discard();
+                RenderSystem.depthMask(oldDepthWrite);
+                RenderSystem.blendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
+                if (oldBlend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
+                RenderSystem.setShaderTexture(0, oldTexture);
+                RenderSystem.setShader(() -> oldShader);
+                RenderSystem.setShaderColor(oldColor[0], oldColor[1], oldColor[2], oldColor[3]);
             }
         }
 
-        private static void vertex(float x, float y, float z, Vector3f right, Vector3f up,
+        private static void vertex(VertexConsumer buffer, float x, float y, float z, Vector3f right, Vector3f up,
                 int sx, int sy, float u, float v, int rgb, float alpha) {
-            BUFFER.vertex(x + right.x * sx + up.x * sy, y + right.y * sx + up.y * sy,
+            buffer.vertex(x + right.x * sx + up.x * sy, y + right.y * sx + up.y * sy,
                     z + right.z * sx + up.z * sy).texture(u, v)
                     .color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, alpha)
-                    .light(0xE000E0).next();
+                    .light(0xE000E0);
         }
     }
 }

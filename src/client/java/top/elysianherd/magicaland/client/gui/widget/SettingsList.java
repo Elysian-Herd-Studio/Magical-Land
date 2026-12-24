@@ -25,26 +25,18 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
     private Map<Toggle.AnimationId, Float> toggleAnimations = Map.of();
     private final Map<String, Integer> toggleOccurrences = new HashMap<>();
 
-    public SettingsList(MinecraftClient minecraftClient, int width, int height, int top, int bottom,
-            int itemHeight) {
-        super(minecraftClient, width, height, top, bottom, itemHeight);
+    public SettingsList(MinecraftClient minecraftClient, int width, int top, int bottom, int itemHeight) {
+        super(minecraftClient, width, bottom - top, top, itemHeight);
         this.originalTop = top;
         this.originalBottom = bottom;
-        this.setRenderBackground(false);
-        this.setRenderHorizontalShadows(false);
     }
 
     public void centerIfShort() {
         int totalHeight = this.getMaxPosition();
         int availableHeight = this.originalBottom - this.originalTop;
-        if (totalHeight < availableHeight) {
-            int padding = (availableHeight - totalHeight) / 2;
-            this.top = this.originalTop + padding;
-            this.bottom = this.originalBottom - padding;
-        } else {
-            this.top = this.originalTop;
-            this.bottom = this.originalBottom;
-        }
+        int padding = Math.max(0, (availableHeight - totalHeight) / 2);
+        setY(originalTop + padding);
+        setHeight(availableHeight - 2 * padding);
     }
 
     @Override
@@ -119,7 +111,7 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
     }
 
     private int fullRowHeight(int index) {
-        return Math.max(itemHeight, children().get(index).widget.getHeight() + 4);
+        return Math.max(itemHeight, children().get(index).layoutHeight() + 4);
     }
 
     private int rowHeight(int index) {
@@ -137,7 +129,7 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
     protected int getMaxPosition() { return rowOffset(children().size()); }
 
     @Override
-    protected int getRowTop(int index) { return top + 4 - (int) getScrollAmount() + rowOffset(index); }
+    protected int getRowTop(int index) { return getY() + 4 - (int) getScrollAmount() + rowOffset(index); }
 
     @Override
     protected int getRowBottom(int index) { return getRowTop(index) + rowHeight(index); }
@@ -146,8 +138,8 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
         for (int i = 0; i < children().size(); i++) if (children().get(i).widget == widget) {
             int rowY = getRowTop(i);
             double target = getScrollAmount();
-            if (rowY + localTop < top + 4) target += rowY + localTop - top - 4;
-            else if (rowY + localBottom > bottom - 4) target += rowY + localBottom - bottom + 4;
+            if (rowY + localTop < getY() + 4) target += rowY + localTop - getY() - 4;
+            else if (rowY + localBottom > getBottom() - 4) target += rowY + localBottom - getBottom() + 4;
             restoreScrollAmount(target);
             return;
         }
@@ -168,23 +160,23 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
     @Override
     protected void ensureVisible(Entry entry) {
         // 大型缩略图池自行定位选中卡片，不把整池反复拉回顶部。
-        if (entry.widget.getHeight() <= itemHeight)
-            ensureWidgetAreaVisible(entry.widget, 0, entry.widget.getHeight());
+        if (entry.layoutHeight() <= itemHeight)
+            ensureWidgetAreaVisible(entry.widget, 0, entry.layoutHeight());
     }
 
     @Override
     protected void centerScrollOn(Entry entry) {
         int index = children().indexOf(entry);
-        if (index >= 0) restoreScrollAmount(rowOffset(index) - (bottom - top - rowHeight(index)) / 2.0);
+        if (index >= 0) restoreScrollAmount(rowOffset(index) - (getHeight() - rowHeight(index)) / 2.0);
     }
 
     @Override
     protected void renderList(DrawContext context, int mouseX, int mouseY, float delta) {
         int rowY = getRowTop(0);
         for (int i = 0; i < children().size(); i++) {
-            if (rowY >= bottom) break;
+            if (rowY >= getBottom()) break;
             int height = rowHeight(i);
-            if (height > 0 && rowY + height > top) {
+            if (height > 0 && rowY + height > getY()) {
                 children().get(i).render(context, i, rowY, getRowLeft(), getRowWidth(), height - 4,
                         mouseX, mouseY, isMouseOver(mouseX, mouseY) && mouseY >= rowY && mouseY < rowY + height, delta);
             }
@@ -203,12 +195,12 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
     }
 
     @Override
-    protected int getScrollbarPositionX() {
-        return this.left + this.width - 6;
+    protected int getScrollbarX() {
+        return getRight() - 6;
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
         for (Dropdown dropdown : dropdowns) updateDropdown(dropdown);
         this.targetScrollAmount = net.minecraft.util.math.MathHelper.clamp(this.targetScrollAmount, 0.0,
                 this.getMaxScroll());
@@ -229,15 +221,15 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
 
         int maxScroll = this.getMaxScroll();
         if (maxScroll > 0) {
-            int i = this.getScrollbarPositionX();
-            int j = (int) ((float) (this.bottom - this.top) * (float) (this.bottom - this.top)
+            int i = this.getScrollbarX();
+            int j = (int) ((float) getHeight() * (float) getHeight()
                     / (float) this.getMaxPosition());
-            j = net.minecraft.util.math.MathHelper.clamp(j, 32, this.bottom - this.top - 8);
-            int k = (int) this.getScrollAmount() * (this.bottom - this.top - j) / maxScroll + this.top;
-            if (k < this.top) {
-                k = this.top;
+            j = net.minecraft.util.math.MathHelper.clamp(j, 32, getHeight() - 8);
+            int k = (int) this.getScrollAmount() * (getHeight() - j) / maxScroll + getY();
+            if (k < getY()) {
+                k = getY();
             }
-            context.fill(i, top, i + 6, bottom, 0xFF474747);
+            context.fill(i, getY(), i + 6, getBottom(), 0xFF474747);
             context.fill(i, k, i + 6, k + j, 0xFF222222);
             context.fill(i + 1, k + 1, i + 5, k + j - 1, 0xFFEBEBEB);
             context.fill(i + 2, k + 2, i + 5, k + j - 1, 0xFF989898);
@@ -248,7 +240,7 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         this.updateScrollingState(mouseX, mouseY, button);
         if (this.isMouseOver(mouseX, mouseY)) {
-            int i = this.getScrollbarPositionX();
+            int i = this.getScrollbarX();
             if (button == 0 && mouseX >= (double) i && mouseX <= (double) (i + 6)) {
                 this.isDraggingScrollbar = true;
                 return true;
@@ -291,7 +283,7 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double amount) {
         if (!isMouseOver(mouseX, mouseY) || this.getMaxScroll() <= 0) {
             return false;
         }
@@ -305,10 +297,10 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
         if (this.isDraggingScrollbar) {
             int maxScroll = this.getMaxScroll();
             if (maxScroll > 0) {
-                int j = (int) ((float) (this.bottom - this.top) * (float) (this.bottom - this.top)
+                int j = (int) ((float) getHeight() * (float) getHeight()
                         / (float) this.getMaxPosition());
-                j = net.minecraft.util.math.MathHelper.clamp(j, 32, this.bottom - this.top - 8);
-                double d = Math.max(1.0, maxScroll / (double) (this.bottom - this.top - j));
+                j = net.minecraft.util.math.MathHelper.clamp(j, 32, getHeight() - 8);
+                double d = Math.max(1.0, maxScroll / (double) (getHeight() - j));
                 this.targetScrollAmount = net.minecraft.util.math.MathHelper.clamp(this.targetScrollAmount + deltaY * d,
                         0.0, maxScroll);
                 this.setScrollAmount(this.targetScrollAmount);
@@ -348,8 +340,12 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
             this.alignment = alignment;
         }
 
+        private int layoutHeight() {
+            return widget instanceof SettingsTextField field ? field.layoutHeight() : widget.getHeight();
+        }
+
         public boolean isInteractive() {
-            return dropdown == null || dropdown.isOpen() && visibleHeight >= widget.getHeight();
+            return dropdown == null || dropdown.isOpen() && visibleHeight >= layoutHeight();
         }
 
         @Override
@@ -377,7 +373,7 @@ public class SettingsList extends ElementListWidget<SettingsList.Entry> {
         public void render(DrawContext context, int index, int y, int x, int entryWidth, int entryHeight, int mouseX,
                 int mouseY, boolean hovered, float tickDelta) {
             position(x, y, entryWidth);
-            boolean clip = dropdown != null && visibleHeight < widget.getHeight();
+            boolean clip = dropdown != null && visibleHeight < layoutHeight();
             boolean interactive = isInteractive();
             if (clip) EditorStyle.enablePanelScissor(context, x, y, x + entryWidth, y + visibleHeight);
             try {

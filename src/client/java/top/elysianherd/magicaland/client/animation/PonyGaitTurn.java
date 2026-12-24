@@ -1,19 +1,19 @@
 package top.elysianherd.magicaland.client.animation;
 
-import com.eliotlash.mclib.math.IValue;
+import software.bernie.geckolib.loading.math.MathValue;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import software.bernie.geckolib.core.animation.Animation;
-import software.bernie.geckolib.core.animation.EasingType;
-import software.bernie.geckolib.core.state.BoneSnapshot;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.animation.EasingType;
+import software.bernie.geckolib.animation.state.BoneSnapshot;
 import top.elysianherd.magicaland.client.sound.PonyHoofCadence;
-import software.bernie.geckolib.core.keyframe.AnimationPoint;
-import software.bernie.geckolib.core.keyframe.AnimationPointQueue;
-import software.bernie.geckolib.core.keyframe.BoneAnimationQueue;
-import software.bernie.geckolib.core.keyframe.Keyframe;
-import software.bernie.geckolib.core.keyframe.KeyframeStack;
+import software.bernie.geckolib.animation.keyframe.AnimationPoint;
+import software.bernie.geckolib.animation.keyframe.AnimationPointQueue;
+import software.bernie.geckolib.animation.keyframe.BoneAnimationQueue;
+import software.bernie.geckolib.animation.keyframe.Keyframe;
+import software.bernie.geckolib.animation.keyframe.KeyframeStack;
 
 /** 转向时让两套步态同时迈步，在混合后修正落蹄位置。 */
 final class PonyGaitTurn {
@@ -182,14 +182,14 @@ final class PonyGaitTurn {
         return pose;
     }
 
-    static void sample(float[] pose, int offset, KeyframeStack<Keyframe<IValue>> keys, double tick) {
+    static void sample(float[] pose, int offset, KeyframeStack<Keyframe<MathValue>> keys, double tick) {
         float rest = offset == 6 ? 1 : 0;
         pose[offset] = axis(keys.xKeyframes(), tick, rest);
         pose[offset + 1] = axis(keys.yKeyframes(), tick, rest);
         pose[offset + 2] = axis(keys.zKeyframes(), tick, rest);
     }
 
-    private static float axis(List<Keyframe<IValue>> frames, double tick, float rest) {
+    private static float axis(List<Keyframe<MathValue>> frames, double tick, float rest) {
         for (var key : frames) {
             if (key.length() > 0 && tick <= key.length()) {
                 double a = key.startValue().get();

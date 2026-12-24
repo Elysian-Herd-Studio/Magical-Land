@@ -157,7 +157,7 @@ public class ManePage implements PonyCustomPage {
         }
 
         @Override
-        public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+        public void renderWidget(DrawContext draw, int mouseX, int mouseY, float delta) {
             var font = MinecraftClient.getInstance().textRenderer;
             int right = getX() + width;
             int y = getY() + 6;

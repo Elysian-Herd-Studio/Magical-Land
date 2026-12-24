@@ -51,12 +51,12 @@ public final class ManeMirror {
     }
 
     public static void emitReversed(GeoQuad quad, Matrix4f matrix, Vector3f normal, VertexConsumer buffer,
-            int light, int overlay, float red, float green, float blue, float alpha) {
+            int light, int overlay, int packedColor) {
         var vertices = quad.vertices();
         for (int i = vertices.length - 1; i >= 0; i--) {
             var vertex = vertices[i];
             Vector3f position = matrix.transformPosition(new Vector3f(vertex.position()));
-            buffer.vertex(position.x, position.y, position.z, red, green, blue, alpha,
+            buffer.vertex(position.x, position.y, position.z, packedColor,
                     vertex.texU(), vertex.texV(), overlay, light, normal.x, normal.y, normal.z);
         }
     }

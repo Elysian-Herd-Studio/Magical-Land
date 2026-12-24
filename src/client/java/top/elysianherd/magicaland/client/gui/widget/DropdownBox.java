@@ -88,7 +88,7 @@ public class DropdownBox extends ClickableWidget {
     }
 
     @Override
-    public void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
         if (!this.visible) return;
 
         EditorStyle.button(context, getX(), getY(), width, height, active, isHovered() || open, false);

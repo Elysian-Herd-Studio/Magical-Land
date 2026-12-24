@@ -157,7 +157,7 @@ public class ConfigScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        this.renderBackground(context);
+        this.renderBackground(context, mouseX, mouseY, delta);
         int leftWidth = 100;
         int rightWidth = this.width - leftWidth;
         int padding = 10;
@@ -217,7 +217,7 @@ public class ConfigScreen extends Screen {
         this.currentTab.getContent().postRender(context, rightX, 0, rightWidth - padding, this.height, mouseX, mouseY,
                 delta, 1.0f);
         if (ColorPicker.openPicker != null && ColorPicker.openPicker.open) {
-            setTooltip(java.util.List.of());
+            clearTooltip();
         }
     }
 
@@ -240,11 +240,6 @@ public class ConfigScreen extends Screen {
             return true;
         }
         return this.currentTab.getContent().mouseClicked(mouseX, mouseY, button);
-    }
-
-    @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
-        return super.mouseScrolled(mouseX, mouseY, amount);
     }
 
     @Override
@@ -281,13 +276,6 @@ public class ConfigScreen extends Screen {
         Element element = getFocused();
         while (element instanceof ParentElement parent) element = parent.getFocused();
         return element instanceof TextFieldWidget field && field.isFocused() ? field : null;
-    }
-
-    @Override
-    public void tick() {
-        super.tick();
-        TextFieldWidget field = focusedTextField();
-        if (field != null) field.tick();
     }
 
     @Override

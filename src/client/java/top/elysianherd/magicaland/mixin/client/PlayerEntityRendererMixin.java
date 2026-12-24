@@ -79,7 +79,7 @@ public abstract class PlayerEntityRendererMixin
      *    a. 服务端有mod 且 该玩家有远程模型配置 → 使用远程模型
      *    b. 服务端无mod 或 该玩家无模型 → 走原版渲染（不取消）
      */
-    @Inject(method = "render", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "render(Lnet/minecraft/client/network/AbstractClientPlayerEntity;FFLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V", at = @At("HEAD"), cancellable = true)
     private void onRender(AbstractClientPlayerEntity player, float f, float g, MatrixStack matrixStack,
             VertexConsumerProvider vertexConsumerProvider, int i, CallbackInfo ci) {
         cleanupPlayerStates();
@@ -214,7 +214,7 @@ public abstract class PlayerEntityRendererMixin
                     ponyRenderer.getTextureLocation(ponyAnimatable), vertexConsumerProvider, g);
             VertexConsumer vertexConsumer = vertexConsumerProvider.getBuffer(renderLayer);
             ponyRenderer.render(matrixStack, ponyAnimatable, vertexConsumerProvider, renderLayer,
-                    vertexConsumer, i);
+                    vertexConsumer, i, g);
         } finally {
             ponyRenderer.setBodyVisibility(PonyVisibility.VISIBLE);
             ponyRenderer.setGazeFrame(null, 0);
@@ -238,7 +238,7 @@ public abstract class PlayerEntityRendererMixin
                 magicaland$featuresOnly = previousFeaturesOnly;
             }
         } else if (this.hasLabel(player)) {
-            this.renderLabelIfPresent(player, player.getDisplayName(), matrixStack, vertexConsumerProvider, i);
+            this.renderLabelIfPresent(player, player.getDisplayName(), matrixStack, vertexConsumerProvider, i, g);
         }
 
         ponyRenderer.clearOverride();

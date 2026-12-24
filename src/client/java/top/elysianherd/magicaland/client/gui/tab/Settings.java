@@ -12,7 +12,6 @@ import top.elysianherd.magicaland.client.gui.widget.HorizontalTabBar;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
 
 public class Settings implements TabContent {
-    private SettingsList listWidget;
     private ConfigScreen screenRef;
 
     private static final int TAB_BAR_HEIGHT = 32;
@@ -64,9 +63,8 @@ public class Settings implements TabContent {
         int listTop = y + topMargin + TAB_BAR_HEIGHT + TAB_BAR_GAP;
         int listBottom = y + height - bottomMargin;
 
-        listWidget = new SettingsList(MinecraftClient.getInstance(), width, height,
-                listTop, listBottom, 24);
-        listWidget.setLeftPos(x);
+        var listWidget = new SettingsList(MinecraftClient.getInstance(), width, listTop, listBottom, 24);
+        listWidget.setX(x);
 
         int tabWidth = buttonWidth / TAB_KEYS.length;
         int totalWidth = tabWidth * TAB_KEYS.length;
@@ -82,9 +80,6 @@ public class Settings implements TabContent {
     public void render(DrawContext context, int x, int y, int width, int height, int mouseX, int mouseY, float delta,
             float alpha) {
         tabBar.render(context, mouseX, mouseY, true);
-        if (listWidget != null) {
-            listWidget.render(context, mouseX, mouseY, delta);
-        }
     }
 
     @Override

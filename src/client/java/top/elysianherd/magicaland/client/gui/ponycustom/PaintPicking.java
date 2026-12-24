@@ -6,6 +6,7 @@ import java.util.List;
 import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.BufferRenderer;
 import net.minecraft.client.render.GameRenderer;
+import net.minecraft.client.render.Tessellator;
 import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.render.VertexFormats;
 import org.joml.Matrix4f;
@@ -33,7 +34,7 @@ final class PaintPicking implements BodyPaintSurface.Observer {
             float du = s - u, dv = t - v, det = au * bv - av * bu;
             float m = (du * bv - dv * bu) / det, n = (dv * au - du * av) / det;
             out.vertex(origin.x + a.x * m + b.x * n, origin.y + a.y * m + b.y * n,
-                    origin.z + a.z * m + b.z * n).color(color).next();
+                    origin.z + a.z * m + b.z * n).color(color);
         }
 
         void rect(BufferBuilder out, float x, float y, float right, float bottom, int color) {
@@ -45,7 +46,6 @@ final class PaintPicking implements BodyPaintSurface.Observer {
     }
 
     private final List<Face> faces = new ArrayList<>();
-    private final BufferBuilder buffer = new BufferBuilder(16384);
     private int count;
     private float cx, cy, scale, inv;
     private final Vector3f tmp = new Vector3f();
@@ -126,7 +126,7 @@ final class PaintPicking implements BodyPaintSurface.Observer {
         RenderSystem.enablePolygonOffset();
         RenderSystem.polygonOffset(-1f, -2f);
         try {
-            buffer.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+            var buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
             if (tools.grid()) for (int i = 0; i < count; i++) {
                 Face f = faces.get(i);
                 var s = f.surface;

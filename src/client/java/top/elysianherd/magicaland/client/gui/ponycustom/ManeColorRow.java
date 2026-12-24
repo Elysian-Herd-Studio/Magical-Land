@@ -130,7 +130,7 @@ final class ManeColorRow extends ClickableWidget {
     }
 
     @Override
-    public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+    public void renderWidget(DrawContext draw, int mouseX, int mouseY, float delta) {
         layout();
         boolean over = ColorPicker.openPicker == null && list.isMouseOver(mouseX, mouseY) && clicked(mouseX, mouseY);
         boolean overArrow = disclosure != null && over && mouseX < left(0);

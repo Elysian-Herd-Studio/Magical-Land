@@ -51,14 +51,13 @@ public final class SettingsTextField extends TextFieldWidget {
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
-    @Override
-    public int getHeight() {
+    int layoutHeight() {
         return height + (error != null || hint != null ? 13 : 0);
     }
 
     @Override
-    public void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
-        super.renderButton(context, mouseX, mouseY, delta);
+    public void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
+        super.renderWidget(context, mouseX, mouseY, delta);
         Text note = error != null ? error : hint;
         if (note != null) {
             var font = MinecraftClient.getInstance().textRenderer;

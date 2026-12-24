@@ -3,11 +3,12 @@ package top.elysianherd.magicaland.client.animation;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.attribute.EntityAttributeInstance;
 import net.minecraft.entity.attribute.EntityAttributes;
-import net.minecraft.entity.effect.StatusEffect;
-import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.Identifier;
 
 public final class PonyGroundGait {
+    private static final Identifier SPEED = Identifier.ofVanilla("effect.speed");
+    private static final Identifier SLOWNESS = Identifier.ofVanilla("effect.slowness");
     private static final double ITEM_USE = .2, SPRINT = 1.3;
     private static final double SHORT_STRIDE = .2, MEDIUM_STRIDE = .6, SLOWED_BACKWARD = .4;
 
@@ -32,7 +33,7 @@ public final class PonyGroundGait {
     public static String playbackClip(String action, LivingEntity player) {
         if (!"backward_walk".equals(action) || player == null) return action;
         var movement = player.getAttributeInstance(EntityAttributes.GENERIC_MOVEMENT_SPEED);
-        return movement != null && modifier(movement, StatusEffects.SLOWNESS) <= .60
+        return movement != null && modifier(movement, SLOWNESS) <= .60
                 ? "slowed_backward_walk" : action;
     }
 
@@ -52,14 +53,12 @@ public final class PonyGroundGait {
     static double walkSpeed(LivingEntity player) {
         // 远端玩家也能读到这两个同步的移速修饰符。
         var movement = player.getAttributeInstance(EntityAttributes.GENERIC_MOVEMENT_SPEED);
-        double effects = movement == null ? 1 : modifier(movement, StatusEffects.SPEED)
-                * modifier(movement, StatusEffects.SLOWNESS);
+        double effects = movement == null ? 1 : modifier(movement, SPEED) * modifier(movement, SLOWNESS);
         return Math.max(0, effects) * (player.isUsingItem() ? ITEM_USE : 1) * (player.isSprinting() ? SPRINT : 1);
     }
 
-    private static double modifier(EntityAttributeInstance movement, StatusEffect effect) {
-        var source = effect.getAttributeModifiers().get(EntityAttributes.GENERIC_MOVEMENT_SPEED);
-        var active = source == null ? null : movement.getModifier(source.getId());
-        return active == null ? 1 : 1 + active.getValue();
+    private static double modifier(EntityAttributeInstance movement, Identifier id) {
+        var active = movement.getModifier(id);
+        return active == null ? 1 : 1 + active.value();
     }
 }

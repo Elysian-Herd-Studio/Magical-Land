@@ -9,7 +9,7 @@ import net.minecraft.util.Identifier;
 import org.joml.Matrix4f;
 
 final class EmoteIcons {
-    private static final Identifier SHEET = new Identifier("magicaland", "textures/gui/emote_icons.png");
+    private static final Identifier SHEET = Identifier.of("magicaland", "textures/gui/emote_icons.png");
     private static final int SIZE = 144, COLUMNS = 17, ROWS = 17;
 
     private EmoteIcons() {}

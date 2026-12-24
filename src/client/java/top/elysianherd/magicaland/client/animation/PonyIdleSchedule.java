@@ -2,9 +2,9 @@ package top.elysianherd.magicaland.client.animation;
 
 import java.util.UUID;
 import java.util.function.LongToIntFunction;
-import software.bernie.geckolib.core.animation.AnimationState;
-import software.bernie.geckolib.core.object.PlayState;
-import software.bernie.geckolib.core.animation.RawAnimation;
+import software.bernie.geckolib.animation.AnimationState;
+import software.bernie.geckolib.animation.PlayState;
+import software.bernie.geckolib.animation.RawAnimation;
 
 /** 每个动作有独立的时间表。只在观察到起点时播放，重新进入镜头不补播。 */
 public class PonyIdleSchedule {

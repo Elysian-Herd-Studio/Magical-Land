@@ -19,8 +19,8 @@ final class PonyFacePose implements AutoCloseable {
     private static final float INWARD_LIMIT = .15f;
     private final Map<String, GeoBone> bones = new HashMap<>();
     private final Map<GeoBone, SavedPose> saved = new IdentityHashMap<>();
-    private static final Identifier JUMP_EYES = new Identifier("magicaland", "geo/jump_eyes.geo.json");
-    private static final Identifier REACTION_EYES = new Identifier("magicaland", "geo/reaction_eyes.geo.json");
+    private static final Identifier JUMP_EYES = Identifier.of("magicaland", "geo/jump_eyes.geo.json");
+    private static final Identifier REACTION_EYES = Identifier.of("magicaland", "geo/reaction_eyes.geo.json");
     private Map<GeoBone, List<GeoCube>> eyeOverrides;
     private Map<GeoBone, EyeApertures.Eye> eyeWindows;
 

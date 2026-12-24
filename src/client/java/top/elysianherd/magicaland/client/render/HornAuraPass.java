@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.function.Consumer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
-import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
@@ -17,7 +16,7 @@ import org.joml.Matrix4f;
 final class HornAuraPass {
     private static final List<Draw> PENDING = new ArrayList<>();
     private static final List<Draw> HANDS = new ArrayList<>();
-    private static final BufferBuilder BUFFER = new BufferBuilder(32768);
+    private static final EffectBuffer BUFFER = new EffectBuffer(32768);
     private static VertexConsumerProvider.Immediate consumers = VertexConsumerProvider.immediate(BUFFER);
     private static boolean world, accepting, hands;
 
@@ -93,7 +92,8 @@ final class HornAuraPass {
         var previousSorting = RenderSystem.getVertexSorting();
         float[] previousColor = RenderSystem.getShaderColor().clone();
         RenderLayer layer = null;
-        viewStack.push();
+        boolean complete = false;
+        viewStack.pushMatrix();
         try {
             RenderSystem.setShaderColor(1, 1, 1, 1);
             Draw previous = null;
@@ -102,7 +102,7 @@ final class HornAuraPass {
                 if (previous == null || !draw.view.equals(previous.view) || !draw.projection.equals(previous.projection)
                         || draw.sorting != previous.sorting || layer != nextLayer) {
                     if (previous != null) flush(layer);
-                    viewStack.peek().getPositionMatrix().set(draw.view);
+                    viewStack.set(draw.view);
                     RenderSystem.applyModelViewMatrix();
                     RenderSystem.setProjectionMatrix(draw.projection, draw.sorting);
                 }
@@ -111,11 +111,12 @@ final class HornAuraPass {
                 previous = draw;
             }
             flush(layer);
+            complete = true;
         } finally {
             try {
-                if (BUFFER.isBuilding()) discardBuffer();
+                if (!complete) discardBuffer();
             } finally {
-                viewStack.pop();
+                viewStack.popMatrix();
                 RenderSystem.applyModelViewMatrix();
                 RenderSystem.setProjectionMatrix(previousProjection, previousSorting);
                 RenderSystem.setShaderColor(previousColor[0], previousColor[1], previousColor[2], previousColor[3]);
@@ -129,21 +130,13 @@ final class HornAuraPass {
         } catch (RuntimeException | Error failure) {
             // 原版 RenderLayer.draw 异常时不会自动恢复 target / depth / blend。
             try { layer.endDrawing(); } catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
-            try { discardBuffer(); } catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
             throw failure;
         }
     }
 
     private static void discardBuffer() {
-        try {
-            if (BUFFER.isBuilding()) {
-                var unfinished = BUFFER.endNullable();
-                if (unfinished != null) unfinished.release();
-            }
-        } finally {
-            BUFFER.clear();
-            consumers = VertexConsumerProvider.immediate(BUFFER);
-        }
+        BUFFER.discard();
+        consumers = VertexConsumerProvider.immediate(BUFFER);
     }
 
     private static void clear() {

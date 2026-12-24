@@ -7,13 +7,14 @@ import net.minecraft.entity.vehicle.AbstractMinecartEntity;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.model.json.ModelTransformationMode;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.item.*;
 import net.minecraft.util.Arm;
 import net.minecraft.util.Hand;
 import net.minecraft.util.UseAction;
 import net.minecraft.util.math.RotationAxis;
 import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.util.RenderUtils;
+import software.bernie.geckolib.util.RenderUtil;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientSleep;
@@ -81,9 +82,9 @@ public final class PonyHeldItems {
         PonyCarryMotion.Meal activeMeal() {
             if (!feeding(consumption.hand())) return PonyCarryMotion.Meal.NONE;
             var stack = player.getActiveItem();
-            var food = stack.getItem().getFoodComponent();
+            var food = stack.get(DataComponentTypes.FOOD);
             return PonyCarryMotion.Meal.active(consumption.hand(), consumption.action(), consumption.ticks(),
-                    Math.max(1, stack.getMaxUseTime()), food != null && food.isSnack());
+                    Math.max(1, stack.getMaxUseTime(player)), food != null && food.getEatTicks() < 32);
         }
         public boolean raises(boolean left) {
             return supports(left) || transfer.left() == left && transfer.raise() > .05f;
@@ -264,8 +265,7 @@ public final class PonyHeldItems {
                 || player.isInvisible() || player.isSpectator() || player.isSleeping()) return Frame.NONE;
         var main = player.getMainHandStack();
         var off = player.getOffHandStack();
-        var use = consumption(player.isUsingItem(), player.getActiveHand(), player.getActiveItem(),
-                player.getItemUseTimeLeft(), partialTick);
+        var use = consumption(player, partialTick);
         Grip primary = grip(main, true), secondary = grip(off, false);
         boolean ground = groundPose(player);
         String emote = EmoteClient.action(player);
@@ -347,13 +347,17 @@ public final class PonyHeldItems {
         return state.meal(tick);
     }
 
-    static Consumption consumption(boolean using, Hand hand, ItemStack stack, int timeLeft, float partialTick) {
-        if (!using || hand == null || stack.isEmpty() || timeLeft <= 0) return Consumption.NONE;
+    static Consumption consumption(AbstractClientPlayerEntity player, float partialTick) {
+        if (!player.isUsingItem()) return Consumption.NONE;
+        ItemStack stack = player.getActiveItem();
+        int timeLeft = player.getItemUseTimeLeft();
+        if (stack.isEmpty() || timeLeft <= 0) return Consumption.NONE;
         UseAction action = stack.getUseAction();
         if (action != UseAction.EAT && action != UseAction.DRINK) return Consumption.NONE;
         float partial = Float.isFinite(partialTick) ? Math.max(0, Math.min(1, partialTick)) : 0;
-        float ticks = Math.max(0, Math.min(stack.getMaxUseTime(), stack.getMaxUseTime() - timeLeft + partial));
-        return new Consumption(hand, action, ticks);
+        int duration = stack.getMaxUseTime(player);
+        float ticks = Math.max(0, Math.min(duration, duration - timeLeft + partial));
+        return new Consumption(player.getActiveHand(), action, ticks);
     }
 
     static void renderAtBone(MatrixStack matrices, GeoBone bone, VertexConsumerProvider buffers,
@@ -370,7 +374,7 @@ public final class PonyHeldItems {
         if (!anchor.equals(bone.getName())) return;
         matrices.push();
         try {
-            RenderUtils.prepMatrixForBone(matrices, bone);
+            RenderUtil.prepMatrixForBone(matrices, bone);
             if (grip == Grip.MOUTH) {
                 if (stack.getItem() instanceof TridentItem) {
                     matrices.translate(0, 22.05 / 16, -11.5 / 16);

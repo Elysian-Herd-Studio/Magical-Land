@@ -193,8 +193,8 @@ public final class PonyCustomScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        renderBackground(context);
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        super.renderBackground(context, mouseX, mouseY, delta);
         var paintingFrame = paintingTransitionFrame();
         long now = System.nanoTime();
         if (now - lastDirtyCheck > 100_000_000L) {
@@ -220,10 +220,14 @@ public final class PonyCustomScreen extends Screen {
                 context.drawCenteredTextWithShadow(textRenderer, lines.get(i), width / 2,
                         top + i * textRenderer.fontHeight, 0xFFFF9999);
         }
+    }
+
+    @Override
+    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
         if (ColorPicker.openPicker != null && ColorPicker.openPicker.open) {
             ColorPicker.openPicker.renderOverlay(context, mouseX, mouseY);
-            setTooltip(java.util.List.of());
+            clearTooltip();
         }
         controls.render(context, mouseX, mouseY);
         renderSaveError(context);
@@ -280,9 +284,9 @@ public final class PonyCustomScreen extends Screen {
         return painting ? painter.charTyped(chr, modifiers) : super.charTyped(chr, modifiers);
     }
 
-    @Override public boolean mouseScrolled(double x, double y, double amount) {
+    @Override public boolean mouseScrolled(double x, double y, double horizontal, double amount) {
         if (controls.isOpen() || ponyCustom.isTransitioning() || isPaintingTransitioning()) return true;
-        return painting ? painter.scroll(x, y, amount) : super.mouseScrolled(x, y, amount);
+        return painting ? painter.scroll(x, y, amount) : super.mouseScrolled(x, y, horizontal, amount);
     }
 
     @Override
@@ -302,14 +306,6 @@ public final class PonyCustomScreen extends Screen {
         if (painting) return painter.drag(mouseX, mouseY, button);
         if (editingAvailable && ponyCustom.mouseDragged(mouseX, mouseY, button, deltaX, deltaY)) return true;
         return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
-    }
-
-    @Override
-    public void tick() {
-        super.tick();
-        if (painting) painter.tick();
-        for (net.minecraft.client.gui.Element element : children())
-            if (element instanceof TextFieldWidget textField) textField.tick();
     }
 
     @Override

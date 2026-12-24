@@ -33,14 +33,14 @@ public final class PreviewProjection implements AutoCloseable {
         context.enableScissor(area.x(), area.y(), area.right(), area.bottom());
         var view = RenderSystem.getModelViewStack();
         var stack = context.getMatrices();
-        view.push();
+        view.pushMatrix();
         stack.push();
         try {
             RenderSystem.enableDepthTest();
             RenderSystem.depthMask(true);
             RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
             RenderSystem.setShaderColor(1, 1, 1, 1);
-            view.loadIdentity();
+            view.identity();
             RenderSystem.applyModelViewMatrix();
             RenderSystem.setProjectionMatrix(projection, VertexSorter.BY_Z);
             stack.loadIdentity();
@@ -77,7 +77,7 @@ public final class PreviewProjection implements AutoCloseable {
             context.getVertexConsumers().draw();
         } finally {
             context.getMatrices().pop();
-            RenderSystem.getModelViewStack().pop();
+            RenderSystem.getModelViewStack().popMatrix();
             RenderSystem.applyModelViewMatrix();
             RenderSystem.setProjectionMatrix(previous, sorting);
             RenderSystem.setShaderColor(color[0], color[1], color[2], color[3]);

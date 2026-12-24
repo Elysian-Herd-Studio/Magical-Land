@@ -34,8 +34,9 @@ fabricApi {
 apply from: 'gradle/mare-animations.gradle'
 
 dependencies {
-    modImplementation "software.bernie.geckolib:geckolib-fabric-1.20.1:${project.geckolib_version}"
-    clientCompileOnly 'com.eliotlash.mclib:mclib:20'
+    modImplementation("software.bernie.geckolib:geckolib-fabric-${project.minecraft_version}:${project.geckolib_version}") {
+        exclude group: 'net.fabricmc', module: 'fabric-loader'
+    }
     modImplementation "com.terraformersmc:modmenu:${project.modmenu_version}"
 }
 

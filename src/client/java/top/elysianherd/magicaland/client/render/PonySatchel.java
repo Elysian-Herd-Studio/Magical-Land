@@ -10,13 +10,13 @@ import net.minecraft.util.Identifier;
 import org.joml.Matrix4f;
 import software.bernie.geckolib.cache.GeckoLibCache;
 import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.util.RenderUtils;
+import software.bernie.geckolib.util.RenderUtil;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 
 final class PonySatchel {
-    private static final Identifier MODEL = new Identifier("magicaland", "geo/armor/satchel.geo.json");
-    private static final Identifier LEATHER = new Identifier("magicaland", "textures/armor/leather.png");
-    private static final Identifier TINT = new Identifier("magicaland", "textures/armor/satchel_tint.png");
+    private static final Identifier MODEL = Identifier.of("magicaland", "geo/armor/satchel.geo.json");
+    private static final Identifier LEATHER = Identifier.of("magicaland", "textures/armor/leather.png");
+    private static final Identifier TINT = Identifier.of("magicaland", "textures/armor/satchel_tint.png");
     private static final float DEG = (float) (Math.PI / 180);
 
     private PonySatchel() {}
@@ -39,7 +39,7 @@ final class PonySatchel {
 
         matrices.push();
         try {
-            RenderUtils.prepMatrixForBone(matrices, body);
+            RenderUtil.prepMatrixForBone(matrices, body);
             matrices.push();
             try {
                 if (!left) ManeMirror.reflect(matrices);

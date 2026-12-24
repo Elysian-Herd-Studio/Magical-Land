@@ -2,12 +2,12 @@ package top.elysianherd.magicaland.client.model;
 
 import java.util.UUID;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
+import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.AnimationState;
+import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.constant.DataTickets;
-import software.bernie.geckolib.core.animation.AnimatableManager;
-import software.bernie.geckolib.core.animation.AnimationController;
-import software.bernie.geckolib.core.animation.AnimationState;
-import software.bernie.geckolib.core.animation.RawAnimation;
-import software.bernie.geckolib.core.object.PlayState;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
 import top.elysianherd.magicaland.client.animation.PonyIdleEarAnimations;
 import top.elysianherd.magicaland.client.animation.PonyIdleEars;
@@ -15,7 +15,7 @@ import top.elysianherd.magicaland.client.animation.PonyIdleSchedule;
 import top.elysianherd.magicaland.client.animation.PonyTimedAnimationController;
 import top.elysianherd.magicaland.client.animation.PonyIdleOverlay;
 
-/** 捏脸主预览专用实例，不读取或同步世界动作状态。 */
+/** 主菜单和捏马预览各用独立的时钟和动作实例。 */
 public final class PonyPreviewAnimatable extends GeckoPlayerAnimatable {
     private final PonyPreviewClock clock = new PonyPreviewClock();
     private final PonyIdleEars ears = new PonyIdleEars();
@@ -34,7 +34,7 @@ public final class PonyPreviewAnimatable extends GeckoPlayerAnimatable {
     public void prepareAnimationFrame(long instanceId, AnimationState<GeckoPlayerAnimatable> state) {
         state.setData(DataTickets.TICK, clock.ticks());
         AnimatableManager<GeckoPlayerAnimatable> manager = getAnimatableInstanceCache().getManagerForId(instanceId);
-        // GeoObjectRenderer 不读 getTick；同时避开 GeoModel 首帧自动加入游戏 partialTick。
+        // 预览时钟已包含帧内时间。
         if (manager.getFirstTickTime() == -1) manager.startedAt(0);
     }
 

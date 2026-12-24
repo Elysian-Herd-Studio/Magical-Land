@@ -252,7 +252,6 @@ public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoClosea
     @Override public boolean canRedo() { return !redo.isEmpty(); }
     @Override public void undo() { if (canUndo()) { redo.addLast(model.bodyPaint); load(undo.removeLast()); } }
     @Override public void redo() { if (canRedo()) { undo.addLast(model.bodyPaint); load(redo.removeLast()); } }
-    public void tick() { tools.tick(); }
     public boolean charTyped(char c, int modifiers) { return tools.charTyped(c, modifiers); }
     public boolean keyPressed(int key, int modifiers) {
         if (gesture != Gesture.NONE) {

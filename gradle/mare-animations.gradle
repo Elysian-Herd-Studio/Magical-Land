@@ -73,7 +73,7 @@ abstract class GenerateMareAnimations extends DefaultTask {
         def root = outputDirectory.get().asFile
         files.delete { delete(root) }
         def assets = new File(root, 'assets/magicaland')
-        writeJson(new File(assets, 'animations/mare_animation.json'), [format_version: '1.8.0', animations: animations])
+        writeJson(new File(assets, 'animations/mare.animation.json'), [format_version: '1.8.0', animations: animations])
         for (entry in poses) {
             writeJson(new File(assets, "styles/${entry.key}/poses.json"), entry.value)
         }

@@ -6,17 +6,17 @@
 
 界面眼神独立于世界注视及其开关，闭眼等表情会暂停跟随。绘制结束或发生异常时恢复临时眼位和鼠标上下文。
 
-主预览使用独立的 `PonyPreviewAnimatable` 播放[站立和随机小动作](idle-ears.md)。静态缩略图和世界玩家各自保持原有姿势。
+主菜单和捏马主预览各自使用独立的 `PonyPreviewAnimatable` 播放[站立和随机小动作](idle-ears.md)。静态缩略图和世界玩家各自保持原有姿势。
 
 `PonyPreviewClock` 每个可见角色绘制帧采样一次 `System.nanoTime()`，转换为每秒 20 tick。游戏暂停或没有世界时仍能前进；重复采样不加速，时钟倒退不回放，切后台的长间隔最多推进 0.25 秒。换页、调色和窗口重新布局继续使用原实例；离开捏脸时同时释放实例与 renderer，重新进入从零开始。
 
-GeckoLib 4.8.3 的 `GeoObjectRenderer` 不自动把 `getTick` 填入动画状态。捏脸专用的模型覆写 `handleAnimations`，显式传入 `DataTickets.TICK`，并把首次 manager 时间设为 0，避免默认初始化额外引入游戏 partial tick。`shouldPlayAnimsWhileGamePaused()` 仅在此预览实例返回 true。
+预览模型覆写 GeckoLib 的 `handleAnimations`，用 `DataTickets.TICK` 传入预览时钟，并把动画管理器的起始时间设为 0。预览实例通过 `shouldPlayAnimsWhileGamePaused()` 在暂停时继续播放。
 
 预览相机使用静态 `PreviewGeometryBounds`，避免取景范围随待机呼吸变化。
 
 主预览、静态取景和世界玩家分别维护骨骼姿势，共享烘焙后的方块。切换款式只替换对应的前发、后发或尾巴，身体继续播放当前动作。资源重载后，动画处理器会重新绑定到新的骨骼树。
 
-独立回归入口：`top.elysianherd.magicaland.client.model.PonyPreviewClockTest`，参数为仓库根目录。需要当前客户端类、GeckoLib 4.8.3 依赖和 `src/main/resources` 在 classpath；未包含游戏启动或整包构建步骤。
+独立运行 [PonyPreviewClockTest](../tests/gui/PonyPreviewClockTest.java) 时，传入仓库根目录，并将当前客户端类、项目依赖和 `src/main/resources` 加入 classpath。
 
 取景和发型镜像的离线回归见 [PreviewGeometryBoundsTest](../tests/gui/PreviewGeometryBoundsTest.java) 和 [ManeMirrorPreviewTest](../tests/gui/ManeMirrorPreviewTest.java)。
 

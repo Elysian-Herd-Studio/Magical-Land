@@ -3,9 +3,9 @@ package top.elysianherd.magicaland.client.animation;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
-import software.bernie.geckolib.core.animation.Animation;
-import software.bernie.geckolib.core.keyframe.AnimationPointQueue;
-import software.bernie.geckolib.core.keyframe.BoneAnimationQueue;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.animation.keyframe.AnimationPointQueue;
+import software.bernie.geckolib.animation.keyframe.BoneAnimationQueue;
 import static top.elysianherd.magicaland.client.animation.ReactionMotion.ramp;
 
 /** 在已完成转向和接步的姿势上叠加反应，保留正在迈步的蹄子。 */

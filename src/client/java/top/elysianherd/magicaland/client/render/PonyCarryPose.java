@@ -16,7 +16,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.model.GeoModel;
-import software.bernie.geckolib.util.RenderUtils;
+import software.bernie.geckolib.util.RenderUtil;
 import top.elysianherd.magicaland.client.render.PonyHeldItems.Grip;
 
 /** 先在 Body 空间求出嘴和蹄的位置，翅膀和物品共用同一帧的结果。 */
@@ -32,7 +32,7 @@ final class PonyCarryPose {
                   PonyHeldItems.Frame frame, PonyCarryMotion.Meal meal, float flightPitch, float nod, double tick) {
         stack.push();
         try {
-            RenderUtils.prepMatrixForBone(stack, root);
+            RenderUtil.prepMatrixForBone(stack, root);
             body = new Matrix4f(stack.peek().getPositionMatrix());
         } finally { stack.pop(); }
         var motion = PonyHeldItems.motion(frame);

@@ -1,14 +1,14 @@
 package top.elysianherd.magicaland.client.animation;
 
 import java.util.Map;
-import software.bernie.geckolib.core.animatable.GeoAnimatable;
-import software.bernie.geckolib.core.animatable.model.CoreGeoBone;
-import software.bernie.geckolib.core.animatable.model.CoreGeoModel;
-import software.bernie.geckolib.core.animation.AnimationState;
-import software.bernie.geckolib.core.animation.RawAnimation;
-import software.bernie.geckolib.core.keyframe.AnimationPointQueue;
-import software.bernie.geckolib.core.object.PlayState;
-import software.bernie.geckolib.core.state.BoneSnapshot;
+import software.bernie.geckolib.animatable.GeoAnimatable;
+import software.bernie.geckolib.cache.object.GeoBone;
+import software.bernie.geckolib.model.GeoModel;
+import software.bernie.geckolib.animation.AnimationState;
+import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.animation.keyframe.AnimationPointQueue;
+import software.bernie.geckolib.animation.PlayState;
+import software.bernie.geckolib.animation.state.BoneSnapshot;
 
 /** 耳朵和尾巴的短动作叠加在本帧的站姿上。 */
 public final class PonyIdleOverlay<T extends GeoAnimatable> extends PonyTimedAnimationController<T> {
@@ -50,14 +50,14 @@ public final class PonyIdleOverlay<T extends GeoAnimatable> extends PonyTimedAni
     }
 
     @Override
-    public void process(CoreGeoModel<T> model, AnimationState<T> state, Map<String, CoreGeoBone> bones,
+    public void process(GeoModel<T> model, AnimationState<T> state, Map<String, GeoBone> bones,
                         Map<String, BoneSnapshot> snapshots, double tick, boolean crashOnMissingBone) {
         super.process(model, state, bones, snapshots, tick, crashOnMissingBone);
         // hold_on_last_frame 进入 PAUSED 后仍有末帧队列。
         if (active == null || currentAnimation == null) return;
         for (var track : currentAnimation.animation().boneAnimations()) {
             var q = boneAnimationQueues.get(track.boneName());
-            CoreGeoBone bone = bones.get(track.boneName());
+            GeoBone bone = bones.get(track.boneName());
             if (q == null || bone == null) continue;
             if (bone.hasRotationChanged()) {
                 var rest = bone.getInitialSnapshot();

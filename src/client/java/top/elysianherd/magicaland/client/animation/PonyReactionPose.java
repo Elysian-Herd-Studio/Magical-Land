@@ -3,8 +3,8 @@ package top.elysianherd.magicaland.client.animation;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
-import software.bernie.geckolib.core.animation.Animation;
-import software.bernie.geckolib.core.keyframe.BoneAnimationQueue;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.animation.keyframe.BoneAnimationQueue;
 import top.elysianherd.magicaland.client.emote.EmoteMotion;
 
 import static top.elysianherd.magicaland.client.emote.EmoteMotion.smooth;

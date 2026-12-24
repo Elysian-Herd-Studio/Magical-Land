@@ -4,7 +4,7 @@ import java.util.Set;
 import java.util.Map;
 import org.joml.Quaternionf;
 import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.core.state.BoneSnapshot;
+import software.bernie.geckolib.animation.state.BoneSnapshot;
 
 /** 将挥手中相对实体的腿部旋转转换为 Gecko 使用的父级局部旋转。 */
 public final class PonyEmotePose implements AutoCloseable {

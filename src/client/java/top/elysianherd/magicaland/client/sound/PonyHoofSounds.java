@@ -59,7 +59,7 @@ public final class PonyHoofSounds {
         ClientTickEvents.END_CLIENT_TICK.register(PonyHoofSounds::tick);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
         ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-            @Override public Identifier getFabricId() { return new Identifier("magicaland", "hoof_sounds"); }
+            @Override public Identifier getFabricId() { return Identifier.of("magicaland", "hoof_sounds"); }
             @Override public void reload(ResourceManager manager) { MinecraftClient.getInstance().execute(PonyHoofSounds::clear); }
         });
     }

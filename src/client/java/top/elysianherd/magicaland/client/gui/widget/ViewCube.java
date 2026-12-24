@@ -89,20 +89,18 @@ public class ViewCube extends ClickableWidget {
         this.target = target;
     }
 
-    @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        this.visible = this.target != null && this.target.isPreviewActive();
-        if (!this.visible) {
-            this.fadeAlpha = 0.0f;
-            this.hoveredFace = -1;
-            this.snapping = false;
-            return;
-        }
-        super.render(context, mouseX, mouseY, delta);
+    private boolean previewActive() {
+        return target != null && target.isPreviewActive();
     }
 
     @Override
-    protected void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
+        if (!previewActive()) {
+            fadeAlpha = 0;
+            hoveredFace = pressedFace = -1;
+            snapping = dragging = false;
+            return;
+        }
         updateSnap();
         this.fadeAlpha = Math.min(1.0f, this.fadeAlpha + 0.12f);
         project();
@@ -210,11 +208,11 @@ public class ViewCube extends ClickableWidget {
         }
         if (area <= 0) {
             for (int i = 0; i < 4; i++) {
-                consumer.vertex(matrix, x[i], y[i], z[i]).color(color).next();
+                consumer.vertex(matrix, x[i], y[i], z[i]).color(color);
             }
         } else {
             for (int i = 3; i >= 0; i--) {
-                consumer.vertex(matrix, x[i], y[i], z[i]).color(color).next();
+                consumer.vertex(matrix, x[i], y[i], z[i]).color(color);
             }
         }
     }
@@ -354,7 +352,7 @@ public class ViewCube extends ClickableWidget {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (!this.visible || !this.active || button != 0 || !isMouseOver(mouseX, mouseY)) {
+        if (!previewActive() || !this.visible || !this.active || button != 0 || !isMouseOver(mouseX, mouseY)) {
             return false;
         }
         this.pressedFace = faceAt(mouseX, mouseY);
@@ -367,7 +365,7 @@ public class ViewCube extends ClickableWidget {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-        if (!this.visible || button != 0) {
+        if (!previewActive() || !this.visible || button != 0) {
             return false;
         }
         if (!this.dragging && (Math.abs(mouseX - this.pressX) > 2 || Math.abs(mouseY - this.pressY) > 2)) {
@@ -383,7 +381,7 @@ public class ViewCube extends ClickableWidget {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (button == 0 && !this.dragging && this.pressedFace >= 0 && this.visible) {
+        if (button == 0 && !this.dragging && this.pressedFace >= 0 && this.visible && previewActive()) {
             snapTo(this.pressedFace);
             this.playDownSound(MinecraftClient.getInstance().getSoundManager());
         }

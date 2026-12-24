@@ -11,9 +11,8 @@ import net.minecraft.client.texture.Sprite;
 import net.minecraft.client.texture.SpriteDimensions;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.item.ArmorItem;
-import net.minecraft.item.DyeableItem;
 import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
+import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.resource.Resource;
 import net.minecraft.resource.ResourceManager;
 import net.minecraft.util.Identifier;
@@ -25,7 +24,6 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -71,9 +69,9 @@ final class ArmorColorSource {
         catch (RuntimeException | LinkageError unsupported) { return MISSING; }
     }
 
-    /** 键只记录模型实际使用的 tint，不把耐久、名称等无关 NBT 塞进缓存。 */
+    /** 键只记录模型实际使用的 tint，跳过耐久和名称等无关组件。 */
     static List<Integer> tintKey(ItemStack stack, BakedModel model) {
-        if (stack == null || stack.isEmpty() || model == null || stack.getItem() instanceof DyeableItem) return List.of();
+        if (stack == null || stack.isEmpty() || model == null || stack.isIn(ItemTags.DYEABLE)) return List.of();
         try {
             var key = new ArrayList<Integer>();
             tintMap(stack, quads(model)).forEach((index, rgb) -> { key.add(index); key.add(rgb); });
@@ -83,7 +81,7 @@ final class ArmorColorSource {
 
     private static Map<Integer, Integer> tintMap(ItemStack stack, List<BakedQuad> quads) {
         var tints = new TreeMap<Integer, Integer>();
-        if (stack.getItem() instanceof DyeableItem) return tints;
+        if (stack.isIn(ItemTags.DYEABLE)) return tints;
         var provider = ColorProviderRegistry.ITEM.get(stack.getItem());
         for (BakedQuad quad : quads) if (quad.hasColor() && quad.getColorIndex() >= 0) {
             int index = quad.getColorIndex();
@@ -109,14 +107,8 @@ final class ArmorColorSource {
     private static List<Identifier> wearingTextures(ItemStack stack, EquipmentSlot slot) {
         if (!(stack.getItem() instanceof ArmorItem armor) || armor.getSlotType() != slot) return List.of();
         try {
-            String name = armor.getMaterial().getName();
-            Identifier material = Identifier.tryParse(name);
-            if (material == null) return List.of();
-            var namespaces = new LinkedHashSet<String>();
-            if (!name.contains(":")) namespaces.add(Registries.ITEM.getId(stack.getItem()).getNamespace());
-            namespaces.add(material.getNamespace());
-            String path = "textures/models/armor/" + material.getPath() + "_layer_" + (slot == EquipmentSlot.LEGS ? 2 : 1) + ".png";
-            return namespaces.stream().map(namespace -> new Identifier(namespace, path)).toList();
+            return armor.getMaterial().value().layers().stream()
+                    .map(layer -> layer.getTexture(slot == EquipmentSlot.LEGS)).distinct().toList();
         } catch (RuntimeException | LinkageError unsupported) { return List.of(); }
     }
 
@@ -132,7 +124,7 @@ final class ArmorColorSource {
             var contents = sprite.getContents();
             Identifier id = contents.getId();
             if (MissingSprite.getMissingSpriteId().equals(id)) return MISSING;
-            Identifier png = new Identifier(id.getNamespace(), "textures/" + id.getPath() + ".png");
+            Identifier png = Identifier.of(id.getNamespace(), "textures/" + id.getPath() + ".png");
             return read(resources, png, null, new SpriteDimensions(contents.getWidth(), contents.getHeight()),
                     tint, MAX_SAMPLES / MAX_SPRITES);
         } catch (RuntimeException | LinkageError unsupported) { return MISSING; }

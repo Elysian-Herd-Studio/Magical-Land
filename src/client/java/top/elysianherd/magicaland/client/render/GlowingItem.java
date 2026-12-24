@@ -183,7 +183,7 @@ public class GlowingItem {
         LevitationTrail centeredTrail = trail.atCenter(mesh.centerInRender());
         if (!HornAuraPass.isWorld() && !firstPerson && buffers instanceof VertexConsumerProvider.Immediate immediate)
             itemLayers.forEach(immediate::draw);
-        float delta = MinecraftClient.getInstance().getTickDelta();
+        float delta = MinecraftClient.getInstance().getRenderTickCounter().getTickDelta(false);
         double ticks = entity != null ? (double) entity.age + delta
                 : world != null ? world.getTime() + (double) delta : Util.getMeasuringTimeMs() / 50.0;
         int clock = (int) Math.round((ticks % 240 + 240) % 240 * 50);

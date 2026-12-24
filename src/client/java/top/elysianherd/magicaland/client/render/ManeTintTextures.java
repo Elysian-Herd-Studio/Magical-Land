@@ -33,7 +33,7 @@ import top.elysianherd.magicaland.client.config.style.PonyStyleRegistry;
 import top.elysianherd.magicaland.client.render.ManeDye.TextureKey;
 
 public final class ManeTintTextures {
-    private static final Identifier LEGACY_SHEET = new Identifier("magicaland", "textures/entity/mane.png");
+    private static final Identifier LEGACY_SHEET = Identifier.of("magicaland", "textures/entity/mane.png");
     private static final Map<String, Identifier> SHEETS = new HashMap<>();
     private static final Logger LOGGER = LoggerFactory.getLogger("magicaland/mane-shading");
     private static final int MAX_ENTRIES = 128;
@@ -56,7 +56,7 @@ public final class ManeTintTextures {
         if (initialized) return;
         initialized = true;
         ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-            @Override public Identifier getFabricId() { return new Identifier("magicaland", "mane_shading"); }
+            @Override public Identifier getFabricId() { return Identifier.of("magicaland", "mane_shading"); }
             @Override public void reload(ResourceManager manager) { MinecraftClient.getInstance().execute(ManeTintTextures::clear); }
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -79,7 +79,7 @@ public final class ManeTintTextures {
         String id = styleIdForBone(name, part);
         if (id == null) return LEGACY_SHEET;
         return SHEETS.computeIfAbsent(id,
-                key -> new Identifier("magicaland", PonyStyleRegistry.path(key, "texture.png")));
+                key -> Identifier.of("magicaland", PonyStyleRegistry.path(key, "texture.png")));
     }
 
     static String styleIdForBone(String name, ManePalette.Part part) {
@@ -238,7 +238,7 @@ public final class ManeTintTextures {
             if (dyeMask == null) {
                 String id = ManeDye.maskStyle(name);
                 if (id == null) throw new IllegalArgumentException("Unknown mane mask " + name);
-                Identifier resource = new Identifier("magicaland", PonyStyleRegistry.path(id, "dye.json"));
+                Identifier resource = Identifier.of("magicaland", PonyStyleRegistry.path(id, "dye.json"));
                 try (InputStream input = client.getResourceManager().getResourceOrThrow(resource).getInputStream()) {
                     byte[] data = input.readNBytes(262145);
                     if (data.length > 262144) throw new IllegalArgumentException("Mane dye mask exceeds 256 KiB");

@@ -100,7 +100,7 @@ final class CutieMarkTabs extends ClickableWidget {
         return true;
     }
 
-    @Override public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+    @Override public void renderWidget(DrawContext draw, int mouseX, int mouseY, float delta) {
         int over = at(mouseX, mouseY), y = getY();
         initSideTabs();
         sideTabs.render(draw, mouseX, mouseY,

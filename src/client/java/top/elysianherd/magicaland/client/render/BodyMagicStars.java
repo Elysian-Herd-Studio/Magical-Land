@@ -11,7 +11,7 @@ import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.util.RenderUtils;
+import software.bernie.geckolib.util.RenderUtil;
 
 public final class BodyMagicStars {
     private static final Consumer<VertexConsumer> EMPTY = ignored -> { };
@@ -63,7 +63,7 @@ public final class BodyMagicStars {
                 Vector3f point = new Vector3f(star.position).fma(x * star.radius, right).fma(y * star.radius, up);
                 buffer.vertex(point.x, point.y, point.z).color(red, green, blue, star.alpha)
                         .texture((x + 1) * .5f, (y + 1) * .5f).overlay(clock, 1).light(0, 0)
-                        .normal(normal.x, normal.y, normal.z).next();
+                        .normal(normal.x, normal.y, normal.z);
             }
         };
     }
@@ -74,9 +74,9 @@ public final class BodyMagicStars {
             Vector3f[] corners = HornGlowGeometry.bounds(cube);
             if (!corners[0].isFinite() || !corners[1].isFinite()) continue;
             MatrixStack cubePose = new MatrixStack();
-            RenderUtils.translateToPivotPoint(cubePose, cube);
-            RenderUtils.rotateMatrixAroundCube(cubePose, cube);
-            RenderUtils.translateAwayFromPivotPoint(cubePose, cube);
+            RenderUtil.translateToPivotPoint(cubePose, cube);
+            RenderUtil.rotateMatrixAroundCube(cubePose, cube);
+            RenderUtil.translateAwayFromPivotPoint(cubePose, cube);
             for (int i = 0; i < 8; i++) {
                 Vector3f point = new Vector3f((i & 1) == 0 ? corners[0].x : corners[1].x,
                         (i & 2) == 0 ? corners[0].y : corners[1].y, (i & 4) == 0 ? corners[0].z : corners[1].z);

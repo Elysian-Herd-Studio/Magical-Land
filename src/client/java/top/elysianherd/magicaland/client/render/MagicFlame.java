@@ -81,7 +81,7 @@ public final class MagicFlame {
                 buffer.vertex(vertex.point.x, vertex.point.y, vertex.point.z)
                         .color(red + (1 - red) * white, green + (1 - green) * white, blue + (1 - blue) * white, vertex.alpha)
                         .texture(vertex.u, vertex.v).overlay(clock, 5).light(0, 0)
-                        .normal(normal.x, normal.y, normal.z).next();
+                        .normal(normal.x, normal.y, normal.z);
             }
         });
     }

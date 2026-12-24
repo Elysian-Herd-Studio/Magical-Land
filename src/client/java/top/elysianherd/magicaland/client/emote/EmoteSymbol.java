@@ -52,6 +52,5 @@ public enum EmoteSymbol {
     private static void vertex(VertexConsumer out, Matrix4f matrix, float x, float y, float z, int color, boolean world) {
         out.vertex(matrix, x, y, z).color(color);
         if (world) out.light(0xF000F0);
-        out.next();
     }
 }

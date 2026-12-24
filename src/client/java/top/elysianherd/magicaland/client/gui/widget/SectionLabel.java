@@ -13,7 +13,7 @@ public class SectionLabel extends ClickableWidget {
     }
 
     @Override
-    public void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
         draw(context, getMessage(), getX() + 2, getY() + height / 2 - 4, getX() + width);
     }
 

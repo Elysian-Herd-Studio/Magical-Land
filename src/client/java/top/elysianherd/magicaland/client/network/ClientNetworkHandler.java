@@ -7,7 +7,6 @@ import com.google.gson.JsonParser;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.MinecraftClient;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.config.ModelConfig;
@@ -17,6 +16,7 @@ import top.elysianherd.magicaland.animation.SprintBrake;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.ClientGaze;
 import top.elysianherd.magicaland.network.NetworkHandler;
+import top.elysianherd.magicaland.network.NetworkHandler.SyncPayload;
 import top.elysianherd.magicaland.network.TransformationMessage;
 import top.elysianherd.magicaland.client.emote.EmoteClient;
 import top.elysianherd.magicaland.client.render.TransformationParticles;
@@ -107,30 +107,14 @@ public class ClientNetworkHandler {
             localAnimationTracker.setPlayer(null);
         });
 
-        ClientPlayNetworking.registerGlobalReceiver(NetworkHandler.CHANNEL,
-                (client, handler, buf, responseSender) -> {
-                    String json;
-                    try {
-                        json = buf.readString(NetworkHandler.MAX_MESSAGE_LENGTH);
-                    } catch (RuntimeException ignored) {
-                        return;
-                    }
-
-                    JsonObject msg;
-                    try {
-                        JsonElement parsed = JsonParser.parseString(json);
-                        if (!parsed.isJsonObject()) {
-                            return;
-                        }
-                        msg = parsed.getAsJsonObject();
-                    } catch (RuntimeException ignored) {
-                        return;
-                    }
-
-                    client.execute(() -> {
-                        if (client.getNetworkHandler() == handler) handleMessage(msg);
-                    });
-                });
+        ClientPlayNetworking.registerGlobalReceiver(SyncPayload.ID, (payload, context) -> {
+            if (context.client().getNetworkHandler() == null) return;
+            try {
+                JsonElement parsed = JsonParser.parseString(payload.json());
+                if (parsed.isJsonObject()) handleMessage(parsed.getAsJsonObject());
+            } catch (RuntimeException ignored) {
+            }
+        });
     }
 
     public static void sendModelToServer() {
@@ -156,7 +140,7 @@ public class ClientNetworkHandler {
 
     private static void queueAppliedModel(boolean transformation) {
         if (!Config.getInstance().broadcastOwnModel || !NetworkHandler.serverHasMod
-                || !ClientPlayNetworking.canSend(NetworkHandler.CHANNEL)) {
+                || !ClientPlayNetworking.canSend(SyncPayload.ID)) {
             return;
         }
 
@@ -191,7 +175,7 @@ public class ClientNetworkHandler {
     public static void sendAnimation(String controller, String animation) {
         if (!Config.getInstance().broadcastOwnModel || !NetworkHandler.serverHasMod
                 || !NetworkHandler.isAllowedAnimation(controller, animation)
-                || !ClientPlayNetworking.canSend(NetworkHandler.CHANNEL)) {
+                || !ClientPlayNetworking.canSend(SyncPayload.ID)) {
             return;
         }
 
@@ -212,7 +196,7 @@ public class ClientNetworkHandler {
         pendingModelRemoval = false;
         lastSentModelJson = null;
 
-        if (!NetworkHandler.serverHasMod || !ClientPlayNetworking.canSend(NetworkHandler.CHANNEL)) {
+        if (!NetworkHandler.serverHasMod || !ClientPlayNetworking.canSend(SyncPayload.ID)) {
             return;
         }
 
@@ -334,7 +318,7 @@ public class ClientNetworkHandler {
     private static void flushPendingModel() {
         if (pendingModelJson == null || !Config.getInstance().broadcastOwnModel
                 || !NetworkHandler.serverHasMod
-                || !ClientPlayNetworking.canSend(NetworkHandler.CHANNEL)) {
+                || !ClientPlayNetworking.canSend(SyncPayload.ID)) {
             return;
         }
         long now = System.nanoTime();
@@ -353,15 +337,14 @@ public class ClientNetworkHandler {
 
     private static void flushPendingModelRemoval() {
         if (!pendingModelRemoval || !NetworkHandler.serverHasMod
-                || !ClientPlayNetworking.canSend(NetworkHandler.CHANNEL)) {
+                || !ClientPlayNetworking.canSend(SyncPayload.ID)) {
             return;
         }
 
         JsonObject msg = new JsonObject();
         msg.addProperty("type", "model_remove");
         try {
-            ClientPlayNetworking.send(NetworkHandler.CHANNEL,
-                    PacketByteBufs.create().writeString(GSON.toJson(msg), NetworkHandler.MAX_MESSAGE_LENGTH));
+            ClientPlayNetworking.send(new SyncPayload(GSON.toJson(msg)));
             pendingModelRemoval = false;
         } catch (RuntimeException ignored) {
         }
@@ -374,8 +357,7 @@ public class ClientNetworkHandler {
         if (transformation) msg.addProperty("transform", true);
 
         try {
-            ClientPlayNetworking.send(NetworkHandler.CHANNEL,
-                    PacketByteBufs.create().writeString(GSON.toJson(msg), NetworkHandler.MAX_MESSAGE_LENGTH));
+            ClientPlayNetworking.send(new SyncPayload(GSON.toJson(msg)));
             lastSentModelJson = modelJson;
             lastModelSendNanos = System.nanoTime();
         } catch (RuntimeException ignored) {
@@ -387,7 +369,7 @@ public class ClientNetworkHandler {
     private static void flushPendingAnimations() {
         if (pendingAnimations.isEmpty() || !Config.getInstance().broadcastOwnModel
                 || !NetworkHandler.serverHasMod
-                || !ClientPlayNetworking.canSend(NetworkHandler.CHANNEL)) {
+                || !ClientPlayNetworking.canSend(SyncPayload.ID)) {
             return;
         }
 
@@ -402,8 +384,7 @@ public class ClientNetworkHandler {
         JsonObject msg = NetworkHandler.animationMessage(controller, animation);
 
         try {
-            ClientPlayNetworking.send(NetworkHandler.CHANNEL,
-                    PacketByteBufs.create().writeString(GSON.toJson(msg), NetworkHandler.MAX_MESSAGE_LENGTH));
+            ClientPlayNetworking.send(new SyncPayload(GSON.toJson(msg)));
             pendingAnimations.remove(controller, animation);
             lastAnimationSendNanos = System.nanoTime();
         } catch (RuntimeException ignored) {

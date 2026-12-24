@@ -53,14 +53,13 @@ final class PresetNameScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext draw, int mouseX, int mouseY, float delta) {
-        renderBackground(draw);
+    public void renderBackground(DrawContext draw, int mouseX, int mouseY, float delta) {
+        super.renderBackground(draw, mouseX, mouseY, delta);
         int w = name.getWidth(), x = name.getX(), y = name.getY();
         Text message = error ? Text.translatable("text.magicaland.customize.preset.rename_error") : Text.empty();
         var lines = textRenderer.wrapLines(message, w);
         EditorStyle.frame(draw, x - 10, y - 26, w + 20, 84 + lines.size() * 11, 0xFFC6C6C6);
         draw.drawText(textRenderer, title, x, y - 16, 0xFF252327, false);
-        super.render(draw, mouseX, mouseY, delta);
         for (int i = 0; i < lines.size(); i++)
             draw.drawText(textRenderer, lines.get(i), x, y + 53 + i * 11, 0xFF81211D, false);
     }
@@ -73,6 +72,5 @@ final class PresetNameScreen extends Screen {
         return super.keyPressed(key, scanCode, modifiers);
     }
 
-    @Override public void tick() { name.tick(); }
     @Override public void close() { client.setScreen(parent); }
 }

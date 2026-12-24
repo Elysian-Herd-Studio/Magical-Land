@@ -36,9 +36,9 @@ import top.elysianherd.magicaland.network.NetworkHandler;
 
 /** 持物、施法与悬浮共用客户端魔法音源。 */
 public final class MagicHeldItemSounds {
-    private static final SoundEvent CAST = SoundEvent.of(new Identifier("magicaland", "magic.cast"));
-    private static final SoundEvent AURA = SoundEvent.of(new Identifier("magicaland", "magic.aura"));
-    private static final SoundEvent END = SoundEvent.of(new Identifier("magicaland", "magic.end"));
+    private static final SoundEvent CAST = SoundEvent.of(Identifier.of("magicaland", "magic.cast"));
+    private static final SoundEvent AURA = SoundEvent.of(Identifier.of("magicaland", "magic.aura"));
+    private static final SoundEvent END = SoundEvent.of(Identifier.of("magicaland", "magic.end"));
     private static final MagicSoundState STATE = new MagicSoundState();
     private static final Map<UUID, Voice> LOOPS = new LinkedHashMap<>();
     private static final Map<UUID, Voice> BURSTS = new LinkedHashMap<>();
@@ -56,7 +56,7 @@ public final class MagicHeldItemSounds {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear(client));
         ClientLifecycleEvents.CLIENT_STOPPING.register(MagicHeldItemSounds::clear);
         ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-            @Override public Identifier getFabricId() { return new Identifier("magicaland", "magic_held_sounds"); }
+            @Override public Identifier getFabricId() { return Identifier.of("magicaland", "magic_held_sounds"); }
             @Override public void reload(ResourceManager manager) {
                 MinecraftClient client = MinecraftClient.getInstance();
                 client.execute(() -> clear(client));

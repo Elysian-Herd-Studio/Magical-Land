@@ -19,7 +19,7 @@ public final class UnicornFlightRim {
     public static void init() {
         if (initialized) return;
         initialized = true;
-        HudRenderCallback.EVENT.register(UnicornFlightRim::render);
+        HudRenderCallback.EVENT.register((context, counter) -> render(context, counter.getTickDelta(false)));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
     }
 
@@ -46,6 +46,6 @@ public final class UnicornFlightRim {
         var matrix = context.getMatrices().peek().getPositionMatrix();
         UnicornFlightRimMath.emit(context.getScaledWindowWidth(), context.getScaledWindowHeight(), magic,
                 GlowingItem.getGlowColor(model), ticks, (x, y, red, green, blue, alpha) ->
-                        vertices.vertex(matrix, x, y, 0).color(red, green, blue, alpha).next());
+                        vertices.vertex(matrix, x, y, 0).color(red, green, blue, alpha));
     }
 }

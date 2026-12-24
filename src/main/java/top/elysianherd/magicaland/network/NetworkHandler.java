@@ -4,15 +4,20 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.network.codec.PacketCodec;
+import net.minecraft.network.codec.PacketCodecs;
+import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
 import top.elysianherd.magicaland.animation.AirAction;
+import top.elysianherd.magicaland.animation.FoodReaction;
 import top.elysianherd.magicaland.animation.SprintBrake;
 import top.elysianherd.magicaland.gaze.ServerGaze;
 import top.elysianherd.magicaland.bodypaint.BodyPaintData;
@@ -27,11 +32,22 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class NetworkHandler {
 
-    public static final Identifier CHANNEL = new Identifier("magicaland", "sync");
     private static final Gson GSON = new Gson();
     public static final int MAX_MESSAGE_LENGTH = 32767;
     public static final int MAX_MODEL_DATA_LENGTH = 16384;
     public static final int MAX_ANIMATION_LENGTH = 64;
+
+    public record SyncPayload(String json) implements CustomPayload {
+        public static final Id<SyncPayload> ID = new Id<>(Identifier.of("magicaland", "sync"));
+        private static final PacketCodec<PacketByteBuf, SyncPayload> CODEC = PacketCodec.tuple(
+                PacketCodecs.string(MAX_MESSAGE_LENGTH), SyncPayload::json, SyncPayload::new);
+
+        public SyncPayload {
+            if (json.length() > MAX_MESSAGE_LENGTH) throw new IllegalArgumentException("同步消息过长");
+        }
+
+        @Override public Id<SyncPayload> getId() { return ID; }
+    }
 
     private static final long MODEL_UPDATE_INTERVAL_NANOS = 100_000_000L;
     private static final long ANIMATION_UPDATE_INTERVAL_NANOS = 50_000_000L;
@@ -54,6 +70,9 @@ public class NetworkHandler {
     public static volatile boolean serverHasMod = false;
 
     public static void registerServer() {
+        PayloadTypeRegistry.playC2S().register(SyncPayload.ID, SyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(SyncPayload.ID, SyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(FoodReaction.Payload.ID, FoodReaction.Payload.CODEC);
         ServerGaze.register();
         ServerEmotes.register();
 
@@ -71,16 +90,8 @@ public class NetworkHandler {
             ServerEmotes.clear();
         });
 
-        ServerPlayNetworking.registerGlobalReceiver(CHANNEL,
-                (server, player, handler, buf, responseSender) -> {
-                    String json;
-                    try {
-                        json = buf.readString(MAX_MESSAGE_LENGTH);
-                    } catch (RuntimeException ignored) {
-                        return;
-                    }
-                    server.execute(() -> handleMessage(server, player, json));
-                });
+        ServerPlayNetworking.registerGlobalReceiver(SyncPayload.ID,
+                (payload, context) -> handleMessage(context.server(), context.player(), payload.json()));
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             JsonObject handshake = new JsonObject();
@@ -309,12 +320,11 @@ public class NetworkHandler {
     }
 
     private static void send(ServerPlayerEntity player, String json) {
-        if (!ServerPlayNetworking.canSend(player, CHANNEL)) {
+        if (!ServerPlayNetworking.canSend(player, SyncPayload.ID)) {
             return;
         }
         try {
-            ServerPlayNetworking.send(player, CHANNEL,
-                    PacketByteBufs.create().writeString(json, MAX_MESSAGE_LENGTH));
+            ServerPlayNetworking.send(player, new SyncPayload(json));
         } catch (RuntimeException ignored) {
         }
     }

@@ -1,7 +1,11 @@
 package top.elysianherd.magicaland.emote;
 
-import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.network.codec.PacketCodec;
+import net.minecraft.network.codec.PacketCodecs;
+import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
@@ -13,7 +17,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class ServerEmotes {
-    public static final Identifier CHANNEL = new Identifier("magicaland", "emote");
+    private static final Identifier CHANNEL = Identifier.of("magicaland", "emote");
     private static final long UPDATE_INTERVAL_NANOS = 100_000_000L;
     private static final long MODEL_WAIT_NANOS = 2_000_000_000L;
     private static final Map<UUID, Update> pending = new ConcurrentHashMap<>();
@@ -22,18 +26,44 @@ public final class ServerEmotes {
     private record Update(ServerPlayerEntity sender, String expression, String action, long received) {}
     private record State(String expression, String loop, long lastBroadcast, int startedAt) {}
 
+    public record Request(String expression, String action) implements CustomPayload {
+        public static final Id<Request> ID = new Id<>(CHANNEL);
+        private static final PacketCodec<PacketByteBuf, Request> CODEC = PacketCodec.tuple(
+                PacketCodecs.string(EmoteDefinitions.MAX_ID_LENGTH), Request::expression,
+                PacketCodecs.string(EmoteDefinitions.MAX_ID_LENGTH), Request::action,
+                Request::new);
+
+        @Override public Id<Request> getId() { return ID; }
+
+        public boolean valid() {
+            return EmoteDefinitions.isExpression(expression) && EmoteDefinitions.isAction(action);
+        }
+    }
+
+    public record Broadcast(UUID owner, Request emote, int elapsed) implements CustomPayload {
+        public static final Id<Broadcast> ID = new Id<>(CHANNEL);
+        private static final PacketCodec<PacketByteBuf, Broadcast> CODEC = PacketCodec.of(
+                Broadcast::write, buf -> new Broadcast(buf.readUuid(), Request.CODEC.decode(buf),
+                        buf.isReadable() ? buf.readVarInt() : 0));
+
+        private void write(PacketByteBuf buf) {
+            buf.writeUuid(owner);
+            Request.CODEC.encode(buf, emote);
+            buf.writeVarInt(elapsed);
+        }
+
+        @Override public Id<Broadcast> getId() { return ID; }
+    }
+
     private ServerEmotes() {}
 
     public static void register() {
-        ServerPlayNetworking.registerGlobalReceiver(CHANNEL, (server, player, handler, buf, sender) -> {
-            try {
-                String expression = buf.readString(EmoteDefinitions.MAX_ID_LENGTH);
-                String action = buf.readString(EmoteDefinitions.MAX_ID_LENGTH);
-                if (buf.isReadable() || !EmoteDefinitions.isExpression(expression)
-                        || !EmoteDefinitions.isAction(action)) return;
-                pending.put(player.getUuid(), new Update(player, expression, action, System.nanoTime()));
-            } catch (RuntimeException ignored) {
-            }
+        PayloadTypeRegistry.playC2S().register(Request.ID, Request.CODEC);
+        PayloadTypeRegistry.playS2C().register(Broadcast.ID, Broadcast.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(Request.ID, (request, context) -> {
+            if (!request.valid()) return;
+            var player = context.player();
+            pending.put(player.getUuid(), new Update(player, request.expression(), request.action(), System.nanoTime()));
         });
     }
 
@@ -93,14 +123,9 @@ public final class ServerEmotes {
     }
 
     private static void send(ServerPlayerEntity observer, UUID uuid, String expression, String action, int elapsed) {
-        if (!ServerPlayNetworking.canSend(observer, CHANNEL)) return;
+        if (!ServerPlayNetworking.canSend(observer, Broadcast.ID)) return;
         try {
-            var buffer = PacketByteBufs.create();
-            buffer.writeUuid(uuid);
-            buffer.writeString(expression, EmoteDefinitions.MAX_ID_LENGTH);
-            buffer.writeString(action, EmoteDefinitions.MAX_ID_LENGTH);
-            buffer.writeVarInt(elapsed);
-            ServerPlayNetworking.send(observer, CHANNEL, buffer);
+            ServerPlayNetworking.send(observer, new Broadcast(uuid, new Request(expression, action), elapsed));
         } catch (RuntimeException ignored) {
         }
     }

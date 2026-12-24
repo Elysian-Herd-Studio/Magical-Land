@@ -30,7 +30,7 @@ public final class GazeTargeting {
     private GazeTargeting() {}
 
     private static TagKey<EntityType<?>> tag(String name) {
-        return TagKey.of(RegistryKeys.ENTITY_TYPE, new Identifier("magicaland", name));
+        return TagKey.of(RegistryKeys.ENTITY_TYPE, Identifier.of("magicaland", name));
     }
 
     public static boolean eligible(PlayerEntity viewer, LivingEntity target) {

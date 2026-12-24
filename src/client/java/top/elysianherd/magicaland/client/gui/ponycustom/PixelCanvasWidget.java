@@ -204,7 +204,7 @@ public final class PixelCanvasWidget extends ClickableWidget {
         }
         return false;
     }
-    @Override public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+    @Override public void renderWidget(DrawContext draw, int mouseX, int mouseY, float delta) {
         renderTools(draw, mouseX, mouseY);
         renderSwatches(draw);
         draw.drawBorder(left() - 1, top() - 1, side() + 2, side() + 2, 0xFF292626);

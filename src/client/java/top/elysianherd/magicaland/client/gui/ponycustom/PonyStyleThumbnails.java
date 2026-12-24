@@ -12,15 +12,16 @@ import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.SimpleFramebuffer;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.BufferRenderer;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.Tessellator;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.render.VertexFormats;
+import net.minecraft.client.util.BufferAllocator;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.resource.ResourceManager;
 import net.minecraft.resource.ResourceType;
@@ -32,8 +33,8 @@ import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.core.animation.AnimatableManager;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
@@ -53,8 +54,6 @@ public final class PonyStyleThumbnails {
     private static DrawContext lastContext;
     private static int remaining;
     private static FrozenRenderer renderer;
-    private static final BufferBuilder IMAGE_BUFFER = new BufferBuilder(32768);
-    private static final BufferBuilder BLIT_BUFFER = new BufferBuilder(256);
     private static final GeckoPlayerAnimatable DUMMY = new GeckoPlayerAnimatable() {
         @Override public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {}
     };
@@ -143,7 +142,7 @@ public final class PonyStyleThumbnails {
         if (initialized) return;
         initialized = true;
         ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-            @Override public Identifier getFabricId() { return new Identifier("magicaland", "style_thumbnails"); }
+            @Override public Identifier getFabricId() { return Identifier.of("magicaland", "style_thumbnails"); }
             @Override public void reload(ResourceManager manager) { clear(); }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
@@ -173,8 +172,8 @@ public final class PonyStyleThumbnails {
         var view = RenderSystem.getModelViewStack();
         SimpleFramebuffer framebuffer = null;
         boolean success = false;
-        try (var state = ThumbnailRenderState.capture(3)) {
-            view.push();
+        try (var state = ThumbnailRenderState.capture(3); var imageBuffer = new BufferAllocator(32768)) {
+            view.pushMatrix();
             try {
                 RenderSystem.disableScissor();
                 RenderSystem.activeTexture(GL13.GL_TEXTURE0);
@@ -184,7 +183,7 @@ public final class PonyStyleThumbnails {
                 framebuffer.setClearColor(0, 0, 0, 0);
                 framebuffer.clear(MinecraftClient.IS_SYSTEM_MAC);
                 framebuffer.beginWrite(true);
-                view.peek().getPositionMatrix().identity();
+                view.identity();
                 RenderSystem.applyModelViewMatrix();
                 RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0, width, height, 0, -1000, 1000), VertexSorter.BY_Z);
                 RenderSystem.setShaderColor(1, 1, 1, 1);
@@ -193,7 +192,7 @@ public final class PonyStyleThumbnails {
                 float yaw = part == PonyStylePart.BACK_MANE || part == PonyStylePart.TAIL ? 35 : 155;
                 if (part == null) PreviewLightingRig.apply();
                 MatrixStack stack = frame(bounds, yaw, width, height);
-                var buffers = VertexConsumerProvider.immediate(IMAGE_BUFFER);
+                var buffers = VertexConsumerProvider.immediate(imageBuffer);
                 renderer.draw(stack, config, part, buffers);
                 buffers.draw();
                 success = true;
@@ -201,14 +200,9 @@ public final class PonyStyleThumbnails {
             } finally {
                 try {
                     if (part == null) net.minecraft.client.render.DiffuseLighting.enableGuiDepthLighting();
-                    if (IMAGE_BUFFER.isBuilding()) {
-                        var unfinished = IMAGE_BUFFER.endNullable();
-                        if (unfinished != null) unfinished.release();
-                    }
-                    IMAGE_BUFFER.clear();
                     if (!success && framebuffer != null) framebuffer.delete();
                 } finally {
-                    view.pop();
+                    view.popMatrix();
                     RenderSystem.applyModelViewMatrix();
                 }
             }
@@ -249,38 +243,29 @@ public final class PonyStyleThumbnails {
     private static void blit(DrawContext context, Tile tile, int x, int y, int width, int height) {
         context.draw();
         try (var state = ThumbnailRenderState.capture(1)) {
+            var area = new ThumbnailSize(tile.framebuffer.textureWidth, tile.framebuffer.textureHeight).fit(width, height);
+            float left = x + area.x(), top = y + area.y();
+            var shader = GameRenderer.getPositionTexProgram();
+            shader.addSampler("Sampler0", tile.framebuffer.getColorAttachment());
+            if (shader.modelViewMat != null) shader.modelViewMat.set(RenderSystem.getModelViewMatrix());
+            if (shader.projectionMat != null) shader.projectionMat.set(RenderSystem.getProjectionMatrix());
+            if (shader.colorModulator != null) shader.colorModulator.set(1f, 1f, 1f, 1f);
+            shader.bind();
             try {
-                var area = new ThumbnailSize(tile.framebuffer.textureWidth, tile.framebuffer.textureHeight).fit(width, height);
-                float left = x + area.x(), top = y + area.y();
-                var shader = GameRenderer.getPositionTexProgram();
-                shader.addSampler("Sampler0", tile.framebuffer.getColorAttachment());
-                if (shader.modelViewMat != null) shader.modelViewMat.set(RenderSystem.getModelViewMatrix());
-                if (shader.projectionMat != null) shader.projectionMat.set(RenderSystem.getProjectionMatrix());
-                if (shader.colorModulator != null) shader.colorModulator.set(1f, 1f, 1f, 1f);
-                shader.bind();
-                try {
-                    RenderSystem.enableBlend();
-                    RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
-                    RenderSystem.blendFunc(GlStateManager.SrcFactor.ONE, GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA);
-                    RenderSystem.disableDepthTest();
-                    RenderSystem.depthMask(false);
-                    RenderSystem.disableCull();
-                    var builder = BLIT_BUFFER;
-                    builder.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
-                    var matrix = context.getMatrices().peek().getPositionMatrix();
-                    builder.vertex(matrix, left, top + area.height(), 0).texture(0, 0).next();
-                    builder.vertex(matrix, left + area.width(), top + area.height(), 0).texture(1, 0).next();
-                    builder.vertex(matrix, left + area.width(), top, 0).texture(1, 1).next();
-                    builder.vertex(matrix, left, top, 0).texture(0, 1).next();
-                    BufferRenderer.draw(builder.end());
-                } finally { shader.unbind(); }
-            } finally {
-                if (BLIT_BUFFER.isBuilding()) {
-                    var unfinished = BLIT_BUFFER.endNullable();
-                    if (unfinished != null) unfinished.release();
-                }
-                BLIT_BUFFER.clear();
-            }
+                RenderSystem.enableBlend();
+                RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
+                RenderSystem.blendFunc(GlStateManager.SrcFactor.ONE, GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA);
+                RenderSystem.disableDepthTest();
+                RenderSystem.depthMask(false);
+                RenderSystem.disableCull();
+                var builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
+                var matrix = context.getMatrices().peek().getPositionMatrix();
+                builder.vertex(matrix, left, top + area.height(), 0).texture(0, 0);
+                builder.vertex(matrix, left + area.width(), top + area.height(), 0).texture(1, 0);
+                builder.vertex(matrix, left + area.width(), top, 0).texture(1, 1);
+                builder.vertex(matrix, left, top, 0).texture(0, 1);
+                BufferRenderer.draw(builder.end());
+            } finally { shader.unbind(); }
         }
     }
 
@@ -297,19 +282,19 @@ public final class PonyStyleThumbnails {
             part = target;
             setOverrideConfig(config);
             try {
-                RenderLayer layer = getRenderType(DUMMY, new Identifier("magicaland", "textures/entity/base.png"), buffers, 0);
+                RenderLayer layer = getRenderType(DUMMY, Identifier.of("magicaland", "textures/entity/base.png"), buffers, 0);
                 for (GeoBone root : PreviewGeometryBounds.model(config).topLevelBones())
                     renderRecursively(stack, DUMMY, root, layer, buffers, buffers.getBuffer(layer), true, 0,
-                            0xF000F0, OverlayTexture.DEFAULT_UV, 1, 1, 1, 1);
+                            0xF000F0, OverlayTexture.DEFAULT_UV, -1);
             } finally { clearOverride(); selected = null; part = null; }
         }
 
         @Override
         public void renderCubesOfBone(MatrixStack stack, GeoBone bone, VertexConsumer buffer, int light, int overlay,
-                float red, float green, float blue, float alpha) {
+                int color) {
             if (part == null && !inPortrait(bone)) return;
             if (PreviewGeometryBounds.visible(bone, selected, part))
-                super.renderCubesOfBone(stack, bone, buffer, light, overlay, red, green, blue, alpha);
+                super.renderCubesOfBone(stack, bone, buffer, light, overlay, color);
         }
 
         private static boolean inPortrait(GeoBone bone) {

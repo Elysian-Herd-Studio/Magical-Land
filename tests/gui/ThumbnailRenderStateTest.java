@@ -11,15 +11,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.zip.ZipFile;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.gl.SimpleFramebuffer;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.BufferRenderer;
 import net.minecraft.client.render.GameRenderer;
+import net.minecraft.client.render.Tessellator;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.render.VertexFormat;
+import net.minecraft.client.util.BufferAllocator;
 import net.minecraft.resource.Resource;
 import net.minecraft.resource.ResourcePack;
 import org.joml.Matrix4f;
@@ -44,6 +46,7 @@ public final class ThumbnailRenderStateTest {
             glfwMakeContextCurrent(window);
             GL.createCapabilities();
             RenderSystem.initRenderThread();
+            Tessellator.initialize();
             SimpleFramebuffer destination = new SimpleFramebuffer(64, 64, true, false);
             SimpleFramebuffer readSource = new SimpleFramebuffer(32, 32, true, false);
             int[] textures = {GlStateManager._genTexture(), GlStateManager._genTexture(), GlStateManager._genTexture()};
@@ -113,14 +116,16 @@ public final class ThumbnailRenderStateTest {
             }
             ResourcePack pack = (ResourcePack) java.lang.reflect.Proxy.newProxyInstance(ResourcePack.class.getClassLoader(),
                     new Class<?>[] {ResourcePack.class}, (proxy, method, arguments) -> method.getName().equals("getName") ? "cached vanilla test shaders" : null);
-            try (ShaderProgram shader = new ShaderProgram(id -> {
+            try (var storage = new BufferAllocator(256);
+                 ShaderProgram shader = new ShaderProgram(id -> {
                 var entry = zip.getEntry("assets/" + id.getNamespace() + "/" + id.getPath());
                 return entry == null ? Optional.empty() : Optional.of(new Resource(pack, () -> zip.getInputStream(entry)));
             }, "position_tex", VertexFormats.POSITION_TEXTURE)) {
                 var field = GameRenderer.class.getDeclaredField("positionTexProgram");
                 field.setAccessible(true);
                 field.set(null, shader);
-                var context = new DrawContext(null, VertexConsumerProvider.immediate(new BufferBuilder(256)));
+                var client = com.google.gson.internal.UnsafeAllocator.INSTANCE.newInstance(MinecraftClient.class);
+                var context = new DrawContext(client, VertexConsumerProvider.immediate(storage));
                 Method blit = PonyStyleThumbnails.class.getDeclaredMethod("blit", DrawContext.class, tileClass,
                         int.class, int.class, int.class, int.class);
                 blit.setAccessible(true);
@@ -219,12 +224,11 @@ public final class ThumbnailRenderStateTest {
     private static float[] pixel() { float[] result = new float[4]; glReadPixels(32, 32, 1, 1, GL_RGBA, GL_FLOAT, result); return result; }
     private static boolean close(float first, float second) { return Math.abs(first - second) < .02f; }
     private static void drawQuad() {
-        BufferBuilder buffer = new BufferBuilder(256);
-        buffer.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
-        buffer.vertex(0, 48, 0).texture(0, 0).next();
-        buffer.vertex(64, 48, 0).texture(1, 0).next();
-        buffer.vertex(64, 0, 0).texture(1, 1).next();
-        buffer.vertex(0, 0, 0).texture(0, 1).next();
+        var buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
+        buffer.vertex(0, 48, 0).texture(0, 0);
+        buffer.vertex(64, 48, 0).texture(1, 0);
+        buffer.vertex(64, 0, 0).texture(1, 1);
+        buffer.vertex(0, 0, 0).texture(0, 1);
         BufferRenderer.draw(buffer.end());
     }
     private static void check(boolean condition, String message) { checks++; if (!condition) throw new AssertionError(message); }

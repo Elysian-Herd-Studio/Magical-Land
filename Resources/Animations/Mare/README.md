@@ -27,7 +27,7 @@
 
 在仓库根目录运行 `gradlew.bat generateMareAnimations` 可单独生成资源。输出位于 `build/generated/mareAnimations/assets/magicaland/`。
 
-- `animations/mare_animation.json` 包含主动作、通用挂点、时长和循环设置。
+- `animations/mare.animation.json` 包含主动作、通用挂点、时长和循环设置。
 - `styles/<编号>/poses.json` 保存该款式的专属轨道，骨骼归属取自[款式模型](../../../src/main/resources/assets/magicaland/styles)。只有含专属轨道的款式才会生成此文件。
 
 缺少内置分类、跨文件动作重名或引用未登记的款式骨骼时，构建会报告对应文件。修改源文件后重新生成即可。

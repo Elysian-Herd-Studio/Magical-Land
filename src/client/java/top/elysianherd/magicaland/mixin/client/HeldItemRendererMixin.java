@@ -67,10 +67,10 @@ public class HeldItemRendererMixin {
     private void magicaland$retainedMap(Args args) {
         var client = MinecraftClient.getInstance();
         if (client.player == null || !Config.getInstance().firstPersonMagicGlow
-                || (!MagicEquip.instantSwap(client.player, client.getTickDelta())
-                && !MagicEquip.transitioning(client.player, true, client.getTickDelta())
-                && !MagicEquip.firstPersonHandoff(client.player, true, client.getTickDelta()))) return;
-        ItemStack visual = MagicEquip.visualStack(client.player, true, client.getTickDelta());
+                || (!MagicEquip.instantSwap(client.player, magicaland$equipDelta)
+                && !MagicEquip.transitioning(client.player, true, magicaland$equipDelta)
+                && !MagicEquip.firstPersonHandoff(client.player, true, magicaland$equipDelta))) return;
+        ItemStack visual = MagicEquip.visualStack(client.player, true, magicaland$equipDelta);
         if (visual.isOf(Items.FILLED_MAP)) args.set(3, visual);
     }
 
@@ -137,8 +137,8 @@ public class HeldItemRendererMixin {
             VertexConsumerProvider vertexConsumers, World world, int light, int overlay, int seed) {
         if (renderMode.isFirstPerson() && Config.getInstance().firstPersonMagicGlow && MagicEquip.enabled(entity)) {
             boolean main = magicaland$isMainHand(entity, leftHanded);
-            if (MagicEquip.visualStack(entity, main, MinecraftClient.getInstance().getTickDelta()).isEmpty()) return;
-            if (MagicEquip.scale(entity, main, MinecraftClient.getInstance().getTickDelta()) <= MagicEquipMotion.MIN_VISIBLE_SCALE) return;
+            if (MagicEquip.visualStack(entity, main, magicaland$equipDelta).isEmpty()) return;
+            if (MagicEquip.scale(entity, main, magicaland$equipDelta) <= MagicEquipMotion.MIN_VISIBLE_SCALE) return;
         }
         boolean isThirdPerson = renderMode == ModelTransformationMode.THIRD_PERSON_LEFT_HAND
                 || renderMode == ModelTransformationMode.THIRD_PERSON_RIGHT_HAND;
@@ -170,7 +170,7 @@ public class HeldItemRendererMixin {
                     double xOffset = leftHanded ? -0.15 : 0.15;
                     matrices.translate(xOffset, 0.2, -0.4);
                     trail = ItemLevitation.applyFirstPerson(entity, item, magicaland$isMainHand(entity, leftHanded),
-                            leftHanded, matrices, MinecraftClient.getInstance().getTickDelta());
+                            leftHanded, matrices, magicaland$equipDelta);
                 }
                 magicItemRenderer.renderItemWithGlow(
                         instance, entity, item, renderMode, leftHanded, matrices, vertexConsumers, world, light, seed,

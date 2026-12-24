@@ -13,7 +13,7 @@ public final class EditorStyle {
     private EditorStyle() {}
 
     public static void enablePanelScissor(DrawContext draw, int left, int top, int right, int bottom) {
-        // 1.20.1 的裁剪框使用屏幕坐标。
+        // 面板平移时，裁剪框仍使用屏幕坐标。
         int offset = Math.round(draw.getMatrices().peek().getPositionMatrix().m30());
         draw.enableScissor(left + offset, top, right + offset, bottom);
     }

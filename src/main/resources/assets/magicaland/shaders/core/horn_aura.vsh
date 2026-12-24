@@ -9,7 +9,6 @@ in ivec2 UV2;
 in vec3 Normal;
 uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
-uniform mat3 IViewRotMat;
 uniform int FogShape;
 out float vertexDistance;
 out vec4 vertexColor;
@@ -23,7 +22,7 @@ flat out int effect;
 void main() {
     vec4 view = ModelViewMat * vec4(Position, 1.0);
     gl_Position = ProjMat * view;
-    vertexDistance = fog_distance(ModelViewMat, IViewRotMat * Position, FogShape);
+    vertexDistance = fog_distance(Position, FogShape);
     vertexColor = Color;
     texCoord0 = UV0;
     auraCoord = clamp(vec2(UV2) / 32767.0, 0.0, 1.0);

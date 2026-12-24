@@ -63,10 +63,10 @@ public abstract class MagicGlow extends RenderPhase {
         if (initialized) return;
         initialized = true;
         CoreShaderRegistrationCallback.EVENT.register(context -> context.register(
-                new Identifier("magicaland", "magic_glow"),
+                Identifier.of("magicaland", "magic_glow"),
                 VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL, loaded -> shader = loaded));
         CoreShaderRegistrationCallback.EVENT.register(context -> context.register(
-                new Identifier("magicaland", "horn_aura"),
+                Identifier.of("magicaland", "horn_aura"),
                 VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL, loaded -> auraShader = loaded));
         WorldRenderEvents.START.register(context -> worldPass = true);
         WorldRenderEvents.END.register(context -> worldPass = false);
@@ -75,12 +75,12 @@ public abstract class MagicGlow extends RenderPhase {
     }
 
     private MagicGlow() {
-        super(null, null, null);
+        super("magicaland", () -> {}, () -> {});
     }
 
     private record LayerKey(Identifier texture, int color, boolean world) {}
     private record AuraKey(Identifier texture, boolean fabulous) {}
-    private static final Identifier AURA_DEFAULT = new Identifier("minecraft", "textures/atlas/blocks.png");
+    private static final Identifier AURA_DEFAULT = Identifier.of("minecraft", "textures/atlas/blocks.png");
     private static final Cache<AuraKey, RenderLayer> AURA_LAYERS = CacheBuilder.newBuilder()
             .maximumSize(128).build();
 
@@ -104,7 +104,7 @@ public abstract class MagicGlow extends RenderPhase {
                         .writeMaskState(ALL_MASK)
                         .depthTest(LEQUAL_DEPTH_TEST)
                         .target(key.world() ? ITEM_ENTITY_TARGET : MAIN_TARGET)
-                        .transparency(LIGHTNING_TRANSPARENCY)
+                        .transparency(TRANSLUCENT_TRANSPARENCY)
                         .lightmap(DISABLE_LIGHTMAP)
                         .cull(DISABLE_CULLING)
                         .build(false));

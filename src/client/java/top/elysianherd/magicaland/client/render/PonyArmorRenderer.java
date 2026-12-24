@@ -6,22 +6,22 @@ import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.item.ItemRenderer;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.item.ArmorItem;
 import net.minecraft.item.ArmorMaterials;
-import net.minecraft.item.DyeableItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Identifier;
 import software.bernie.geckolib.cache.GeckoLibCache;
 import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.util.RenderUtils;
+import software.bernie.geckolib.util.RenderUtil;
 
 /** 旧版护甲按当前骨骼逐段绘制，不再执行另一套身体动画。 */
 public final class PonyArmorRenderer {
     private static final Identifier METAL = id("geo/armor/metal.geo.json");
     private static final Identifier LEATHER = id("geo/armor/leather.geo.json");
     private static final Identifier TURTLE = id("geo/armor/turtle.geo.json");
-    private static final Identifier TURTLE_TEXTURE = new Identifier("minecraft", "textures/models/armor/turtle_layer_1.png");
+    private static final Identifier TURTLE_TEXTURE = Identifier.of("minecraft", "textures/models/armor/turtle_layer_1.png");
 
     private PonyArmorRenderer() {}
 
@@ -106,16 +106,17 @@ public final class PonyArmorRenderer {
             GeoBone geometry = model.getBone(piece).orElse(null);
             if (geometry == null) continue;
             int color = 0xFFFFFF;
-            if (!automatic && armor instanceof DyeableItem dyeable && dyeable.hasColor(stack)) {
+            var dye = stack.get(DataComponentTypes.DYED_COLOR);
+            if (!automatic && dye != null) {
                 Identifier neutral = PonyArmorTextures.neutral(texture);
                 if (neutral != null) {
                     texture = neutral;
-                    color = dyeable.getColor(stack);
+                    color = dye.rgb();
                 }
             }
             matrices.push();
             try {
-                RenderUtils.prepMatrixForBone(matrices, bone);
+                RenderUtil.prepMatrixForBone(matrices, bone);
                 if (turtle) fitTurtle(matrices);
                 renderPart(renderer, matrices, geometry, buffers, texture, color, stack.hasGlint(), light, overlay, aura);
                 if (slot == EquipmentSlot.CHEST || slot == EquipmentSlot.LEGS && mount == null) mount = slot;
@@ -136,13 +137,12 @@ public final class PonyArmorRenderer {
             VertexConsumerProvider buffers, Identifier texture, int color, boolean glint, int light, int overlay,
             BodyFlightAura.Capture aura) {
         RenderLayer layer = RenderLayer.getArmorCutoutNoCull(texture);
-        VertexConsumer consumer = ItemRenderer.getArmorGlintConsumer(buffers, layer, false, glint);
+        VertexConsumer consumer = ItemRenderer.getArmorGlintConsumer(buffers, layer, glint);
         // 合并后的 consumer 每个顶点只采样一次包身光剪影。
         if (aura != null) consumer = aura.wrap(consumer, texture);
-        float red = (color >> 16 & 255) / 255f, green = (color >> 8 & 255) / 255f, blue = (color & 255) / 255f;
         for (var cube : geometry.getCubes()) {
             matrices.push();
-            try { renderer.renderCube(matrices, cube, consumer, light, overlay, red, green, blue, 1); }
+            try { renderer.renderCube(matrices, cube, consumer, light, overlay, 0xFF000000 | color); }
             finally { matrices.pop(); }
         }
     }
@@ -155,5 +155,5 @@ public final class PonyArmorRenderer {
         matrices.translate(0, -28.0 / 16, 0);
     }
 
-    private static Identifier id(String path) { return new Identifier("magicaland", path); }
+    private static Identifier id(String path) { return Identifier.of("magicaland", path); }
 }

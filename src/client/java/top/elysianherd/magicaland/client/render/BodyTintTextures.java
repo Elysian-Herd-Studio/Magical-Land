@@ -24,7 +24,7 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.cutiemark.CutieMarkData;
 
 public final class BodyTintTextures {
-    private static final Identifier SOURCE = new Identifier("magicaland", "textures/entity/base.png");
+    private static final Identifier SOURCE = Identifier.of("magicaland", "textures/entity/base.png");
     private static final Logger LOGGER = LoggerFactory.getLogger("magicaland/body-shading");
     private static final int MAX_ENTRIES = 128;
     private static final long MAX_BYTES = 64L * 1024 * 1024;
@@ -40,7 +40,7 @@ public final class BodyTintTextures {
         if (initialized) return;
         initialized = true;
         ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-            @Override public Identifier getFabricId() { return new Identifier("magicaland", "body_shading"); }
+            @Override public Identifier getFabricId() { return Identifier.of("magicaland", "body_shading"); }
             @Override public void reload(ResourceManager manager) { MinecraftClient.getInstance().execute(BodyTintTextures::clear); }
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

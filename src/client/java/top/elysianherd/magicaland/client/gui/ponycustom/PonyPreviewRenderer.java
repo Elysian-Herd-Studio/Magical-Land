@@ -8,7 +8,7 @@ import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.RotationAxis;
-import software.bernie.geckolib.core.animation.AnimationState;
+import software.bernie.geckolib.animation.AnimationState;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
@@ -83,6 +83,14 @@ public final class PonyPreviewRenderer extends PonyRenderer implements AutoClose
         }
     }
 
+    public void renderTitle(DrawContext context, float delta) {
+        ponyAnimatable.beginFrame(System.nanoTime());
+        var buffers = context.getVertexConsumers();
+        RenderLayer layer = getRenderType(ponyAnimatable, getTextureLocation(ponyAnimatable), buffers, delta);
+        if (layer != null)
+            render(context.getMatrices(), ponyAnimatable, buffers, layer, buffers.getBuffer(layer), 0xF000F0, delta);
+    }
+
     private void drawPony(DrawContext context, ModelConfig config, long now, float delta, int mouseX, int mouseY) {
         ponyAnimatable.beginFrame(now);
         ponyAnimatable.setPlayer(MinecraftClient.getInstance().player);
@@ -94,7 +102,7 @@ public final class PonyPreviewRenderer extends PonyRenderer implements AutoClose
         var window = MinecraftClient.getInstance().getWindow();
         try (var gaze = PonyGuiGaze.begin(this, ponyAnimatable.getPlayer(), mouseX, mouseY,
                 window.getScaledWidth(), window.getScaledHeight())) {
-            render(context.getMatrices(), ponyAnimatable, context.getVertexConsumers(), layer, consumer, 0xF000F0);
+            render(context.getMatrices(), ponyAnimatable, context.getVertexConsumers(), layer, consumer, 0xF000F0, delta);
         }
     }
 
@@ -113,15 +121,15 @@ public final class PonyPreviewRenderer extends PonyRenderer implements AutoClose
     private static final class PreviewModel extends GeckoPlayerModel {
         @Override
         public void handleAnimations(GeckoPlayerAnimatable animatable, long instanceId,
-                AnimationState<GeckoPlayerAnimatable> state) {
+                AnimationState<GeckoPlayerAnimatable> state, float partialTick) {
             ((PonyPreviewAnimatable) animatable).prepareAnimationFrame(instanceId, state);
-            super.handleAnimations(animatable, instanceId, state);
+            super.handleAnimations(animatable, instanceId, state, partialTick);
         }
 
         @Override
-        public void applyMolangQueries(GeckoPlayerAnimatable animatable, double animTime) {
+        public void applyMolangQueries(AnimationState<GeckoPlayerAnimatable> state, double animTime) {
             if (MinecraftClient.getInstance().world == null) return;
-            super.applyMolangQueries(animatable, animTime);
+            super.applyMolangQueries(state, animTime);
         }
     }
 }

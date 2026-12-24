@@ -82,10 +82,10 @@ public final class PreviewLandscape {
     }
 
     private static void skyQuad(VertexConsumer vertices, Matrix4f m, int x, int y, int w, int h, int color) {
-        vertices.vertex(m, x, y, 0).color(color).next();
-        vertices.vertex(m, x, y + h, 0).color(color).next();
-        vertices.vertex(m, x + w, y + h, 0).color(color).next();
-        vertices.vertex(m, x + w, y, 0).color(color).next();
+        vertices.vertex(m, x, y, 0).color(color);
+        vertices.vertex(m, x, y + h, 0).color(color);
+        vertices.vertex(m, x + w, y + h, 0).color(color);
+        vertices.vertex(m, x + w, y, 0).color(color);
     }
 
     private static void grid(VertexConsumer vertices, Matrix4f m, float scale) {
@@ -111,9 +111,9 @@ public final class PreviewLandscape {
 
     private static void flat(VertexConsumer vertices, Matrix4f m, float x, float z,
             float rx, float rz, float y, int color) {
-        vertices.vertex(m, x - rx, y, z - rz).color(color).next();
-        vertices.vertex(m, x - rx, y, z + rz).color(color).next();
-        vertices.vertex(m, x + rx, y, z + rz).color(color).next();
-        vertices.vertex(m, x + rx, y, z - rz).color(color).next();
+        vertices.vertex(m, x - rx, y, z - rz).color(color);
+        vertices.vertex(m, x - rx, y, z + rz).color(color);
+        vertices.vertex(m, x + rx, y, z + rz).color(color);
+        vertices.vertex(m, x + rx, y, z - rz).color(color);
     }
 }

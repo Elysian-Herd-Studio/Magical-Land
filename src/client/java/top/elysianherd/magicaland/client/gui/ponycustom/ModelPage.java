@@ -73,8 +73,8 @@ public class ModelPage implements PonyCustomPage {
                         else { error = true; context.reinit(); }
                     }) {
                 @Override
-                public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
-                    super.renderButton(draw, mouseX, mouseY, delta);
+                public void renderWidget(DrawContext draw, int mouseX, int mouseY, float delta) {
+                    super.renderWidget(draw, mouseX, mouseY, delta);
                     if (!selected) return;
                     var font = MinecraftClient.getInstance().textRenderer;
                     String shown = font.trimToWidth(getMessage().getString(), Math.max(0, width - 10));

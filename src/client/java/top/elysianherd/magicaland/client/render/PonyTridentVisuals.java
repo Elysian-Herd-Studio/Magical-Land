@@ -121,7 +121,7 @@ public final class PonyTridentVisuals {
         boolean charging = player.isUsingItem() && player.getActiveItem().isOf(Items.TRIDENT);
         double charge = charging ? player.getItemUseTime() : 0;
         boolean riptide = player.isUsingRiptide()
-                || charging && EnchantmentHelper.getRiptide(player.getActiveItem()) > 0;
+                || charging && EnchantmentHelper.getTridentSpinAttackStrength(player.getActiveItem(), player) > 0;
         boolean cancelled = player == client.player && client.currentScreen != null
                 || charging && mouth != player.getActiveHand();
         if (charging && (!entry.wasCharging || charge + .5 < entry.charge)) {

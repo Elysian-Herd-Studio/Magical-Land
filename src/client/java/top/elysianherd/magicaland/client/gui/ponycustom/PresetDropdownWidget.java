@@ -87,7 +87,7 @@ public final class PresetDropdownWidget extends ClickableWidget {
         if (active && isFocused() && (key == 257 || key == 335 || key == 32 || key == 264)) { show(); return true; }
         return false;
     }
-    @Override public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+    @Override public void renderWidget(DrawContext draw, int mouseX, int mouseY, float delta) {
         long now = System.nanoTime();
         if (now - lastDirtyCheck > 100_000_000L) { dirty = ModelManager.isPresetDirty(current()); lastDirtyCheck = now; }
         var font = MinecraftClient.getInstance().textRenderer;

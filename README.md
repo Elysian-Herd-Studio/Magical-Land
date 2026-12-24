@@ -35,11 +35,12 @@ During flight, winged characters flap their wings while wingless characters hove
 
 ## Installation and use
 
-The current development version is **0.3.6**, for **Minecraft Java 1.20.1 / Fabric**. It requires:
+This branch targets **Minecraft Java Edition 1.21.1** on **Fabric**. The development version is `0.3.6+fabric.1.21.1`.
 
-- Fabric Loader **0.19.1 or later**;
-- **Fabric API** for Minecraft 1.20.1;
-- **GeckoLib 4.7 or later** for Minecraft 1.20.1.
+- **Java 21** or later
+- **Fabric Loader 0.19.1** or later
+- **Fabric API** for Minecraft 1.21.1
+- **GeckoLib 4.x** for Fabric on Minecraft 1.21.1, starting with **4.9.6**
 
 Get the installation files from [Releases](https://github.com/Elysian-Herd-Studio/Magical-Land/releases) and place the mod and its dependencies in your game's `mods` folder. When upgrading from the old all-in-one mod, remove it before installing the new version.
 

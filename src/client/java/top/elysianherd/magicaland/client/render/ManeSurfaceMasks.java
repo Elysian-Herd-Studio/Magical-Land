@@ -61,7 +61,7 @@ public final class ManeSurfaceMasks {
     }
 
     private static Map<String, BoneMask> load(String id) {
-        Identifier resource = new Identifier("magicaland", PonyStyleRegistry.path(id, "surfaces.json"));
+        Identifier resource = Identifier.of("magicaland", PonyStyleRegistry.path(id, "surfaces.json"));
         try (InputStream input = MinecraftClient.getInstance().getResourceManager()
                 .getResourceOrThrow(resource).getInputStream()) {
             byte[] data = input.readNBytes(MAX_BYTES + 1);
@@ -194,7 +194,7 @@ public final class ManeSurfaceMasks {
         private Mesh(IdentityHashMap<GeoQuad, List<Fragment>> fragments) { this.fragments = fragments; }
 
         public boolean emit(GeoQuad quad, Matrix4f matrix, Vector3f normal, VertexConsumer buffer,
-                int light, int overlay, float red, float green, float blue, float alpha,
+                int light, int overlay, int packedColor,
                 boolean mirrored, int[] slots, int columns, int rows) {
             List<Fragment> parts = fragments.get(quad);
             if (parts == null) return false;
@@ -205,7 +205,7 @@ public final class ManeSurfaceMasks {
                 for (int start = 0; start < part.vertices.length; start += 4) for (int i = 0; i < 4; i++) {
                     GeoVertex vertex = part.vertices[start + (mirrored ? 3 - i : i)];
                     Vector3f position = matrix.transformPosition(new Vector3f(vertex.position()));
-                    buffer.vertex(position.x, position.y, position.z, red, green, blue, alpha,
+                    buffer.vertex(position.x, position.y, position.z, packedColor,
                             (vertex.texU() + slot % columns) / columns, (vertex.texV() + slot / columns) / rows,
                             overlay, light, normal.x, normal.y, normal.z);
                 }

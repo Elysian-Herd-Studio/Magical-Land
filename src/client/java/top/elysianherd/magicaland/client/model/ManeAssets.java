@@ -18,22 +18,22 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.profiler.Profiler;
 import org.slf4j.LoggerFactory;
 import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.core.animation.Animation;
-import software.bernie.geckolib.core.keyframe.BoneAnimation;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.animation.keyframe.BoneAnimation;
 import software.bernie.geckolib.loading.json.raw.Bone;
 import software.bernie.geckolib.loading.json.raw.MinecraftGeometry;
 import software.bernie.geckolib.loading.json.raw.ModelProperties;
+import software.bernie.geckolib.loading.json.typeadapter.KeyFramesAdapter;
 import software.bernie.geckolib.loading.object.BakedAnimations;
 import software.bernie.geckolib.loading.object.BakedModelFactory;
 import software.bernie.geckolib.loading.object.BoneStructure;
-import software.bernie.geckolib.util.JsonUtil;
 import top.elysianherd.magicaland.client.config.style.PonyStyleDefinition;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.config.style.PonyStyleRegistry;
 
 /** 资源重载时烘焙一次。方块和动作轨道共享，骨骼姿势由各自的渲染器维护。 */
 public final class ManeAssets {
-    private static final ModelProperties UV = JsonUtil.GEO_GSON.fromJson(
+    private static final ModelProperties UV = KeyFramesAdapter.GEO_GSON.fromJson(
             "{\"texture_width\":128,\"texture_height\":128}", ModelProperties.class);
     private static final int MAX_BYTES = 2 * 1024 * 1024;
     private static ManeAssets current;
@@ -52,7 +52,7 @@ public final class ManeAssets {
 
     public static final class Loader extends SinglePreparationResourceReloader<ManeAssets>
             implements IdentifiableResourceReloadListener {
-        @Override public Identifier getFabricId() { return new Identifier("magicaland", "mane_styles"); }
+        @Override public Identifier getFabricId() { return Identifier.of("magicaland", "mane_styles"); }
         @Override protected ManeAssets prepare(ResourceManager manager, Profiler profiler) { return load(manager); }
         @Override protected void apply(ManeAssets assets, ResourceManager manager, Profiler profiler) { current = assets; }
     }
@@ -77,7 +77,7 @@ public final class ManeAssets {
 
     private static JsonObject read(ResourceFactory resources, String id, String file) throws IOException {
         String path = PonyStyleRegistry.path(id, file);
-        var resource = resources == null ? null : resources.getResource(new Identifier("magicaland", path)).orElse(null);
+        var resource = resources == null ? null : resources.getResource(Identifier.of("magicaland", path)).orElse(null);
         try (InputStream input = resource == null ? ManeAssets.class.getResourceAsStream("/assets/magicaland/" + path)
                 : resource.getInputStream()) {
             if (input == null) {
@@ -93,7 +93,7 @@ public final class ManeAssets {
     private void loadSet(ResourceFactory resources, String id) throws IOException {
         JsonObject model = read(resources, id, "model.json");
         if (model.getAsJsonArray("bones").size() > 128) throw new IllegalArgumentException("Too many style bones");
-        Bone[] definitions = JsonUtil.GEO_GSON.fromJson(model, MinecraftGeometry.class).bones();
+        Bone[] definitions = KeyFramesAdapter.GEO_GSON.fromJson(model, MinecraftGeometry.class).bones();
         Map<String, BoneStructure> bones = new HashMap<>();
         Map<PonyStyleDefinition, GeoBone> roots = new HashMap<>();
         for (PonyStylePart part : ManeRig.PARTS) {
@@ -133,7 +133,7 @@ public final class ManeAssets {
             clip.add("bones", changes);
             clips.add(pose.getKey(), clip);
         }
-        var baked = JsonUtil.GEO_GSON.fromJson(clips, BakedAnimations.class);
+        var baked = KeyFramesAdapter.GEO_GSON.fromJson(clips, BakedAnimations.class);
         if (baked.animations().size() != clips.size()) throw new IllegalArgumentException("Invalid pose for " + id);
         shapes.putAll(roots);
         baked.animations().forEach((name, clip) -> tracks.computeIfAbsent(name, k -> new ArrayList<>())

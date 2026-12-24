@@ -4,15 +4,15 @@ import top.elysianherd.magicaland.emote.EmoteDefinitions;
 
 import java.util.Arrays;
 import java.util.List;
-import com.eliotlash.mclib.math.Constant;
-import com.eliotlash.mclib.math.IValue;
-import software.bernie.geckolib.core.animation.Animation;
-import software.bernie.geckolib.core.keyframe.BoneAnimation;
-import software.bernie.geckolib.core.keyframe.Keyframe;
-import software.bernie.geckolib.core.keyframe.KeyframeStack;
-import software.bernie.geckolib.core.keyframe.event.data.CustomInstructionKeyframeData;
-import software.bernie.geckolib.core.keyframe.event.data.ParticleKeyframeData;
-import software.bernie.geckolib.core.keyframe.event.data.SoundKeyframeData;
+import software.bernie.geckolib.loading.math.value.Constant;
+import software.bernie.geckolib.loading.math.MathValue;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.animation.keyframe.BoneAnimation;
+import software.bernie.geckolib.animation.keyframe.Keyframe;
+import software.bernie.geckolib.animation.keyframe.KeyframeStack;
+import software.bernie.geckolib.animation.keyframe.event.data.CustomInstructionKeyframeData;
+import software.bernie.geckolib.animation.keyframe.event.data.ParticleKeyframeData;
+import software.bernie.geckolib.animation.keyframe.event.data.SoundKeyframeData;
 
 /** 适配作者动作的运行时轨道，保留原动画资源。 */
 public final class PonyEmoteAnimations {
@@ -39,7 +39,7 @@ public final class PonyEmoteAnimations {
     }
 
     private static BoneAnimation scale(String name, double value) {
-        List<Keyframe<IValue>> frames = List.of(new Keyframe<>(1, new Constant(value), new Constant(value)));
+        List<Keyframe<MathValue>> frames = List.of(new Keyframe<>(1, new Constant(value), new Constant(value)));
         return new BoneAnimation(name, new KeyframeStack<>(), new KeyframeStack<>(), new KeyframeStack<>(frames, frames, frames));
     }
 

@@ -2,6 +2,7 @@ package top.elysianherd.magicaland.client.render;
 
 import java.util.Map;
 import java.util.WeakHashMap;
+import net.minecraft.util.math.Direction;
 import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.GeoCube;
 import software.bernie.geckolib.cache.object.GeoQuad;
@@ -41,7 +42,7 @@ final class HornGlowGeometry {
             Vector3f normal = edge.cross(vertices[3].position().sub(vertices[0].position(), new Vector3f()));
             if (normal.lengthSquared() < 1e-12f) normal.set(0, ring == 0 ? -1 : 1, 0);
             else normal.normalize();
-            quads[ring * SIDES + side] = new GeoQuad(vertices, normal, null);
+            quads[ring * SIDES + side] = new GeoQuad(vertices, normal, Direction.getFacing(normal.x, normal.y, normal.z));
         }
         return new GeoCube(quads, cube.pivot(), cube.rotation(), cube.size(), 0, false);
     }

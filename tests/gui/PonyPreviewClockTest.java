@@ -6,8 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import software.bernie.geckolib.constant.DataTickets;
-import software.bernie.geckolib.core.animation.AnimatableManager;
-import software.bernie.geckolib.core.animation.AnimationState;
+import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animation.AnimationState;
 import top.elysianherd.magicaland.client.animation.PonyIdleEars;
 
 public final class PonyPreviewClockTest {
@@ -105,7 +105,7 @@ public final class PonyPreviewClockTest {
                 "magic preview shares the pony transform, equip path and horn timing");
         check(custom.contains("ponyRenderer.close()") && custom.contains("ponyRenderer = null;")
                 && renderer.contains("ponyAnimatable.reset()"), "exit discards animation manager and model time together");
-        check(renderer.contains("prepareAnimationFrame(instanceId, state)") && renderer.contains("super.handleAnimations(animatable, instanceId, state)"),
+        check(renderer.contains("prepareAnimationFrame(instanceId, state)") && renderer.contains("super.handleAnimations(animatable, instanceId, state, partialTick)"),
                 "only the local preview model uses the custom tick");
         check(!preview.contains("ClientNetworkHandler") && !preview.contains("getWorld()") && !preview.contains("player.age"),
                 "preview animation and ears have no world/network clock dependency");

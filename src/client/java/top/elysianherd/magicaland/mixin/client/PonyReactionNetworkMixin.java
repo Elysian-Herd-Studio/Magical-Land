@@ -24,8 +24,8 @@ public abstract class PonyReactionNetworkMixin {
     @Inject(method = "onEntityVelocityUpdate", at = @At("TAIL"))
     private void magicaland$knockback(EntityVelocityUpdateS2CPacket packet, CallbackInfo ci) {
         var world = ((ClientPlayNetworkHandler)(Object)this).getWorld();
-        if (world.getEntityById(packet.getId()) instanceof AbstractClientPlayerEntity player)
-            ClientReactions.velocity(player, packet.getVelocityX() / 8000d, packet.getVelocityZ() / 8000d);
+        if (world.getEntityById(packet.getEntityId()) instanceof AbstractClientPlayerEntity player)
+            ClientReactions.velocity(player, packet.getVelocityX(), packet.getVelocityZ());
     }
 
     @Inject(method = "onEntityStatus", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/Entity;handleStatus(B)V"))

@@ -33,18 +33,12 @@ public final class ClientGaze {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> reset());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
         ClientTickEvents.END_CLIENT_TICK.register(ClientGaze::tick);
-        ClientPlayNetworking.registerGlobalReceiver(GazeMessage.CHANNEL, (client, handler, buffer, responseSender) -> {
-            try {
-                GazeMessage message = GazeMessage.read(buffer);
-                client.execute(() -> {
-                    if (client.getNetworkHandler() != handler || client.world == null
-                            || !message.dimension().equals(client.world.getRegistryKey().getValue())) return;
-                    updateWorld(client.world);
-                    if (snapshots.containsKey(message.owner()) || snapshots.size() < 256) {
-                        snapshots.put(message.owner(), new Snapshot(message.dimension(), message.entityId(), message.target(), ticks));
-                    }
-                });
-            } catch (RuntimeException ignored) {
+        ClientPlayNetworking.registerGlobalReceiver(GazeMessage.ID, (message, context) -> {
+            ClientWorld current = context.client().world;
+            if (current == null || !message.dimension().equals(current.getRegistryKey().getValue())) return;
+            updateWorld(current);
+            if (snapshots.containsKey(message.owner()) || snapshots.size() < 256) {
+                snapshots.put(message.owner(), new Snapshot(message.dimension(), message.entityId(), message.target(), ticks));
             }
         });
     }

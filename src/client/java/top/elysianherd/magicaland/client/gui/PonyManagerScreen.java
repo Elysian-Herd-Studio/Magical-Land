@@ -388,7 +388,17 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
     public void render(DrawContext draw, int mouseX, int mouseY, float delta) {
         if (refreshRequested) rebuild();
         var frame = transitionFrame();
-        renderBackground(draw);
+        if (frame == null) super.render(draw, mouseX, mouseY, delta);
+        else renderScene(draw, mouseX, mouseY, delta, frame);
+    }
+
+    @Override
+    public void renderBackground(DrawContext draw, int mouseX, int mouseY, float delta) {
+        renderScene(draw, mouseX, mouseY, delta, null);
+    }
+
+    private void renderScene(DrawContext draw, int mouseX, int mouseY, float delta, PresetEditTransition frame) {
+        super.renderBackground(draw, mouseX, mouseY, delta);
         Rect view = layout.preview();
         draw.drawTextWithShadow(textRenderer, title, width - 8 - textRenderer.getWidth(title), 12, 0xFFFFFFFF);
         draw.fill(view.x(), view.y(), view.right(), view.bottom(), 0xFF1C191F);
@@ -409,7 +419,6 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
             draw.drawTextWithShadow(textRenderer, caption, x, view.bottom() - 16, 0xFFFFFFFF);
         }
         renderPanel(draw, mouseX, mouseY);
-        super.render(draw, mouseX, mouseY, delta);
     }
 
     private void renderTransition(DrawContext draw, PresetEditTransition frame, float delta) {
@@ -588,8 +597,8 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         return super.mouseReleased(x, y, button) || handled;
     }
 
-    @Override public boolean mouseScrolled(double x, double y, double amount) {
-        return isTransitioning() || super.mouseScrolled(x, y, amount);
+    @Override public boolean mouseScrolled(double x, double y, double horizontal, double amount) {
+        return isTransitioning() || super.mouseScrolled(x, y, horizontal, amount);
     }
 
     @Override public void resize(MinecraftClient client, int width, int height) {

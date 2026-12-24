@@ -7,7 +7,7 @@ import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.loading.json.raw.Model;
 import software.bernie.geckolib.loading.object.BakedModelFactory;
 import software.bernie.geckolib.loading.object.GeometryTree;
-import software.bernie.geckolib.util.JsonUtil;
+import software.bernie.geckolib.loading.json.typeadapter.KeyFramesAdapter;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.config.style.PonyStyleRegistry;
@@ -16,7 +16,7 @@ import top.elysianherd.magicaland.client.render.ManePalette;
 public final class PreviewGeometryBoundsTest {
     private static int checks;
     public static void main(String[] args) throws Exception {
-        Model raw = JsonUtil.GEO_GSON.fromJson(Files.readString(Path.of(args[0])), Model.class);
+        Model raw = KeyFramesAdapter.GEO_GSON.fromJson(Files.readString(Path.of(args[0])), Model.class);
         var worldModel = BakedModelFactory.DEFAULT_FACTORY.constructGeoModel(GeometryTree.fromModel(raw));
         PreviewGeometryBounds.setBase(worldModel);
         var config = ModelConfig.sanitize(new ModelConfig());

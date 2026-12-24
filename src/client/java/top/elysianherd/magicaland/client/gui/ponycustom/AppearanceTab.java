@@ -12,7 +12,7 @@ import top.elysianherd.magicaland.client.gui.ponycustom.PonyCustomPageContext.Pa
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 
 public final class AppearanceTab extends PressableWidget {
-    private static final Identifier ICONS = new Identifier("magicaland", "textures/gui/appearance_tabs.png");
+    private static final Identifier ICONS = Identifier.of("magicaland", "textures/gui/appearance_tabs.png");
     private static final int CELL = 112;
     private static final int SHEET = CELL * 3;
     private static final long MARK_INTERVAL_MS = 4_000L;
@@ -52,7 +52,7 @@ public final class AppearanceTab extends PressableWidget {
         appendDefaultNarrations(builder);
     }
 
-    @Override public void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
+    @Override public void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
         int left = getX() + (selected ? 0 : 2);
         int right = getX() + width;
         int y = getY();

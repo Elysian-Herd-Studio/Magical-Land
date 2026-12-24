@@ -26,7 +26,7 @@ Magical Land 提供小马模型、自定义、动画和外观同步；谐律扩�
 
 ## 独立构建与联合开发
 
-两仓使用 Gradle 9.4.1 wrapper、Loom 1.16.3，Java 输出仍为 17。请使用能运行这些开发工具的现代 JDK。以下是两个仓库的构建与联合调试步骤。
+主模组使用 Gradle 9.4.1 wrapper 和 Loom 1.16.3，Java 输出目标为 21。联合调试时，选择适配 Minecraft 1.21.1 和 Fabric 的谐律版本。
 
 Magical Land 仓库：
 

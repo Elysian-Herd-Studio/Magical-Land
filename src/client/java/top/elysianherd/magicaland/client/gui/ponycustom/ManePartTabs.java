@@ -32,7 +32,7 @@ public final class ManePartTabs extends ClickableWidget {
     }
 
     @Override
-    public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+    public void renderWidget(DrawContext draw, int mouseX, int mouseY, float delta) {
         initTabs();
         tabs.render(draw, mouseX, mouseY, active && visible,
                 (context, font, title, index, left, top, cellWidth, color) -> {

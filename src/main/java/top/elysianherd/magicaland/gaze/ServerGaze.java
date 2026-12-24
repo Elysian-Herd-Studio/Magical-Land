@@ -3,7 +3,7 @@ package top.elysianherd.magicaland.gaze;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
-import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.LivingEntity;
@@ -31,6 +31,7 @@ public final class ServerGaze {
     private ServerGaze() {}
 
     public static void register() {
+        PayloadTypeRegistry.playS2C().register(GazeMessage.ID, GazeMessage.CODEC);
         ServerTickEvents.END_SERVER_TICK.register(ServerGaze::tick);
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> states.clear());
         EntityTrackingEvents.START_TRACKING.register((tracked, observer) -> {
@@ -50,7 +51,7 @@ public final class ServerGaze {
         var active = new HashSet<UUID>();
         for (ServerPlayerEntity owner : server.getPlayerManager().getPlayerList()) {
             boolean sharedModel = NetworkHandler.playerModels.containsKey(owner.getUuid());
-            if (!sharedModel && !ServerPlayNetworking.canSend(owner, GazeMessage.CHANNEL)) continue;
+            if (!sharedModel && !ServerPlayNetworking.canSend(owner, GazeMessage.ID)) continue;
             active.add(owner.getUuid());
             State state = states.computeIfAbsent(owner.getUuid(), ignored -> new State());
             Identifier dimension = owner.getWorld().getRegistryKey().getValue();
@@ -78,10 +79,8 @@ public final class ServerGaze {
     }
 
     private static void send(ServerPlayerEntity observer, ServerPlayerEntity owner, LivingEntity target) {
-        if (!ServerPlayNetworking.canSend(observer, GazeMessage.CHANNEL)) return;
-        var buffer = PacketByteBufs.create();
-        new GazeMessage(owner.getUuid(), owner.getWorld().getRegistryKey().getValue(),
-                target == null ? -1 : target.getId(), target == null ? null : target.getUuid()).write(buffer);
-        ServerPlayNetworking.send(observer, GazeMessage.CHANNEL, buffer);
+        if (!ServerPlayNetworking.canSend(observer, GazeMessage.ID)) return;
+        ServerPlayNetworking.send(observer, new GazeMessage(owner.getUuid(), owner.getWorld().getRegistryKey().getValue(),
+                target == null ? -1 : target.getId(), target == null ? null : target.getUuid()));
     }
 }

@@ -8,8 +8,8 @@ import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.loading.json.raw.Model;
 import software.bernie.geckolib.loading.object.BakedModelFactory;
 import software.bernie.geckolib.loading.object.GeometryTree;
-import software.bernie.geckolib.util.JsonUtil;
-import software.bernie.geckolib.util.RenderUtils;
+import software.bernie.geckolib.loading.json.typeadapter.KeyFramesAdapter;
+import software.bernie.geckolib.util.RenderUtil;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.config.style.PonyStyleRegistry;
@@ -19,7 +19,7 @@ public final class ManeMirrorPreviewTest {
     private static int checks;
     public static void main(String[] args) throws Exception {
         Path repo = Path.of(args[0]);
-        Model raw = JsonUtil.GEO_GSON.fromJson(Files.readString(repo.resolve("src/main/resources/assets/magicaland/geo/mare_geo.json")), Model.class);
+        Model raw = KeyFramesAdapter.GEO_GSON.fromJson(Files.readString(repo.resolve("src/main/resources/assets/magicaland/geo/mare_geo.json")), Model.class);
         PreviewGeometryBounds.setBase(BakedModelFactory.DEFAULT_FACTORY.constructGeoModel(GeometryTree.fromModel(raw)));
         for (PonyStylePart part : new PonyStylePart[] {PonyStylePart.FRONT_MANE, PonyStylePart.BACK_MANE, PonyStylePart.TAIL}) {
             int changedBounds = 0;
@@ -69,11 +69,11 @@ public final class ManeMirrorPreviewTest {
         boolean mirrored = mirror || ManeMirror.rootEnabled(config, bone.getName());
         stack.push();
         try {
-            RenderUtils.prepMatrixForBone(stack, bone);
+            RenderUtil.prepMatrixForBone(stack, bone);
             if (PreviewGeometryBounds.visible(bone, config, part)) for (var cube : bone.getCubes()) {
                 stack.push();
                 try {
-                    RenderUtils.translateToPivotPoint(stack, cube); RenderUtils.rotateMatrixAroundCube(stack, cube); RenderUtils.translateAwayFromPivotPoint(stack, cube);
+                    RenderUtil.translateToPivotPoint(stack, cube); RenderUtil.rotateMatrixAroundCube(stack, cube); RenderUtil.translateAwayFromPivotPoint(stack, cube);
                     for (var quad : cube.quads()) if (quad != null) for (var v : quad.vertices()) {
                         Vector3f p = stack.peek().getPositionMatrix().transformPosition(new Vector3f(v.position()));
                         if (mirrored) p.x = -p.x;

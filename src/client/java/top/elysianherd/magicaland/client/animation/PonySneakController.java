@@ -4,11 +4,10 @@ import java.util.Map;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.entity.LivingEntity;
 import top.elysianherd.magicaland.client.sound.PonyHoofCadence;
-import software.bernie.geckolib.core.animatable.GeoAnimatable;
-import software.bernie.geckolib.core.animatable.model.CoreGeoBone;
-import software.bernie.geckolib.core.animatable.model.CoreGeoModel;
-import software.bernie.geckolib.core.animation.AnimationState;
-import software.bernie.geckolib.core.state.BoneSnapshot;
+import software.bernie.geckolib.animatable.GeoAnimatable;
+import software.bernie.geckolib.model.GeoModel;
+import software.bernie.geckolib.animation.AnimationState;
+import software.bernie.geckolib.animation.state.BoneSnapshot;
 import software.bernie.geckolib.cache.object.GeoBone;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 
@@ -26,7 +25,7 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
     private PonyDirectionalGait.Motion motion;
     private double previousTick = Double.NaN, playbackTick, playbackSpeed = 1;
     private PhaseObserver phaseObserver;
-    private Map<String, CoreGeoBone> processingBones;
+    private Map<String, GeoBone> processingBones;
     private Map<String, BoneSnapshot> processingSnapshots;
 
     @FunctionalInterface
@@ -83,7 +82,7 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
 
     public void normalizeRootYawForTransition() {
         if (processingBones == null || processingSnapshots == null) return;
-        CoreGeoBone root = processingBones.get("Root");
+        GeoBone root = processingBones.get("Root");
         if (root == null) return;
         BoneSnapshot initial = root.getInitialSnapshot();
         float rest = initial == null ? 0 : initial.getRotY();
@@ -96,7 +95,8 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
     public void normalizeWaveRotationsForTransition() {
         if (processingBones == null || processingSnapshots == null) return;
         for (String name : new String[] {"LForeLeg", "RForeLeg", "LHindLeg", "RHindLeg"}) {
-            if (!(processingBones.get(name) instanceof GeoBone bone)) continue;
+            GeoBone bone = processingBones.get(name);
+            if (bone == null) continue;
             // 退场读取本玩家的上一帧快照。
             var rotation = PonyEmotePose.localRotation(bone, processingSnapshots);
             if (!rotation.isFinite()) continue;
@@ -117,7 +117,7 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
     }
 
     @Override
-    public void process(CoreGeoModel<T> model, AnimationState<T> state, Map<String, CoreGeoBone> bones,
+    public void process(GeoModel<T> model, AnimationState<T> state, Map<String, GeoBone> bones,
                         Map<String, BoneSnapshot> snapshots, double tick, boolean crashOnMissingBone) {
         motion = null;
         air = null;
@@ -138,7 +138,7 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
             double elapsed = playbackTick - tickOffset;
             if (length > 0 && elapsed >= length) tickOffset += Math.floor(elapsed / length) * length;
         }
-        Map<String, CoreGeoBone> previousBones = processingBones;
+        Map<String, GeoBone> previousBones = processingBones;
         Map<String, BoneSnapshot> previousSnapshots = processingSnapshots;
         processingBones = bones;
         processingSnapshots = snapshots;

@@ -12,7 +12,6 @@ import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallbac
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.Framebuffer;
-import net.minecraft.client.gl.GlBlendState;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.gl.SimpleFramebuffer;
 import net.minecraft.client.render.BufferBuilder;
@@ -32,7 +31,7 @@ import org.lwjgl.opengl.GL30;
 public final class BodyFlightAura {
     static final int MAX_CAPTURES = 24, MAX_VERTICES = 65536, MAX_EDGE = 1024;
     private static final List<Capture> PENDING = new ArrayList<>();
-    private static final BufferBuilder BUFFER = new BufferBuilder(65536);
+    private static final EffectBuffer BUFFER = new EffectBuffer(65536);
     private static ShaderProgram maskShader, softenShader, compositeShader;
     private static Framebuffer mask, scene, glow;
     private static boolean initialized, accepting, disabled;
@@ -46,9 +45,9 @@ public final class BodyFlightAura {
         CoreShaderRegistrationCallback.EVENT.register(context -> {
             release();
             disabled = false;
-            context.register(id("body_aura_mask"), VertexFormats.POSITION_COLOR_TEXTURE, shader -> maskShader = shader);
-            context.register(id("body_aura_soften"), VertexFormats.POSITION_COLOR_TEXTURE, shader -> softenShader = shader);
-            context.register(id("body_aura_composite"), VertexFormats.POSITION_COLOR_TEXTURE, shader -> compositeShader = shader);
+            context.register(id("body_aura_mask"), VertexFormats.POSITION_TEXTURE_COLOR, shader -> maskShader = shader);
+            context.register(id("body_aura_soften"), VertexFormats.POSITION_TEXTURE_COLOR, shader -> softenShader = shader);
+            context.register(id("body_aura_composite"), VertexFormats.POSITION_TEXTURE_COLOR, shader -> compositeShader = shader);
         });
         WorldRenderEvents.START.register(context -> {
             clear();
@@ -68,7 +67,7 @@ public final class BodyFlightAura {
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> release());
     }
 
-    private static Identifier id(String name) { return new Identifier("magicaland", name); }
+    private static Identifier id(String name) { return Identifier.of("magicaland", name); }
 
     private static void drawWorld(boolean fabulous) {
         try { if (!disabled) draw(fabulous); }
@@ -107,9 +106,9 @@ public final class BodyFlightAura {
             List<Vertex> target = batches.computeIfAbsent(texture, ignored -> new ArrayList<>());
             return new VertexConsumer() {
                 private float x, y, z, u, v, alpha = 1;
-                @Override public VertexConsumer vertex(double x, double y, double z) {
+                @Override public VertexConsumer vertex(float x, float y, float z) {
                     original.vertex(x, y, z);
-                    this.x = (float) x; this.y = (float) y; this.z = (float) z;
+                    this.x = x; this.y = y; this.z = z;
                     return this;
                 }
                 @Override public VertexConsumer color(int r, int g, int b, int a) {
@@ -120,16 +119,12 @@ public final class BodyFlightAura {
                 }
                 @Override public VertexConsumer overlay(int u, int v) { original.overlay(u, v); return this; }
                 @Override public VertexConsumer light(int u, int v) { original.light(u, v); return this; }
-                @Override public VertexConsumer normal(float x, float y, float z) { original.normal(x, y, z); return this; }
-                @Override public void fixedColor(int r, int g, int b, int a) {
-                    original.fixedColor(r, g, b, a); alpha = a / 255f;
-                }
-                @Override public void unfixColor() { original.unfixColor(); alpha = 1; }
-                @Override public void next() {
-                    original.next();
-                    if (finished || !accepting || vertices >= MAX_VERTICES) return;
+                @Override public VertexConsumer normal(float nx, float ny, float nz) {
+                    original.normal(nx, ny, nz);
+                    if (finished || !accepting || vertices >= MAX_VERTICES) return this;
                     target.add(new Vertex(x, y, z, u, v, alpha));
                     vertices++;
+                    return this;
                 }
             };
         }
@@ -178,24 +173,24 @@ public final class BodyFlightAura {
             RenderSystem.setShader(() -> maskShader);
             var viewStack = RenderSystem.getModelViewStack();
             for (Capture capture : PENDING) {
-                viewStack.peek().getPositionMatrix().set(capture.view);
+                viewStack.set(capture.view);
                 RenderSystem.applyModelViewMatrix();
                 RenderSystem.setProjectionMatrix(capture.projection, RenderSystem.getVertexSorting());
                 for (var batch : capture.batches.entrySet()) {
                     RenderSystem.setShaderTexture(0, batch.getKey());
-                    BUFFER.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR_TEXTURE);
+                    var buffer = new BufferBuilder(BUFFER, VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
                     List<Vertex> data = batch.getValue();
                     for (int index = 0; index + 3 < data.size(); index += 4) {
                         if (!data.get(index).finite() || !data.get(index + 1).finite()
                                 || !data.get(index + 2).finite() || !data.get(index + 3).finite()) continue;
                         for (int corner = 0; corner < 4; corner++) {
                             Vertex vertex = data.get(index + corner);
-                            BUFFER.vertex(vertex.x, vertex.y, vertex.z)
-                                    .color(capture.red, capture.green, capture.blue, capture.progress * vertex.alpha)
-                                    .texture(vertex.u, vertex.v).next();
+                            buffer.vertex(vertex.x, vertex.y, vertex.z)
+                                    .texture(vertex.u, vertex.v)
+                                    .color(capture.red, capture.green, capture.blue, capture.progress * vertex.alpha);
                         }
                     }
-                    submit();
+                    submit(buffer);
                 }
             }
             glow.setClearColor(0, 0, 0, 0);
@@ -225,26 +220,22 @@ public final class BodyFlightAura {
             RenderSystem.setShader(() -> compositeShader);
             screen();
         } finally {
-            if (BUFFER.isBuilding()) {
-                var unfinished = BUFFER.endNullable();
-                if (unfinished != null) unfinished.release();
-            }
-            BUFFER.clear();
+            BUFFER.discard();
         }
     }
 
-    private static void submit() {
-        var built = BUFFER.endNullable();
+    private static void submit(BufferBuilder buffer) {
+        var built = buffer.endNullable();
         if (built != null) BufferRenderer.drawWithGlobalProgram(built);
     }
 
     private static void screen() {
-        BUFFER.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR_TEXTURE);
-        BUFFER.vertex(-1, -1, 0).color(255, 255, 255, 255).texture(0, 0).next();
-        BUFFER.vertex(1, -1, 0).color(255, 255, 255, 255).texture(1, 0).next();
-        BUFFER.vertex(1, 1, 0).color(255, 255, 255, 255).texture(1, 1).next();
-        BUFFER.vertex(-1, 1, 0).color(255, 255, 255, 255).texture(0, 1).next();
-        submit();
+        var buffer = new BufferBuilder(BUFFER, VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
+        buffer.vertex(-1, -1, 0).texture(0, 0).color(255, 255, 255, 255);
+        buffer.vertex(1, -1, 0).texture(1, 0).color(255, 255, 255, 255);
+        buffer.vertex(1, 1, 0).texture(1, 1).color(255, 255, 255, 255);
+        buffer.vertex(-1, 1, 0).texture(0, 1).color(255, 255, 255, 255);
+        submit(buffer);
     }
 
     static int[] targetSize(int width, int height) {
@@ -290,7 +281,6 @@ public final class BodyFlightAura {
         private final int sourceAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA), destAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
         private final int equation = GL11.glGetInteger(GL20.GL_BLEND_EQUATION_RGB);
         private final int alphaEquation = GL11.glGetInteger(GL20.GL_BLEND_EQUATION_ALPHA);
-        private final GlBlendState blendState = GlBlendState.activeBlendState;
         private final int activeTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         private final int program = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
         private final int[] textures = {RenderSystem.getShaderTexture(0), RenderSystem.getShaderTexture(1), RenderSystem.getShaderTexture(2)};
@@ -313,11 +303,11 @@ public final class BodyFlightAura {
                 bindings[i] = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
             }
             RenderSystem.activeTexture(activeTexture);
-            RenderSystem.getModelViewStack().push();
+            RenderSystem.getModelViewStack().pushMatrix();
         }
 
         @Override public void close() {
-            RenderSystem.getModelViewStack().pop();
+            RenderSystem.getModelViewStack().popMatrix();
             RenderSystem.applyModelViewMatrix();
             RenderSystem.setProjectionMatrix(projection, sorting);
             RenderSystem.setShaderColor(color[0], color[1], color[2], color[3]);
@@ -342,8 +332,6 @@ public final class BodyFlightAura {
             RenderSystem.blendEquation(equation);
             if (alphaEquation != equation) GL20.glBlendEquationSeparate(equation, alphaEquation);
             if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
-            // 着色器另有混色缓存；只还原 GL 会让原版暗角改成不透明覆盖。
-            GlBlendState.activeBlendState = blendState;
             RenderSystem.colorMask(colorWrite[0], colorWrite[1], colorWrite[2], colorWrite[3]);
             RenderSystem.clearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
             RenderSystem.clearDepth(clearDepth);

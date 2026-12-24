@@ -14,7 +14,7 @@ import org.joml.Vector3f;
 import software.bernie.geckolib.cache.GeckoLibCache;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.util.RenderUtils;
+import software.bernie.geckolib.util.RenderUtil;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
@@ -24,7 +24,7 @@ import top.elysianherd.magicaland.client.render.ManeMirror;
 
 /** 私有静止骨骼；坐标不包含 GeoObjectRenderer 的 (.5,.51,.5) 平移。 */
 public final class PreviewGeometryBounds {
-    private static final Identifier SOURCE = new Identifier("magicaland", "geo/mare_geo.json");
+    private static final Identifier SOURCE = Identifier.of("magicaland", "geo/mare.geo.json");
     private static final Set<String> HIDDEN = Set.of("Smeile", "Style03Smile", "ScrunchedEyes", "Angry",
             "close", "shut", "magic", "Hat", "Dress", "TailDecorate", "Opend");
     private static final Set<String> HEAD = Set.of("Head", "Neck", "LeftEar", "RightEar", "Nose");
@@ -84,7 +84,7 @@ public final class PreviewGeometryBounds {
         if (rig == null && !initialized) {
             initialized = true;
             ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-                @Override public Identifier getFabricId() { return new Identifier("magicaland", "preview_geometry"); }
+                @Override public Identifier getFabricId() { return Identifier.of("magicaland", "preview_geometry"); }
                 @Override public void reload(ResourceManager manager) { clear(); }
             });
         }
@@ -143,13 +143,13 @@ public final class PreviewGeometryBounds {
         stack.push();
         try {
             if (ManeMirror.rootEnabled(config, bone.getName())) ManeMirror.reflect(stack);
-            RenderUtils.prepMatrixForBone(stack, bone);
+            RenderUtil.prepMatrixForBone(stack, bone);
             if (included.test(bone)) for (var cube : bone.getCubes()) {
                 stack.push();
                 try {
-                    RenderUtils.translateToPivotPoint(stack, cube);
-                    RenderUtils.rotateMatrixAroundCube(stack, cube);
-                    RenderUtils.translateAwayFromPivotPoint(stack, cube);
+                    RenderUtil.translateToPivotPoint(stack, cube);
+                    RenderUtil.rotateMatrixAroundCube(stack, cube);
+                    RenderUtil.translateAwayFromPivotPoint(stack, cube);
                     for (var quad : cube.quads()) if (quad != null) for (var vertex : quad.vertices()) {
                         Vector3f point = stack.peek().getPositionMatrix().transformPosition(new Vector3f(vertex.position()));
                         found.add(point);

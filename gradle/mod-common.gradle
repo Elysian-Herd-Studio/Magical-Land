@@ -1,6 +1,5 @@
 repositories {
     maven { url 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/' }
-    maven { url 'https://maven.blamejared.com' }
     maven { url 'https://maven.terraformersmc.com/releases/' }
 }
 
@@ -15,22 +14,25 @@ tasks.named('processResources') {
     inputs.property 'version', project.version
     inputs.property 'minecraft_version', project.minecraft_version
     inputs.property 'loader_version', project.loader_version
+    inputs.property 'geckolib_version', project.geckolib_version
+    rename ~/^mare_geo\.json$/, 'mare.geo.json'
     filteringCharset = 'UTF-8'
     filesMatching('fabric.mod.json') {
         expand version: project.version,
                 minecraft_version: project.minecraft_version,
-                loader_version: project.loader_version
+                loader_version: project.loader_version,
+                geckolib_version: project.geckolib_version
     }
 }
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
-    options.release = 17
+    options.release = 21
 }
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
     withSourcesJar()
 }
 

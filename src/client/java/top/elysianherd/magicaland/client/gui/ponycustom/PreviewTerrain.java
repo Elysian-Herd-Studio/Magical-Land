@@ -8,8 +8,6 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.SnowyBlock;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.color.world.FoliageColors;
-import net.minecraft.client.color.world.GrassColors;
 import net.minecraft.client.gl.VertexBuffer;
 import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.GameRenderer;
@@ -17,10 +15,13 @@ import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.render.model.BakedModel;
 import net.minecraft.client.render.model.BakedQuad;
+import net.minecraft.client.util.BufferAllocator;
 import net.minecraft.screen.PlayerScreenHandler;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.random.Random;
+import net.minecraft.world.biome.FoliageColors;
+import net.minecraft.world.biome.GrassColors;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 
@@ -28,7 +29,6 @@ final class PreviewTerrain implements AutoCloseable {
     private static final int RADIUS = 26;
     private static final int SECTORS = 12;
     private static final double STEP = Math.PI * 2 / SECTORS;
-    private static final BufferBuilder BUILDER = new BufferBuilder(256 * 1024);
     private final VertexBuffer[] parts = new VertexBuffer[SECTORS + 1];
     private final boolean snow;
     private BakedModel source;
@@ -108,7 +108,7 @@ final class PreviewTerrain implements AutoCloseable {
                         case 1 -> Blocks.CORNFLOWER;
                         case 2 -> Blocks.DANDELION;
                         case 3 -> Blocks.OXEYE_DAISY;
-                        default -> Blocks.GRASS;
+                        default -> Blocks.SHORT_GRASS;
                     };
                     terrain.put(new BlockPos(x, y, z), flower.getDefaultState());
                 }
@@ -119,17 +119,17 @@ final class PreviewTerrain implements AutoCloseable {
             double r = i % 2 == 0 ? 10 : 17;
             tree(terrain, (int) Math.round(r * Math.cos(a)), (int) Math.round(r * Math.sin(a)), i % 3 == 1);
         }
-        try {
-            begin();
+        try (var storage = new BufferAllocator(256 * 1024)) {
+            var builder = begin(storage);
             var floor = snow ? Blocks.SNOW_BLOCK.getDefaultState() : grass;
             for (int x = -RADIUS; x <= RADIUS; x++) {
                 for (int z = -RADIUS; z <= RADIUS; z++) {
-                    emit(floor, new BlockPos(x, -1, z), Direction.UP, random, 0);
+                    emit(builder, floor, new BlockPos(x, -1, z), Direction.UP, random, 0);
                 }
             }
-            upload(SECTORS);
+            upload(builder, SECTORS);
             for (int i = 0; i < SECTORS; i++) {
-                begin();
+                builder = begin(storage);
                 for (var entry : terrain.entrySet()) {
                     BlockPos pos = entry.getKey();
                     int sector = (int) Math.round(Math.atan2(pos.getZ(), pos.getX()) / STEP);
@@ -141,18 +141,12 @@ final class PreviewTerrain implements AutoCloseable {
                         if (neighbor != null && (neighbor.isOf(Blocks.DIRT) || neighbor.isOf(Blocks.GRASS_BLOCK)
                                 || neighbor.isOf(Blocks.OAK_LOG) || neighbor.isOf(Blocks.BIRCH_LOG)
                                 || neighbor.isOf(Blocks.SPRUCE_LOG))) continue;
-                        emit(state, pos, direction, random, snow ? -.125f : 0);
+                        emit(builder, state, pos, direction, random, snow ? -.125f : 0);
                     }
-                    emit(state, pos, null, random, snow ? -.125f : 0);
+                    emit(builder, state, pos, null, random, snow ? -.125f : 0);
                 }
-                upload(i);
+                upload(builder, i);
             }
-        } finally {
-            if (BUILDER.isBuilding()) {
-                var unfinished = BUILDER.endNullable();
-                if (unfinished != null) unfinished.release();
-            }
-            BUILDER.clear();
         }
     }
 
@@ -179,24 +173,26 @@ final class PreviewTerrain implements AutoCloseable {
         for (int y = 0; y < (snow ? 5 : 4); y++) blocks.put(new BlockPos(x, ground + y, z), trunk);
     }
 
-    private static void begin() {
-        BUILDER.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
+    private static BufferBuilder begin(BufferAllocator storage) {
+        return new BufferBuilder(storage, VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
     }
 
-    private void upload(int i) {
+    private void upload(BufferBuilder builder, int i) {
+        var data = builder.endNullable();
+        if (data == null) return;
         var buffer = parts[i] = new VertexBuffer(VertexBuffer.Usage.STATIC);
         buffer.bind();
-        buffer.upload(BUILDER.end());
+        buffer.upload(data);
     }
 
-    private static void emit(BlockState state, BlockPos pos, Direction side, Random random, float lift) {
+    private static void emit(BufferBuilder builder, BlockState state, BlockPos pos, Direction side, Random random, float lift) {
         var client = MinecraftClient.getInstance();
         var model = client.getBlockRenderManager().getModel(state);
         random.setSeed(state.getRenderingSeed(pos));
         for (BakedQuad quad : model.getQuads(state, side, random)) {
             int rgb = 0xFFFFFF;
             if (quad.hasColor()) {
-                if (state.isOf(Blocks.GRASS_BLOCK) || state.isOf(Blocks.GRASS)) rgb = GrassColors.getColor(.8, .4);
+                if (state.isOf(Blocks.GRASS_BLOCK) || state.isOf(Blocks.SHORT_GRASS)) rgb = GrassColors.getColor(.8, .4);
                 else if (state.isOf(Blocks.OAK_LEAVES)) rgb = FoliageColors.getColor(.8, .4);
                 else rgb = client.getBlockColors().getColor(state, null, null, quad.getColorIndex());
             }
@@ -214,8 +210,8 @@ final class PreviewTerrain implements AutoCloseable {
                 float z = Float.intBitsToFloat(vertices[i + 2]) + pos.getZ() - .5f;
                 float u = Float.intBitsToFloat(vertices[i + 4]);
                 float v = Float.intBitsToFloat(vertices[i + 5]);
-                BUILDER.vertex(x, y, z).texture(u, v)
-                       .color((int) ((rgb >> 16 & 255) * shade), (int) ((rgb >> 8 & 255) * shade), (int) ((rgb & 255) * shade), 255).next();
+                builder.vertex(x, y, z).texture(u, v)
+                       .color((int) ((rgb >> 16 & 255) * shade), (int) ((rgb >> 8 & 255) * shade), (int) ((rgb & 255) * shade), 255);
             }
         }
     }

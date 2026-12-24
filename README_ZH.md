@@ -35,11 +35,12 @@
 
 ## 安装与使用
 
-当前开发版本为 **0.3.6**，适用于 **Minecraft Java 1.20.1 / Fabric**。需要以下依赖：
+本分支适用于 **Minecraft Java 版 1.21.1**，使用 **Fabric** 加载器。当前开发版本为 `0.3.6+fabric.1.21.1`。
 
-- Fabric Loader **0.19.1 或更高版本**；
-- 适配 Minecraft 1.20.1 的 **Fabric API**；
-- 适配 Minecraft 1.20.1 的 **GeckoLib 4.7 或更高版本**。
+- **Java 21** 或更高版本
+- **Fabric Loader 0.19.1** 或更高版本
+- 适配 Minecraft 1.21.1 的 **Fabric API**
+- 适配 Minecraft 1.21.1 Fabric 的 **GeckoLib 4.x**，最低版本为 **4.9.6**
 
 从 [Releases](https://github.com/Elysian-Herd-Studio/Magical-Land/releases) 获取安装文件，将模组和依赖的 JAR 放进游戏的 `mods` 文件夹。由旧一体包升级时，先移除旧包，再安装新版。
 

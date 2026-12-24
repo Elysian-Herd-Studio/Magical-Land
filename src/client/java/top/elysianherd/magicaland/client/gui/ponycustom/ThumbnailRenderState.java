@@ -3,7 +3,6 @@ package top.elysianherd.magicaland.client.gui.ponycustom;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
-import net.minecraft.client.gl.GlBlendState;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.render.BufferRenderer;
 import org.joml.Matrix4f;
@@ -67,9 +66,6 @@ final class ThumbnailRenderState implements AutoCloseable {
         RenderSystem.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
         GlStateManager._scissorBox(scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3]);
         if (scissor) GlStateManager._enableScissorTest(); else GlStateManager._disableScissorTest();
-        // 同时恢复 shader 的混合状态缓存；仅调用 defaultBlendFunc 并不等价。
-        new GlBlendState().enable();
-        if (blend) new GlBlendState(srcRgb, dstRgb, srcAlpha, dstAlpha, equationRgb).enable();
         if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
         RenderSystem.blendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
         GL20.glBlendEquationSeparate(equationRgb, equationAlpha);

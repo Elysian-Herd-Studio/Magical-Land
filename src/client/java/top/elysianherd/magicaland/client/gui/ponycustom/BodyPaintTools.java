@@ -84,7 +84,6 @@ public final class BodyPaintTools {
     public boolean protectMark() { return options[3]; }
     public boolean isPopupOpen() { return popup != null; }
     public boolean isTyping() { return popup == Button.PALETTE && palette.isTyping(); }
-    public void tick() { if (popup == Button.PALETTE) palette.tick(); }
 
     public boolean closePopup() {
         if (popup == null) return false;

@@ -64,7 +64,6 @@ final class PaintPalette {
     }
 
     boolean isTyping() { return hex.isFocused(); }
-    void tick() { hex.tick(); }
     void keyPressed(int key, int modifiers) { hex.keyPressed(key, 0, modifiers); }
     boolean charTyped(char chr, int modifiers) { return hex.charTyped(chr, modifiers); }
     void release() { drag = null; }
@@ -74,7 +73,7 @@ final class PaintPalette {
             boolean focused = isTyping();
             hex.setFocused(true);
             hex.mouseClicked(x, y, button);
-            if (!focused) { hex.setCursorToEnd(); hex.setSelectionEnd(0); }
+            if (!focused) { hex.setCursorToEnd(false); hex.setSelectionEnd(0); }
             return false;
         }
         if (isTyping()) updateHex(Color.HSBtoRGB(hsv[0], hsv[1], hsv[2]));

@@ -132,13 +132,13 @@ public final class BodyPaintSurface {
     }
 
     void emit(GeoQuad quad, Matrix4f matrix, Vector3f normal, VertexConsumer buffer, int light, int overlay,
-            float red, float green, float blue, float alpha) {
+            int packedColor) {
         Vector3f p = new Vector3f();
         for (var vertex : quad.vertices()) {
             matrix.transformPosition(vertex.position(), p);
             float u = offset % SIZE + (vertex.texU() - u0 < du * .5f ? .001f : width - .001f);
             float v = offset / SIZE + (vertex.texV() - v0 < dv * .5f ? .001f : height - .001f);
-            buffer.vertex(p.x, p.y, p.z, red, green, blue, alpha, u / SIZE, v / SIZE, overlay, light,
+            buffer.vertex(p.x, p.y, p.z, packedColor, u / SIZE, v / SIZE, overlay, light,
                     normal.x, normal.y, normal.z);
         }
     }

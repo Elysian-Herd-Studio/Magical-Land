@@ -26,7 +26,7 @@ final class PonyArmorTextures {
         if (initialized) return;
         initialized = true;
         ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-            @Override public Identifier getFabricId() { return new Identifier("magicaland", "armor_colors"); }
+            @Override public Identifier getFabricId() { return Identifier.of("magicaland", "armor_colors"); }
             @Override public void reload(ResourceManager manager) { MinecraftClient.getInstance().execute(PonyArmorTextures::clear); }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());

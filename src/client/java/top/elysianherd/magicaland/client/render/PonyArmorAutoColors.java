@@ -17,9 +17,9 @@ import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.model.BakedModel;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.item.ArmorItem;
-import net.minecraft.item.DyeableItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.resource.ResourceManager;
@@ -30,8 +30,8 @@ import org.slf4j.LoggerFactory;
 
 /** 未适配的盔甲保留自己的配色，借用小马盔甲的形状和手绘明暗。 */
 final class PonyArmorAutoColors {
-    private static final Identifier DEFINITION = new Identifier("magicaland", "textures/armor/templates/metal.json");
-    static final Identifier FALLBACK = new Identifier("magicaland", "textures/armor/iron.png");
+    private static final Identifier DEFINITION = Identifier.of("magicaland", "textures/armor/templates/metal.json");
+    static final Identifier FALLBACK = Identifier.of("magicaland", "textures/armor/iron.png");
     private static final Logger LOGGER = LoggerFactory.getLogger("Magical-Land/Armor");
     private static final int MAX_ENTRIES = 256, MAX_WORK_PER_TICK = 8;
     private static final long MAX_BYTES = 16L * 1024 * 1024;
@@ -49,7 +49,7 @@ final class PonyArmorAutoColors {
         if (initialized) return;
         initialized = true;
         ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
-            @Override public Identifier getFabricId() { return new Identifier("magicaland", "armor_auto_colors"); }
+            @Override public Identifier getFabricId() { return Identifier.of("magicaland", "armor_auto_colors"); }
             @Override public void reload(ResourceManager manager) { MinecraftClient.getInstance().execute(PonyArmorAutoColors::clear); }
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -91,8 +91,9 @@ final class PonyArmorAutoColors {
                 }
             }
             ArmorPalette.Palette palette = source.palette;
-            if (armor instanceof DyeableItem dyeable && dyeable.hasColor(stack)) {
-                int dye = dyeable.getColor(stack) & 0xFFFFFF;
+            var dyedColor = stack.get(DataComponentTypes.DYED_COLOR);
+            if (dyedColor != null) {
+                int dye = dyedColor.rgb() & 0xFFFFFF;
                 palette = new ArmorPalette.Palette(dye,
                         palette == null || palette.accent() == palette.body() ? dye : palette.accent());
             }

@@ -10,24 +10,24 @@ public final class CustomizationList extends SettingsList {
     private final CustomizationLayout.Rect bounds;
 
     public CustomizationList(MinecraftClient client, CustomizationLayout.Rect bounds) {
-        super(client, bounds.width(), client.getWindow().getScaledHeight(), bounds.y() + 4, bounds.bottom() - 4, 24);
+        super(client, bounds.width(), bounds.y() + 4, bounds.bottom() - 4, 24);
         this.bounds = bounds;
-        setLeftPos(bounds.x());
+        setX(bounds.x());
     }
 
-    @Override public int getRowLeft() { return left + 6; }
-    @Override protected int getScrollbarPositionX() { return left + width - 10; }
+    @Override public int getRowLeft() { return getX() + 6; }
+    @Override protected int getScrollbarX() { return getRight() - 10; }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
         for (Entry entry : children()) {
             if (entry.widget instanceof ColorPicker picker) picker.setExternalOverlay(true);
             if (entry.widget instanceof StyleGridWidget grid) grid.setViewport(bounds.y(), bounds.bottom());
             if (entry.widget instanceof PixelCanvasWidget canvas) canvas.setViewport(bounds.y(), bounds.bottom());
         }
-        EditorStyle.enablePanelScissor(context, bounds.x(), top, bounds.right(), bottom);
+        EditorStyle.enablePanelScissor(context, bounds.x(), getY(), bounds.right(), getBottom());
         try {
-            super.render(context, mouseX, mouseY, delta);
+            super.renderWidget(context, mouseX, mouseY, delta);
         } finally {
             context.disableScissor();
         }
@@ -45,8 +45,8 @@ public final class CustomizationList extends SettingsList {
     }
 
     @Override
-    public boolean mouseScrolled(double x, double y, double amount) {
+    public boolean mouseScrolled(double x, double y, double horizontal, double amount) {
         if (!bounds.contains(x, y) || ColorPicker.openPicker != null) return false;
-        return super.mouseScrolled(x, y, amount);
+        return super.mouseScrolled(x, y, horizontal, amount);
     }
 }

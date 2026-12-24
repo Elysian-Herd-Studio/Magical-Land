@@ -98,7 +98,7 @@ public final class ModelGridWidget extends ClickableWidget {
     }
 
     @Override
-    public void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
         var font = MinecraftClient.getInstance().textRenderer;
         int hovered = active ? indexAt(mouseX, mouseY) : -1;
         int selected = selectedIndex();
@@ -176,7 +176,7 @@ public final class ModelGridWidget extends ClickableWidget {
     }
 
     @Override
-    public boolean mouseScrolled(double x, double y, double amount) {
+    public boolean mouseScrolled(double x, double y, double horizontal, double amount) {
         lastClick = -1;
         if (!active || !visible || !isMouseOver(x, y)) return false;
         restoreScrollAmount(scroll - amount * 28);

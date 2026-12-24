@@ -63,7 +63,7 @@ final class CoatPatternRow extends ClickableWidget {
     }
 
     @Override
-    public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+    public void renderWidget(DrawContext draw, int mouseX, int mouseY, float delta) {
         var font = MinecraftClient.getInstance().textRenderer;
         for (int i = 0; i < count; i++) {
             String name = OPTIONS[i];

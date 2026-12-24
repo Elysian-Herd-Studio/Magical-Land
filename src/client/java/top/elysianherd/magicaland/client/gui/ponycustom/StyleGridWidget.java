@@ -64,7 +64,7 @@ public final class StyleGridWidget extends ClickableWidget {
     }
 
     @Override
-    public void renderButton(DrawContext draw, int mouseX, int mouseY, float delta) {
+    public void renderWidget(DrawContext draw, int mouseX, int mouseY, float delta) {
         int hovered = mouseY >= viewportTop && mouseY < viewportBottom
                 ? layout.indexAt(mouseX - getX(), mouseY - getY()) : -1;
         int selected = indexOf(selectedId.get());

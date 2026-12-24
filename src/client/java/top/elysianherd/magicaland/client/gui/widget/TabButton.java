@@ -31,7 +31,7 @@ public class TabButton extends PressableWidget {
     }
 
     @Override
-    public void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
         boolean hovered = this.isHovered();
         boolean isSelected = !this.active;
 

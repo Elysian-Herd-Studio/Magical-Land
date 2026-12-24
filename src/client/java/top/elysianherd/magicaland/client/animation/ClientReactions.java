@@ -24,20 +24,10 @@ public final class ClientReactions {
     private ClientReactions() {}
 
     public static void register() {
-        ClientPlayNetworking.registerGlobalReceiver(FoodReaction.CHANNEL, (client, handler, buf, sender) -> {
-            int id;
-            FoodReaction event;
-            try {
-                id = buf.readVarInt();
-                event = buf.readEnumConstant(FoodReaction.class);
-            } catch (RuntimeException ignored) {
-                return;
-            }
-            client.execute(() -> {
-                if (client.world == null || client.getNetworkHandler() != handler
-                        || !(client.world.getEntityById(id) instanceof AbstractClientPlayerEntity player)) return;
-                state(player).receive(event, player.age);
-            });
+        ClientPlayNetworking.registerGlobalReceiver(FoodReaction.Payload.ID, (payload, context) -> {
+            var world = context.client().world;
+            if (world == null || !(world.getEntityById(payload.entityId()) instanceof AbstractClientPlayerEntity player)) return;
+            state(player).receive(payload.event(), player.age);
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> STATES.clear());
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

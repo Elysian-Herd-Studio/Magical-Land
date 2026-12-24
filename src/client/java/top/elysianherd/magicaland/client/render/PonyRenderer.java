@@ -6,14 +6,15 @@ import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.ColorHelper;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.cache.object.GeoQuad;
-import software.bernie.geckolib.core.object.Color;
 import software.bernie.geckolib.renderer.GeoObjectRenderer;
-import software.bernie.geckolib.util.RenderUtils;
+import software.bernie.geckolib.util.Color;
+import software.bernie.geckolib.util.RenderUtil;
 import top.elysianherd.magicaland.api.client.AppearanceOverrides;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
@@ -36,7 +37,7 @@ import top.elysianherd.magicaland.client.model.PonyPreviewAnimatable;
 
 public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
 
-    private static final Identifier PONY_BASE = new Identifier("magicaland", "textures/entity/base.png");
+    private static final Identifier PONY_BASE = Identifier.of("magicaland", "textures/entity/base.png");
     private final GeckoPlayerModel ponyModel;
 
     private ModelConfig overrideConfig = null;
@@ -99,8 +100,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         boolean magicUse = gazeFrame != null && config != null && config.showHorn && player != null
                 && player.isAlive() && !player.isInvisible() && !player.isSpectator() && !player.isSleeping();
         if (magicUse) {
-            var use = PonyHeldItems.consumption(player.isUsingItem(), player.getActiveHand(), player.getActiveItem(),
-                    player.getItemUseTimeLeft(), partialTick);
+            var use = PonyHeldItems.consumption(player, partialTick);
             magicConsumption.update(player.age + (double) partialTick, use, true,
                     player.getMainHandStack().isEmpty() ? null : player.getMainHandStack().getItem(),
                     player.getOffHandStack().isEmpty() ? null : player.getOffHandStack().getItem());
@@ -249,7 +249,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
             VertexConsumerProvider bufferSource, VertexConsumer buffer,
             boolean isReRender, float partialTick,
             int packedLight, int packedOverlay,
-            float red, float green, float blue, float alpha) {
+            int packedColor) {
 
         if (ManeDye.retiredOverlay(bone.getName())) return;
         if (hidePaintMane && ManePalette.partForBone(bone.getName()) != null) return;
@@ -344,11 +344,11 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 if (body && !emote && !isReRender && heldItems.usesCarryPose())
                     carry = prepareCarry(poseStack, bone, animatable, partialTick);
                 super.renderRecursively(poseStack, animatable, bone, newRenderType, bufferSource, newBuffer, isReRender,
-                        partialTick, packedLight, packedOverlay, red, green, blue, alpha);
+                        partialTick, packedLight, packedOverlay, packedColor);
                 if (!isReRender && gazeFrame != null && "Head".equals(bone.getName()) && !bone.isHidden()) {
                     poseStack.push();
                     try {
-                        RenderUtils.prepMatrixForBone(poseStack, bone);
+                        RenderUtil.prepMatrixForBone(poseStack, bone);
                         magicMouthFrame = new Matrix4f(poseStack.peek().getPositionMatrix());
                     } finally { poseStack.pop(); }
                 }
@@ -369,7 +369,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                     MatrixStack auraPose = new MatrixStack();
                     auraPose.peek().getPositionMatrix().set(poseStack.peek().getPositionMatrix());
                     auraPose.peek().getNormalMatrix().set(poseStack.peek().getNormalMatrix());
-                    RenderUtils.prepMatrixForBone(auraPose, bone);
+                    RenderUtil.prepMatrixForBone(auraPose, bone);
                     float strength = flightFrame.magic() * PonyFlightVisuals.auraBrightness(player, partialTick);
                     auraCapture.draws.add(BodyMagicStars.capture(auraPose, bone, GlowingItem.getGlowColor(config),
                             player.age + (double) partialTick, player.getUuid().hashCode(), strength));
@@ -414,21 +414,21 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
 
     @Override
     public void createVerticesOfQuad(GeoQuad quad, Matrix4f matrix, Vector3f normal, VertexConsumer buffer,
-            int light, int overlay, float red, float green, float blue, float alpha) {
+            int light, int overlay, int packedColor) {
         if (emoteMark != null) emoteMark.include(quad, matrix);
         if (paintBone != null) {
             BodyPaintSurface surface = paintLayout.faces.get(quad);
             if (paintObserver != null) paintObserver.face(paintBone, quad, matrix, surface);
             if (paintTexture != null && surface != null) {
-                surface.emit(quad, matrix, normal, buffer, light, overlay, red, green, blue, alpha);
+                surface.emit(quad, matrix, normal, buffer, light, overlay, packedColor);
                 return;
             }
         }
         if (maneSurfaces != null && maneSurfaceTexture != null
-                && maneSurfaces.emit(quad, matrix, normal, buffer, light, overlay, red, green, blue, alpha,
+                && maneSurfaces.emit(quad, matrix, normal, buffer, light, overlay, packedColor,
                         mirroredMane, maneSurfaceTexture.slots(), maneSurfaceTexture.columns(), maneSurfaceTexture.rows())) return;
-        if (mirroredMane) ManeMirror.emitReversed(quad, matrix, normal, buffer, light, overlay, red, green, blue, alpha);
-        else super.createVerticesOfQuad(quad, matrix, normal, buffer, light, overlay, red, green, blue, alpha);
+        if (mirroredMane) ManeMirror.emitReversed(quad, matrix, normal, buffer, light, overlay, packedColor);
+        else super.createVerticesOfQuad(quad, matrix, normal, buffer, light, overlay, packedColor);
     }
 
     private SavedBone applyHeadDetail(GeoBone bone, GeckoPlayerAnimatable animatable, float partialTick) {
@@ -601,7 +601,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 for (GeoBone bone : path) {
                     // 眨眼隐藏父骨骼时保留已平滑的注视，不求逆退化矩阵。
                     if (Math.abs(bone.getScaleX() * bone.getScaleY() * bone.getScaleZ()) < 0.001f) return;
-                    RenderUtils.prepMatrixForBone(stack, bone);
+                    RenderUtil.prepMatrixForBone(stack, bone);
                 }
                 Vector3f center = new Vector3f(
                         (left.getPivotX() + right.getPivotX() - left.getPosX() - right.getPosX()) / 32f,
@@ -629,7 +629,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         try {
             for (GeoBone bone : path) {
                 if (Math.abs(bone.getScaleX() * bone.getScaleY() * bone.getScaleZ()) < .001f) return;
-                RenderUtils.prepMatrixForBone(stack, bone);
+                RenderUtil.prepMatrixForBone(stack, bone);
             }
             Vector3f center = new Vector3f(
                     (left.getPivotX() + right.getPivotX() - left.getPosX() - right.getPosX()) / 32f,
@@ -686,7 +686,8 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 for (var shell : hornGlow.shells(cube)) {
                     pose.push();
                     try {
-                        renderCube(pose, shell, glow, ignition, clock | 4 << 16, cr, cg, cb, 0.26f - layer++ * 0.09f);
+                        renderCube(pose, shell, glow, ignition, clock | 4 << 16,
+                                ColorHelper.Argb.fromFloats(0.26f - layer++ * 0.09f, cr, cg, cb));
                     } finally {
                         pose.pop();
                     }
@@ -700,9 +701,9 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
             VertexConsumer buffer, double ticks, int seed, float red, float green, float blue, int clock, float progress) {
         stack.push();
         try {
-            RenderUtils.translateToPivotPoint(stack, cube);
-            RenderUtils.rotateMatrixAroundCube(stack, cube);
-            RenderUtils.translateAwayFromPivotPoint(stack, cube);
+            RenderUtil.translateToPivotPoint(stack, cube);
+            RenderUtil.rotateMatrixAroundCube(stack, cube);
+            RenderUtil.translateAwayFromPivotPoint(stack, cube);
             Vector3f[] bounds = HornGlowGeometry.bounds(cube);
             Vector3f center = bounds[0].lerp(bounds[1], 0.5f, new Vector3f());
             center.y = bounds[0].y * 0.25f + bounds[1].y * 0.75f;
@@ -724,7 +725,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                     Vector3f point = new Vector3f(position).fma(x * star.radius(), right).fma(y * star.radius(), up);
                     buffer.vertex(point.x, point.y, point.z).color(red, green, blue, opacity)
                             .texture((x + 1) * 0.5f, (y + 1) * 0.5f).overlay(clock, 1).light(0xF000F0)
-                            .normal(normal.x, normal.y, normal.z).next();
+                            .normal(normal.x, normal.y, normal.z);
                 }
             }
         } finally {
@@ -735,11 +736,11 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
     @Override
     public void renderCubesOfBone(MatrixStack poseStack, GeoBone bone,
             VertexConsumer buffer, int packedLight, int packedOverlay,
-            float red, float green, float blue, float alpha) {
+            int packedColor) {
         if (paintLayout != null && (paintObserver != null || paintTexture != null)) paintBone = bone.getName();
         try {
             int overlay = reactionFlash ? OverlayTexture.getUv(0, true) : packedOverlay;
-            renderPart(poseStack, bone, buffer, packedLight, overlay, red, green, blue, alpha);
+            renderPart(poseStack, bone, buffer, packedLight, overlay, packedColor);
         } finally {
             paintBone = null;
         }
@@ -747,14 +748,14 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
 
     private void renderPart(MatrixStack poseStack, GeoBone bone,
             VertexConsumer buffer, int packedLight, int packedOverlay,
-            float red, float green, float blue, float alpha) {
+            int packedColor) {
         ModelConfig config = getEffectiveConfig();
         if (config == null) {
             if (eyeAperture == null)
-                super.renderCubesOfBone(poseStack, bone, buffer, packedLight, packedOverlay, red, green, blue, alpha);
+                super.renderCubesOfBone(poseStack, bone, buffer, packedLight, packedOverlay, packedColor);
             else if (!bone.isHidden()) for (var cube : bone.getCubes()) {
                 poseStack.push();
-                try { eyeAperture.cube(poseStack, cube, buffer, packedLight, packedOverlay, red, green, blue, alpha); }
+                try { eyeAperture.cube(poseStack, cube, buffer, packedLight, packedOverlay, packedColor); }
                 finally { poseStack.pop(); }
             }
             return;
@@ -770,13 +771,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         if (colorField == null) colorField = ManePalette.colorForBone(config, boneName);
 
         if (colorField != null && !usingPalette) {
-            int color = parseHexColor(colorField);
-            float cr = ((color >> 16) & 0xFF) / 255.0f;
-            float cg = ((color >> 8) & 0xFF) / 255.0f;
-            float cb = (color & 0xFF) / 255.0f;
-            red *= cr;
-            green *= cg;
-            blue *= cb;
+            packedColor = ColorHelper.Argb.mixColor(packedColor, 0xFF000000 | parseHexColor(colorField));
         }
 
         var wing = carry == null ? null : carry.wing(boneName);
@@ -788,7 +783,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 try {
                     var extra = wing.feather(boneName, index++);
                     if (extra != null) PonyCarryPose.multiply(poseStack, extra);
-                    renderCube(poseStack, cube, buffer, packedLight, packedOverlay, red, green, blue, alpha);
+                    renderCube(poseStack, cube, buffer, packedLight, packedOverlay, packedColor);
                 } finally { poseStack.pop(); }
             }
         } else if (eyeBuffers != null && EyeMaterials.isEyeBone(boneName)) {
@@ -799,8 +794,8 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                     poseStack.push();
                     try {
                         if (eyeAperture == null)
-                            renderCube(poseStack, cube, eyeBuffer, packedLight, packedOverlay, red, green, blue, alpha);
-                        else eyeAperture.cube(poseStack, cube, eyeBuffer, packedLight, packedOverlay, red, green, blue, alpha);
+                            renderCube(poseStack, cube, eyeBuffer, packedLight, packedOverlay, packedColor);
+                        else eyeAperture.cube(poseStack, cube, eyeBuffer, packedLight, packedOverlay, packedColor);
                     } finally {
                         poseStack.pop();
                     }
@@ -809,7 +804,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 eyeBuffers.getBuffer(eyeLayer);
             }
         } else {
-            super.renderCubesOfBone(poseStack, bone, buffer, packedLight, packedOverlay, red, green, blue, alpha);
+            super.renderCubesOfBone(poseStack, bone, buffer, packedLight, packedOverlay, packedColor);
         }
     }
 

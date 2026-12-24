@@ -1,11 +1,16 @@
 package top.elysianherd.magicaland.gaze;
 
 import net.minecraft.network.PacketByteBuf;
+import net.minecraft.network.codec.PacketCodec;
+import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.util.Identifier;
 import java.util.UUID;
 
-public record GazeMessage(UUID owner, Identifier dimension, int entityId, UUID target) {
-    public static final Identifier CHANNEL = new Identifier("magicaland", "gaze_v1");
+public record GazeMessage(UUID owner, Identifier dimension, int entityId, UUID target) implements CustomPayload {
+    public static final Id<GazeMessage> ID = new Id<>(Identifier.of("magicaland", "gaze_v1"));
+    static final PacketCodec<PacketByteBuf, GazeMessage> CODEC = PacketCodec.of(GazeMessage::write, GazeMessage::read);
+
+    @Override public Id<GazeMessage> getId() { return ID; }
 
     public GazeMessage {
         if (owner == null || dimension == null || dimension.toString().length() > 128
@@ -26,7 +31,7 @@ public record GazeMessage(UUID owner, Identifier dimension, int entityId, UUID t
 
     public static GazeMessage read(PacketByteBuf buffer) {
         UUID owner = buffer.readUuid();
-        Identifier dimension = new Identifier(buffer.readString(128));
+        Identifier dimension = Identifier.of(buffer.readString(128));
         boolean present = buffer.readBoolean();
         int entityId = present ? buffer.readVarInt() : -1;
         UUID target = present ? buffer.readUuid() : null;

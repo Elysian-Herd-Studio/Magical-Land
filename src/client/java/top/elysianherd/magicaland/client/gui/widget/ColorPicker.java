@@ -364,7 +364,7 @@ public class ColorPicker extends ClickableWidget {
     }
 
     @Override
-    public void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
         refreshAutomaticColor();
         renderMainButton(context, mouseX, mouseY);
         if (open && !externalOverlay) {
