@@ -29,7 +29,7 @@ final class PonyHeldItemPose implements AutoCloseable {
                     saved.ry + (frame.mainLeft() ? -yaw : yaw) + trident.headYawRadians(), saved.rz);
             return saved;
         }
-        if (!PonyFlightAnimations.isFrontLeg(name)) return null;
+        if (!PonyFlightAnimations.isFrontLeg(name) || PonyHeldItems.usesSeatedGrip(frame.player())) return null;
         boolean left = name.startsWith("L");
         float weight = left ? weights.left : weights.right;
         float cue = PonyFlightAnimations.isFrontUpper(name) ? (left ? weights.cue.leftPitch() : weights.cue.rightPitch()) : 0;

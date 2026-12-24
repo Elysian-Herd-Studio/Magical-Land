@@ -19,6 +19,7 @@ import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.ClientGaze;
 import top.elysianherd.magicaland.client.animation.ClientReactions;
+import top.elysianherd.magicaland.client.animation.ClientSleep;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.animation.PonyEmotePose;
@@ -290,7 +291,10 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 if (config == null || carry == null || !carry.scope(face, style)) {
                     var player = animatable.getPlayer();
                     if (config != null && player != null && !emote && worldFlightRender()
-                            && (face.reactionEyes(style, ClientReactions.frame(player, partialTick))
+                            && (animatable.minecartFrame() != null
+                            ? face.minecartEyes(style, animatable.minecartFrame(), "auto".equals(EmoteClient.expression(player)))
+                            : face.sleepEyes(style, ClientSleep.face(player, partialTick))
+                            || face.reactionEyes(style, ClientReactions.frame(player, partialTick))
                             || face.jumpEyes(style, ClientAirMotion.face(player, partialTick)))) {
                         gazeSmoother.reset();
                         turnGaze.reset();
@@ -393,6 +397,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         if (heldItems.flying() && heldItems.airItem().isEmpty() && meal.hand() == null) return null;
         var placement = PonyPlacementCue.sample(heldItems.player(), tick);
         if (!heldItems.flying() && meal.hand() == null && placement.hand() == null && heldItems.mainGrip() != PonyHeldItems.Grip.CARRY
+                && heldItems.offGrip() != PonyHeldItems.Grip.CARRY
                 && heldItems.mainGrip() != PonyHeldItems.Grip.WING && heldItems.offGrip() != PonyHeldItems.Grip.WING) return null;
         var model = getGeoModel();
         var neck = model.getBone("Neck").orElse(null);
@@ -427,6 +432,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
     }
 
     private SavedBone applyHeadDetail(GeoBone bone, GeckoPlayerAnimatable animatable, float partialTick) {
+        if (animatable.minecartFrame() != null) return null;
         String name = bone.getName();
         boolean ear = "LeftEar".equals(name) || "RightEar".equals(name);
         if (!ear && !"FrontMane".equals(name) && !"BackMane".equals(name)) return null;
@@ -441,6 +447,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
     }
 
     private HeadPose applyHeadLook(GeoBone bone, GeckoPlayerAnimatable animatable) {
+        if (animatable.minecartFrame() != null) return null;
         // 仅世界渲染注入设置此frame，主预览和静态缩略图都不跟随玩家视角。
         if (gazeFrame == null || headLookActive || animatable.isPlayingEmote()) return null;
         boolean neck = "Neck".equals(bone.getName());
@@ -465,7 +472,8 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                     (float) look.x, (float) look.y, (float) look.z, 1 - PonyWingFlightMath.curl(wingFlightPose));
         }
         float weight = EmoteClient.viewWeight(player, gazePartialTick) * ClientBrake.viewWeight(player, gazePartialTick);
-        if (worldFlightRender()) weight *= ClientReactions.viewWeight(player, gazePartialTick);
+        if (worldFlightRender()) weight *= ClientReactions.viewWeight(player, gazePartialTick)
+                * ClientSleep.viewWeight(player, gazePartialTick);
         if (weight < 1) rotation = new PonyHeadLookMath.Rotation(rotation.pitch() * weight, rotation.yaw() * weight);
         if (neck) {
             GeoBone head = bone.getChildBones().stream().filter(child -> "Head".equals(child.getName())).findFirst().orElse(null);

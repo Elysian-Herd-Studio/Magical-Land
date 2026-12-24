@@ -50,7 +50,7 @@ public final class ClientAirMotion {
                 STATES.remove(player);
                 continue;
             }
-            boolean ground = player.isOnGround();
+            boolean ground = player.isOnGround() || ClientSleep.waking(player);
             if (PonyFlightVisuals.flying(player) || player.getAbilities().flying) {
                 if (ground) {
                     STATES.remove(player);

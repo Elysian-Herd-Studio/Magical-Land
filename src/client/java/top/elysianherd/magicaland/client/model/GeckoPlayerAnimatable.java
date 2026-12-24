@@ -26,6 +26,8 @@ import top.elysianherd.magicaland.animation.SprintBrake;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.ClientReactions;
+import top.elysianherd.magicaland.client.animation.ClientSleep;
+import top.elysianherd.magicaland.client.animation.MinecartMotion;
 import top.elysianherd.magicaland.client.animation.PonySneakController;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.animation.PonyTimedAnimationController;
@@ -48,6 +50,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     private String bodyEmote = "";
     private long bodyEmoteGeneration = Long.MIN_VALUE;
     private boolean worldSoundPass;
+    private MinecartMotion.Frame minecartFrame;
     private final PonyBackwardLook backwardLook = new PonyBackwardLook();
     private final PonyHealthEars healthEars = new PonyHealthEars();
     private final PonyIdleEars idleEars = new PonyIdleEars();
@@ -83,6 +86,13 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             .collect(Collectors.toUnmodifiableMap(a -> a, a -> new Emote(
                     RawAnimation.begin().thenPlayAndHold(a.clip), RawAnimation.begin().thenPlayAndHold("face." + a.clip))));
     private static final RawAnimation SLEEP_ANIM = RawAnimation.begin().thenLoop("sleep");
+    private static final Map<String, RawAnimation> SLEEP = Map.of(
+            "sleep", SLEEP_ANIM,
+            "sleep_enter", RawAnimation.begin().thenLoop("sleep_enter"),
+            "sleep_dream_run", RawAnimation.begin().thenLoop("sleep_dream_run"),
+            "sleep_twitch", RawAnimation.begin().thenLoop("sleep_twitch"),
+            "sleep_stretch", RawAnimation.begin().thenLoop("sleep_stretch"));
+    private static final RawAnimation MINECART_ANIM = RawAnimation.begin().thenLoop("minecart");
     private static final RawAnimation BOAT_ANIM = RawAnimation.begin().thenLoop("boat");
     private static final RawAnimation RIDE_ANIM = RawAnimation.begin().thenLoop("ride");
     private static final RawAnimation RIDE_PIG_ANIM = RawAnimation.begin().thenLoop("ride_pig");
@@ -132,6 +142,9 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         return player;
     }
 
+    public MinecartMotion.Frame minecartFrame() { return minecartFrame; }
+    public void setMinecartFrame(MinecartMotion.Frame frame) { minecartFrame = frame; }
+
     public boolean worldSoundPass() { return worldSoundPass; }
     public void setWorldSoundPass(boolean enabled) { worldSoundPass = enabled; }
 
@@ -169,7 +182,8 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         }
         boolean override = player.isInSneakingPose() || player.isSneaking()
                 || PonyHealthEars.authored(mainAnimationName) || isPlayingEmote() || brakeClip != null;
-        healthEars.apply(bone, player.getHealth(), player.getMaxHealth(), override || ClientReactions.active(player),
+        healthEars.apply(bone, player.getHealth(), player.getMaxHealth(), override || ClientReactions.active(player)
+                        || player.isSleeping() || ClientSleep.waking(player),
                 player.hurtTime > 0 && !ClientReactions.handlesDamage(player),
                 player.age + (double) partialTick, getBoneResetTime());
     }
@@ -177,13 +191,14 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     public PonyBackwardLook.Frame backwardLook(float partialTick) {
         var frame = backwardLook.sample(player == null ? 0 : (double) player.age + Math.max(0, Math.min(1, partialTick)));
         if (!frame.active() || !worldSoundPass) return frame;
-        float weight = ClientReactions.viewWeight(player, partialTick);
+        float weight = ClientReactions.viewWeight(player, partialTick) * ClientSleep.viewWeight(player, partialTick);
         return weight == 1 ? frame : new PonyBackwardLook.Frame(frame.phase(), frame.amount() * weight,
                 frame.elapsed(), frame.perk() * weight, frame.maneSwing() * weight);
     }
 
     private String effectiveExpressionAction() {
         String action = mainAnimationName == null ? "idle" : mainAnimationName;
+        if ("minecart".equals(action)) return "boat";
         if (PonyDirectionalGait.sneaking(action)) return "sneak";
         if ("walk_left".equals(action) || "walk_right".equals(action)) return "walk";
         return backwardLook.expressionAction(action, player == null ? 0 : player.age);
@@ -213,7 +228,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         if (player.hurtTime > 0 || ClientReactions.active(player))
             return false;
 
-        if (player.isSleeping())
+        if (player.isSleeping() || ClientSleep.waking(player))
             return false;
 
         if (player.hasVehicle())
@@ -244,7 +259,8 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         if (isLocalPlayer()) ClientNetworkHandler.sendAnimation("blink_controller", "blink_parallel");
         double now = motionTime(state);
         var event = blinks.sample(player, player.getWorld(), player.getUuid(), now,
-                player.isAlive() && !player.isSleeping() && permitted("blink_controller", "blink_parallel"));
+                player.isAlive() && !player.isSleeping() && !ClientSleep.waking(player)
+                        && permitted("blink_controller", "blink_parallel"));
         return PonyIdleSchedule.blink(state, event, now);
     }
 
@@ -309,6 +325,25 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         if (player == null)
             return stopAnimation(state);
 
+        if (player.isSleeping()) {
+            setMainAnimation("sleep");
+            var frame = ClientSleep.sleep(player, state.getPartialTick());
+            var controller = state.getController();
+            controller.transitionLength(0);
+            controller.setAnimation(SLEEP.get(frame.clip()));
+            if (controller instanceof PonyTimedAnimationController<?> timed)
+                timed.seekAnimation(frame.seconds() * 20);
+            return PlayState.CONTINUE;
+        }
+        if (minecartFrame != null) {
+            setMainAnimation("minecart");
+            var controller = state.getController();
+            controller.transitionLength(0);
+            controller.setAnimation(MINECART_ANIM);
+            if (controller instanceof PonyTimedAnimationController<?> timed)
+                timed.seekAnimation(minecartFrame.idleTime() * 20);
+            return PlayState.CONTINUE;
+        }
         AnimationSelection selection = resolveMainAnimation();
         String emote = EmoteClient.action(player);
         long generation = EmoteClient.generation(player);
@@ -415,6 +450,8 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     private AnimationSelection resolveMainAnimation() {
         if (player == null)
             return null;
+        if (player.isSleeping())
+            return new AnimationSelection("sleep", SLEEP_ANIM);
 
         String air = ClientAirMotion.clip(player);
         if (air != null) return new AnimationSelection(air, AIR.get(AirAction.of(air)).body());
@@ -422,14 +459,12 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         if (ClientAirMotion.attacked(player) && PonyFlightVisuals.wingPose(player) == null)
             return new AnimationSelection("attacked", ATTACKED_ANIM);
 
-        if (player.isSleeping())
-            return new AnimationSelection("sleep", SLEEP_ANIM);
-
         if (player.hasVehicle()) {
             net.minecraft.entity.Entity vehicle = player.getVehicle();
             if (vehicle instanceof net.minecraft.entity.passive.PigEntity) {
                 return new AnimationSelection("ride_pig", RIDE_PIG_ANIM);
             }
+            // 保留旧客户端的骑乘动作名，世界渲染按实际载具选择矿车姿势。
             if (vehicle instanceof net.minecraft.entity.vehicle.BoatEntity
                     || vehicle instanceof net.minecraft.entity.vehicle.AbstractMinecartEntity) {
                 return new AnimationSelection("boat", BOAT_ANIM);
@@ -466,6 +501,9 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             return null;
 
         String name = ClientNetworkHandler.getRemoteAnimation(player.getUuid(), controller);
+        if ("sleep".equals(name) && !player.isSleeping()) return null;
+        if ("boat".equals(name) && !(player.getVehicle() instanceof net.minecraft.entity.vehicle.BoatEntity)
+                && !(player.getVehicle() instanceof net.minecraft.entity.vehicle.AbstractMinecartEntity)) return null;
         if ("attacked".equals(name) && ClientReactions.handlesDamage(player)) return null;
         if (name == null || name.isEmpty()) {
             if ("controller".equals(controller)) setMainAnimation(null);
@@ -568,7 +606,9 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             }
         }
         if ("controller".equals(controller.getName()) && controller.getCurrentRawAnimation() != animation) {
-            controller.transitionLength(PonyFlightAnimations.transitionTicks(controller.getCurrentRawAnimation(), animation));
+            var previous = controller.getCurrentRawAnimation();
+            controller.transitionLength(previous != null && (previous == MINECART_ANIM || SLEEP.containsValue(previous)) ? 0
+                    : PonyFlightAnimations.transitionTicks(previous, animation));
         }
         controller.setAnimation(animation);
         if (controller instanceof PonySneakController<?> locomotion && PonyDirectionalGait.moving(mainAnimationName))

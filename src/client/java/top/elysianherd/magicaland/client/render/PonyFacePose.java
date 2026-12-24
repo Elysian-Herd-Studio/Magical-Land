@@ -6,6 +6,8 @@ import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.cache.object.GeoCube;
 import top.elysianherd.magicaland.client.animation.ClientReactions;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
+import top.elysianherd.magicaland.client.animation.MinecartMotion;
+import top.elysianherd.magicaland.client.animation.SleepMotion;
 
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -83,6 +85,28 @@ final class PonyFacePose implements AutoCloseable {
 
     boolean jumpEyes(String styleId, String mode) {
         return mode != null && modelEyes(eyeStyle(styleId), mode, JUMP_EYES);
+    }
+
+    boolean minecartEyes(String styleId, MinecartMotion.Frame frame, boolean automatic) {
+        if (!automatic) return true;
+        String mode = frame.eyes();
+        if ("half".equals(mode)) return jumpEyes(styleId, "half");
+        if (mode != null) expression(eyeStyle(styleId), mode);
+        else gaze(styleId, frame.eyeX(), frame.eyeY());
+        return true;
+    }
+
+    boolean sleepEyes(String styleId, SleepMotion.Frame frame) {
+        if (frame == null) return false;
+        var mode = frame.eyes();
+        if (mode == null) return false;
+        if ("half".equals(mode)) return jumpEyes(styleId, mode);
+        var style = eyeStyle(styleId);
+        var lid = bones.get(style.bones().get(mode));
+        if (lid == null) return false;
+        expression(style, mode);
+        lid.updatePosition(0, "scrunched".equals(mode) ? frame.eyelidLift() : 0, 0);
+        return true;
     }
 
     boolean reactionEyes(String styleId, ClientReactions.Frame frame) {

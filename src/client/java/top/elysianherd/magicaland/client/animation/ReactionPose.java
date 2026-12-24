@@ -85,7 +85,7 @@ final class ReactionPose {
         });
     }
 
-    private static float[] read(BoneAnimationQueue q) {
+    static float[] read(BoneAnimationQueue q) {
         return new float[]{value(q.rotationXQueue(), 0), value(q.rotationYQueue(), 0), value(q.rotationZQueue(), 0),
                 value(q.positionXQueue(), 0), value(q.positionYQueue(), 0), value(q.positionZQueue(), 0),
                 value(q.scaleXQueue(), 1), value(q.scaleYQueue(), 1), value(q.scaleZQueue(), 1)};

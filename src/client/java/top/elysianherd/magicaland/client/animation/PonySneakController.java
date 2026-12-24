@@ -17,6 +17,7 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
     private final PonyGaitTurn turn = new PonyGaitTurn();
     private final PonyLandingPose landingPose = new PonyLandingPose();
     private final ReactionPose reactionPose = new ReactionPose();
+    private final WakePose wakePose = new WakePose();
     private LandingStride landing;
     private Map<String, float[]> brakeStart;
     private Map<String, float[]> airStart;
@@ -122,7 +123,8 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
         air = null;
         landing = null;
         brakeTime = Double.NaN;
-        boolean wasRunning = currentAnimation != null && "run".equals(currentAnimation.animation().name());
+        var previous = currentAnimation == null ? null : currentAnimation.animation();
+        boolean wasRunning = previous != null && "run".equals(previous.name());
         if (Double.isFinite(tick) && (!Double.isFinite(previousTick) || tick > previousTick)) {
             if (!Double.isFinite(previousTick)) playbackTick = tick;
             else playbackTick += (tick - previousTick) * playbackSpeed;
@@ -147,6 +149,10 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
             processingBones = previousBones;
             processingSnapshots = previousSnapshots;
         }
+        if (previous != null && currentAnimation != null && previous != currentAnimation.animation()
+                && ("minecart".equals(previous.name()) || previous.name().startsWith("sleep")
+                && !currentAnimation.animation().name().startsWith("sleep")))
+            PonyGaitTurn.releaseUnused(previous, boneAnimationQueues);
         if (motion != null && animationState == State.RUNNING && currentAnimation != null
                 && motion.action.equals(currentAnimation.animation().name()) && Double.isFinite(motion.phase(state.getPartialTick()))) {
             turn.apply(motion, state.getPartialTick(),
@@ -169,11 +175,23 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
             if (wasRunning) brakeStart = PonyGaitTurn.captureBrake(snapshots);
             if (brakeStart != null) turn.blendBrake(brakeStart, currentAnimation.animation(), brakeTime, boneAnimationQueues);
         } else brakeStart = null;
-        if (currentAnimation != null && animatable instanceof GeckoPlayerAnimatable pony && pony.worldSoundPass()) {
+        if (currentAnimation != null && "minecart".equals(currentAnimation.animation().name())
+                && animatable instanceof GeckoPlayerAnimatable rider && rider.minecartFrame() != null) {
+            var player = rider.getPlayer();
+            float partial = state.getPartialTick();
+            MinecartPose.apply(currentAnimation.animation(), rider.minecartFrame(),
+                    net.minecraft.util.math.MathHelper.lerpAngleDegrees(partial, player.prevHeadYaw, player.headYaw),
+                    net.minecraft.util.math.MathHelper.lerp(partial, player.prevPitch, player.getPitch()), boneAnimationQueues);
+        } else if (currentAnimation != null && animatable instanceof GeckoPlayerAnimatable pony && pony.worldSoundPass()) {
             var reaction = ClientReactions.sample(pony.getPlayer(), state.getPartialTick());
-            if (reaction != null)
+            if (reaction != null) {
                 reactionPose.apply(reaction, currentAnimation.animation().name(), name -> model.getAnimation(animatable, name),
                         boneAnimationQueues);
+            } else {
+                var wake = ClientSleep.wake(pony.getPlayer(), state.getPartialTick());
+                if (wake != null) wakePose.apply(wake, currentAnimation.animation().name(),
+                        name -> model.getAnimation(animatable, name), boneAnimationQueues);
+            }
         }
         if (phaseObserver != null && animationState == State.RUNNING && currentAnimation != null) {
             phaseObserver.accept(currentAnimation.animation().name(),

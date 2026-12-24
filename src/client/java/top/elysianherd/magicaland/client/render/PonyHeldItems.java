@@ -3,6 +3,7 @@ package top.elysianherd.magicaland.client.render;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.entity.vehicle.AbstractMinecartEntity;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.model.json.ModelTransformationMode;
 import net.minecraft.client.util.math.MatrixStack;
@@ -15,6 +16,7 @@ import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.util.RenderUtils;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
+import top.elysianherd.magicaland.client.animation.ClientSleep;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.config.Config;
@@ -43,7 +45,10 @@ public final class PonyHeldItems {
         public static final Frame NONE = new Frame(null, ItemStack.EMPTY, ItemStack.EMPTY, Grip.NONE, Grip.NONE, false, 0, Hand.MAIN_HAND, Consumption.NONE, false, false, PonyCarryMotion.Transfer.NONE);
         boolean flying() { return mainGrip == Grip.AIR || offGrip == Grip.AIR; }
         boolean stowedTool() { return mainGrip == Grip.WING && mouthItem(main); }
-        boolean usesCarryPose() { return ground || flying() || mainGrip == Grip.CARRY || mainGrip == Grip.FOOD; }
+        boolean usesCarryPose() {
+            return ground || flying() || mainGrip == Grip.CARRY || mainGrip == Grip.FOOD || offGrip == Grip.CARRY
+                    || offGrip == Grip.FOOD || mainGrip == Grip.WING || offGrip == Grip.WING;
+        }
         boolean hasSatchel() {
             if (offGrip == Grip.SATCHEL) return true;
             if (wings || off.isEmpty() || player == null) return false;
@@ -84,7 +89,7 @@ public final class PonyHeldItems {
             return supports(left) || transfer.left() == left && transfer.raise() > .05f;
         }
         boolean supports(boolean left) {
-            return mainLeft == left && hoof(mainGrip) || mainLeft != left && hoof(offGrip);
+            return hoof(mainLeft == left ? mainGrip : offGrip) && !usesSeatedGrip(player);
         }
         public float mouthSwing() {
             return swingingHand == Hand.MAIN_HAND && mainGrip == Grip.MOUTH
@@ -155,7 +160,8 @@ public final class PonyHeldItems {
                 boolean carrying = feeding || frame.mainGrip == Grip.CARRY && !active;
                 state.observe(player.age, carrying ? frame.main.getItem() : null,
                         supportLeft(frame.mainLeft, frame.offGrip), feeding || !frame.ground || moving(player)
-                                || ClientAirMotion.clip(player) != null || ClientBrake.clip(player) != null,
+                                || ClientSleep.waking(player) || ClientAirMotion.clip(player) != null
+                                || ClientBrake.clip(player) != null,
                         active ? player.getActiveItem().getItem() : null,
                         use, sameMeal(frame, state) && remainder(old, state));
                 var meal = state.meal(player.age);
@@ -224,7 +230,26 @@ public final class PonyHeldItems {
         return stack.isEmpty() || stowable(stack) ? Grip.AIR : grip(stack, true);
     }
 
-    static PonyCarryMotion motion(Frame frame) { return MOTION.get(frame.player); }
+    static PonyCarryMotion motion(Frame frame) {
+        return usesSeatedGrip(frame.player) ? null : MOTION.get(frame.player);
+    }
+
+    static boolean usesSeatedGrip(AbstractClientPlayerEntity player) {
+        if (player == null) return false;
+        var vehicle = player.getVehicle();
+        return vehicle instanceof AbstractMinecartEntity && PonyBodyYaw.worldPose();
+    }
+
+    private static Grip seatedGrip(AbstractClientPlayerEntity player, ItemStack stack, Hand hand,
+                                   boolean wings, Consumption use) {
+        if (stack.isEmpty()) return Grip.NONE;
+        if (stack.getItem() instanceof ShieldItem) return Grip.SHIELD;
+        boolean using = player.isUsingItem() && player.getActiveHand() == hand;
+        if (hand == Hand.OFF_HAND && !using) return wings ? Grip.WING : Grip.SATCHEL;
+        if (use.hand() == hand) return Grip.FOOD;
+        if (mouthItem(stack)) return Grip.MOUTH;
+        return wings && !using && flat(stack, player) ? Grip.WING : Grip.CARRY;
+    }
 
     private static boolean groundPose(AbstractClientPlayerEntity player) {
         if (!PonyFlightVisuals.eligible(player) || player.isSwimming()
@@ -248,13 +273,21 @@ public final class PonyHeldItems {
         boolean wings = (ground || air) && config.showWings;
         boolean usingOff = player.isUsingItem() && player.getActiveHand() == Hand.OFF_HAND;
         boolean offTool = mouthItem(off);
-        var state = MOTION.get(player);
+        boolean seated = usesSeatedGrip(player);
+        var state = seated ? null : MOTION.get(player);
         double tick = player.age + (double) partialTick;
-        if (usingOff && offTool) {
+        if (!seated && usingOff && offTool) {
             secondary = Grip.MOUTH;
             if (primary == Grip.MOUTH) primary = Grip.NONE;
         }
-        if (ground) {
+        if (seated) {
+            // 乘坐时前蹄保持坐姿，使用副手时优先让出嘴部。
+            wings = config.showWings;
+            primary = seatedGrip(player, main, Hand.MAIN_HAND, wings, use);
+            secondary = seatedGrip(player, off, Hand.OFF_HAND, wings, use);
+            if (usingOff && secondary != Grip.SHIELD && (primary == Grip.MOUTH || primary == Grip.CARRY))
+                primary = Grip.NONE;
+        } else if (ground) {
             if (!wings && canStowOffhand(off) && !usingOff)
                 secondary = Grip.SATCHEL;
             else if (wings && (offTool ? !usingOff
@@ -303,7 +336,7 @@ public final class PonyHeldItems {
     }
 
     static PonyCarryMotion.Meal meal(Frame frame, double tick) {
-        var state = MOTION.get(frame.player);
+        var state = motion(frame);
         if (frame.consumption.hand() != null) return frame.activeMeal();
         if (state == null || state.hand() == null || !sameMeal(frame, state)) return PonyCarryMotion.Meal.NONE;
         var stack = frame.player.getStackInHand(state.hand());
