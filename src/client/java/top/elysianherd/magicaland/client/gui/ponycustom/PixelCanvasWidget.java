@@ -4,7 +4,9 @@ import java.util.function.BooleanSupplier;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
+import net.minecraft.client.gui.tooltip.HoveredTooltipPositioner;
 import net.minecraft.client.gui.tooltip.Tooltip;
+import net.minecraft.client.gui.tooltip.TooltipPositioner;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
@@ -222,9 +224,14 @@ public final class PixelCanvasWidget extends ClickableWidget {
         if (hx >= 0) draw.drawBorder(left() + hx * cell, top() + hy * cell, cell, cell, 0xFFFFFFFF);
     }
 
+    @Override protected TooltipPositioner getTooltipPositioner() {
+        return HoveredTooltipPositioner.INSTANCE;
+    }
+
     private void renderTools(DrawContext draw, int mouseX, int mouseY) {
-        Button target = ColorPicker.openPicker == null ? toolAt(mouseX, mouseY) : null;
-        int swatch = ColorPicker.openPicker == null ? swatchAt(mouseX, mouseY) : -1;
+        boolean canHover = isHovered() && ColorPicker.openPicker == null;
+        Button target = canHover ? toolAt(mouseX, mouseY) : null;
+        int swatch = canHover ? swatchAt(mouseX, mouseY) : -1;
         if (target != hover || swatch != hoverSwatch) {
             hover = target;
             hoverSwatch = swatch;

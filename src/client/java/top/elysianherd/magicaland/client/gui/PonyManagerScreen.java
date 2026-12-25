@@ -77,6 +77,7 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
     }
     private boolean loginRequired() { return tab == Tab.CLOUD && !MglSkinClient.isLoggedIn(); }
     private String key() { return selection[tab.ordinal()]; }
+    private boolean hasPreview() { return selected != null && selected.preview() != null; }
     private void rememberScroll() { if (grid != null) scroll[tab.ordinal()] = grid.getScrollAmount(); }
 
     @Override
@@ -194,7 +195,7 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
     private void localActions() {
         Rect row = layout.actions();
         boolean current = key().equals(activeName());
-        boolean readable = selected != null && selected.preview() != null;
+        boolean readable = hasPreview();
         int half = (row.width() - 29) / 2;
         var apply = button(row.x(), row.y(), half, row.height(), text(current ? "applied" : "apply"), this::applySelected);
         apply.active = readable && !current;
@@ -203,7 +204,7 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
                 text("edit"), this::editSelected);
         edit.setPrimary(true);
         edit.active = readable;
-        more(row, readable);
+        more(row, true);
     }
 
     private void editSelected() {
@@ -277,7 +278,7 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         int w = row.right() - left - (shared() ? 0 : 26);
         var save = button(left, row.y(), w, row.height(), text("import"), this::importSelected);
         save.setTooltip(Tooltip.of(text("import_hint")));
-        save.active = idle && selected != null && selected.preview() != null;
+        save.active = idle && hasPreview();
         save.setPrimary(true);
         if (!shared()) more(row, idle);
     }
@@ -288,14 +289,19 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
 
     private void addMenu() {
         Rect row = layout.actions();
-        int w = Math.min(134, row.width()), count = tab == Tab.LOCAL ? 4 : 2;
+        int w = Math.min(134, row.width()), count = tab == Tab.LOCAL ? 6 : 2;
         menu = new Rect(row.right() - w, row.y() - count * 21 - 8, w, count * 21 + 5);
         addDrawable((draw, x, y, delta) -> draw.fill(menu.x(), menu.y(), menu.right(), menu.bottom(), 0xFF201D21));
         if (tab == Tab.LOCAL) {
-            menuItem(0, text("duplicate"), this::duplicate);
-            menuItem(1, text("rename"), this::rename);
-            menuItem(2, text("upload"), this::upload).active = !cloud.busy(false);
-            menuItem(3, text("delete"), this::delete).active = !key().equals(activeName()) && entries.size() > 1;
+            boolean readable = hasPreview();
+            menuItem(0, text("duplicate"), this::duplicate).active = readable;
+            menuItem(1, text("rename"), this::rename).active = readable;
+            var export = menuItem(2, text("export_pony"), this::exportPony);
+            export.active = readable;
+            export.setTooltip(Tooltip.of(text("export_pony_hint")));
+            menuItem(3, text("import_pony"), this::importPony).setTooltip(Tooltip.of(text("import_pony_hint")));
+            menuItem(4, text("upload"), this::upload).active = readable && !cloud.busy(false);
+            menuItem(5, text("delete"), this::delete).active = readable && !key().equals(activeName()) && entries.size() > 1;
         } else {
             var skin = selectedSkin();
             menuItem(0, online(skin != null && skin.isPublic() ? "make_private" : "make_public"),
@@ -335,6 +341,22 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
     private void rename() {
         String target = key();
         prompt(text("rename_title"), target, name -> ModelManager.renamePreset(target, name));
+    }
+
+    private void exportPony() {
+        client.keyboard.setClipboard(ModelManager.exportModel(selected.preview()));
+        error = null;
+    }
+
+    private void importPony() {
+        var model = ModelManager.parseModel(client.keyboard.getClipboard());
+        if (model == null) {
+            error = text("clipboard_error");
+            return;
+        }
+        error = null;
+        prompt(text("import_pony"), ModelManager.suggestPresetName(model.name, ""),
+                name -> ModelManager.addPreset(name, model));
     }
 
     private void delete() {
@@ -391,7 +413,6 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
         renderBackground(draw);
         Rect view = layout.preview();
         draw.drawTextWithShadow(textRenderer, title, width - 8 - textRenderer.getWidth(title), 12, 0xFFFFFFFF);
-        draw.fill(view.x(), view.y(), view.right(), view.bottom(), 0xFF1C191F);
         var model = selected == null ? ModelManager.getAppliedModel() : selected.preview();
         if (model != null && !previewError) renderPreview(draw, model, mouseX, mouseY, delta, frame);
         if (frame != null) {
@@ -399,6 +420,7 @@ public final class PonyManagerScreen extends Screen implements ViewCube.Rotation
             return;
         }
         if (previewError || model == null) {
+            PreviewLandscape.drawFrame(draw, layout.model());
             draw.drawCenteredTextWithShadow(textRenderer, textRenderer.trimToWidth(
                     text("preview_error").getString(), view.width() - 12), view.x() + view.width() / 2,
                     view.y() + view.height() / 2, 0xFFFFBBBB);
