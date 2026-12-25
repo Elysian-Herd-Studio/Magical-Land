@@ -46,6 +46,14 @@ public class GeckoPlayerModel extends GeoModel<GeckoPlayerAnimatable> {
     public void handleAnimations(GeckoPlayerAnimatable animatable, long instanceId, AnimationState<GeckoPlayerAnimatable> state, float partialTick) {
         if (bindingsChanged) refreshBindings(animatable.getAnimatableInstanceCache().getManagerForId(instanceId));
         super.handleAnimations(animatable, instanceId, state, partialTick);
+        // 07 的侧发镜像后朝上，保留原宽和位置，只有枕侧需要压扁。
+        if (appearance != null && appearance.frontManeMirrored && "07".equals(appearance.frontManeStyle)
+                && animatable.getPlayer() != null && animatable.getPlayer().isSleeping()) {
+            getBone("Style07FrontMane01").ifPresent(strand -> {
+                strand.setPosX(0);
+                strand.setScaleX(1);
+            });
+        }
     }
 
     private void refreshBindings(AnimatableManager<GeckoPlayerAnimatable> manager) {
