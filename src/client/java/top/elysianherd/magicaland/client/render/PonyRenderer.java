@@ -302,7 +302,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         if (body) carry = null;
         var heldWing = carry == null ? null : carry.wing(bone.getName());
         if (heldWing != null && heldWing.transform(bone.getName()) == null) return;
-        try (var rig = carry == null ? null : carry.apply(poseStack, bone);
+        try (var rig = carry == null ? null : carry.apply(poseStack, bone, view != PonyRenderView.NORMAL);
                 var mirror = ManeMirror.begin(poseStack, config, bone.getName());
                 PonyFlightPose flight = PonyFlightPose.apply(bone, flightFrame, rig == null && worldFlightRender() && !emote, isReRender);
                 PonyWingFlightPose wing = spreadPreviewWings ? PonyWingFlightPose.spread(bone) : PonyWingFlightPose.apply(bone,
