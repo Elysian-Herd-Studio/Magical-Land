@@ -22,8 +22,8 @@ loom {
     }
     accessWidenerPath = file('src/main/resources/magicaland.accesswidener')
     runs {
-        client { runDir 'run/client' }
-        server { runDir 'run/server' }
+        client { runDir "run/client-fabric-${project.minecraft_version}" }
+        server { runDir "run/server-fabric-${project.minecraft_version}" }
     }
 }
 
@@ -33,10 +33,18 @@ fabricApi {
 
 apply from: 'gradle/mare-animations.gradle'
 
+repositories {
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeModule 'maven.modrinth', 'first-person-model' }
+    }
+}
+
 dependencies {
     modImplementation "software.bernie.geckolib:geckolib-fabric-1.20.1:${project.geckolib_version}"
     clientCompileOnly 'com.eliotlash.mclib:mclib:20'
     modImplementation "com.terraformersmc:modmenu:${project.modmenu_version}"
+    modClientCompileOnly "maven.modrinth:first-person-model:${project.firstperson_version_id}"
 }
 
 // Compile-only API artifacts reuse the exact remapped classes shipped by the mod.

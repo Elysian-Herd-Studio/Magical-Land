@@ -37,7 +37,7 @@
 
 当前开发版本为 **0.3.6**，适用于 **Minecraft Java 1.20.1 / Fabric**。需要以下依赖：
 
-- Fabric Loader **0.19.1 或更高版本**；
+- Fabric Loader **0.19.5 或更高版本**；
 - 适配 Minecraft 1.20.1 的 **Fabric API**；
 - 适配 Minecraft 1.20.1 的 **GeckoLib 4.7 或更高版本**。
 

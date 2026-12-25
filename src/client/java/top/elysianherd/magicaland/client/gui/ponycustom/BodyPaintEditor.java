@@ -56,7 +56,8 @@ public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoClosea
 
     public void resize(int width, int height) {
         finish();
-        area = new Rect(38, 30, width - 38, height - 30);
+        int left = 38, top = 30, margin = 8;
+        area = new Rect(left, top, width - left - margin, height - top - margin).inset(CustomizationLayout.PREVIEW_BORDER);
         renderedArea = null;
         tools.resize(width, height);
         picking.clear();

@@ -11,6 +11,8 @@
     "LivingEntityRendererAccessor",
     "PlayerEntityRendererMixin",
     "PonyBlockPlacementMixin",
+    "PonyCameraMixin",
+    "PonyCameraPosMixin",
     "PonyHoofSoundNetworkMixin",
     "PonyHoofLocalSoundMixin",
     "PonyPlacementSoundMixin",

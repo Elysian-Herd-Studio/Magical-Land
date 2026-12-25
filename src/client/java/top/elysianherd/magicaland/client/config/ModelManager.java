@@ -88,33 +88,33 @@ public class ModelManager {
     }
 
     public static String exportActiveModel() {
-        return activeModel == null ? "" : GSON.toJson(activeModel);
+        return exportModel(activeModel);
+    }
+
+    public static String exportModel(ModelConfig model) {
+        return model == null ? "" : GSON.toJson(model);
+    }
+
+    public static ModelConfig parseModel(String json) {
+        if (json == null || json.length() > 1_000_000) return null;
+        try {
+            return ModelConfig.sanitize(GSON.fromJson(json, ModelConfig.class));
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     public static boolean importActiveModel(String json) {
-        if (editing == null || activeModel == null || json == null || json.length() > 1_000_000) return false;
-        try {
-            ModelConfig imported = GSON.fromJson(json, ModelConfig.class);
-            if (imported == null) return false;
-            ModelConfig.sanitize(imported);
-            imported.name = activeModel.name;
-            setActiveModel(imported);
-            return true;
-        } catch (RuntimeException ignored) {
-            return false;
-        }
+        if (editing == null || activeModel == null) return false;
+        ModelConfig imported = parseModel(json);
+        if (imported == null) return false;
+        imported.name = activeModel.name;
+        setActiveModel(imported);
+        return true;
     }
 
     public static boolean importModel(String name, String json) {
-        if (editing != null || name == null || json == null || json.length() > 1_000_000) return false;
-        try {
-            ModelConfig imported = GSON.fromJson(json, ModelConfig.class);
-            if (imported == null) return false;
-            ModelConfig.sanitize(imported);
-            return addPreset(name, imported);
-        } catch (RuntimeException ignored) {
-            return false;
-        }
+        return editing == null && name != null && addPreset(name, parseModel(json));
     }
 
     public static String suggestPresetName(String base, String suffix) {

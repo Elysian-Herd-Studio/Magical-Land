@@ -37,7 +37,7 @@ During flight, winged characters flap their wings while wingless characters hove
 
 The current development version is **0.3.6**, for **Minecraft Java 1.20.1 / Fabric**. It requires:
 
-- Fabric Loader **0.19.1 or later**;
+- Fabric Loader **0.19.5 or later**;
 - **Fabric API** for Minecraft 1.20.1;
 - **GeckoLib 4.7 or later** for Minecraft 1.20.1.
 

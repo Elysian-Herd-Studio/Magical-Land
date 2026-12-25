@@ -251,9 +251,13 @@ public final class PonyHeldItems {
     }
 
     static boolean usesSeatedGrip(AbstractClientPlayerEntity player) {
+        return seatedVehicle(player) && PonyBodyYaw.worldPose();
+    }
+
+    static boolean seatedVehicle(AbstractClientPlayerEntity player) {
         if (player == null) return false;
         var vehicle = player.getVehicle();
-        return (vehicle instanceof AbstractMinecartEntity || vehicle instanceof BoatEntity) && PonyBodyYaw.worldPose();
+        return vehicle instanceof AbstractMinecartEntity || vehicle instanceof BoatEntity;
     }
 
     private static Grip seatedGrip(AbstractClientPlayerEntity player, ItemStack stack, Hand hand,
@@ -280,6 +284,10 @@ public final class PonyHeldItems {
     }
 
     public static Frame frame(AbstractClientPlayerEntity player, ModelConfig config, float partialTick) {
+        return frame(player, config, partialTick, usesSeatedGrip(player));
+    }
+
+    static Frame frame(AbstractClientPlayerEntity player, ModelConfig config, float partialTick, boolean seated) {
         if (config == null || config.showHorn || player == null || !player.isAlive()
                 || player.isInvisible() || player.isSpectator() || hideForSleep(player)) return Frame.NONE;
         var main = player.getMainHandStack();
@@ -294,7 +302,6 @@ public final class PonyHeldItems {
         boolean wings = config.showWings && (ground || air || shield);
         boolean usingOff = player.isUsingItem() && player.getActiveHand() == Hand.OFF_HAND;
         boolean offTool = mouthItem(off);
-        boolean seated = usesSeatedGrip(player);
         var state = seated ? null : MOTION.get(player);
         double tick = player.age + (double) partialTick;
         if (!seated && usingOff && offTool) {

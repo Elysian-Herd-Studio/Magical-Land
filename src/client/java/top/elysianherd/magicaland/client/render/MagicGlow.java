@@ -68,7 +68,10 @@ public abstract class MagicGlow extends RenderPhase {
         CoreShaderRegistrationCallback.EVENT.register(context -> context.register(
                 new Identifier("magicaland", "horn_aura"),
                 VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL, loaded -> auraShader = loaded));
-        WorldRenderEvents.START.register(context -> worldPass = true);
+        WorldRenderEvents.START.register(context -> {
+            worldPass = true;
+            PonyMouthItem.beginWorld();
+        });
         WorldRenderEvents.END.register(context -> worldPass = false);
         HornAuraPass.init();
         MagicFlame.init();
