@@ -203,7 +203,8 @@ public abstract class PlayerEntityRendererMixin
             }
         }
 
-        matrixStack.translate(-0.5, yOffset, -0.5);
+        var view = worldPose ? PonyRenderView.world(client, player) : PonyRenderView.NORMAL;
+        matrixStack.translate(-0.5, yOffset, -0.5 + view.bodyOffsetZ());
 
         ponyRenderer.setBodyVisibility(visibility);
         ponyRenderer.setGazeFrame(gazeFrame, g);
@@ -211,6 +212,7 @@ public abstract class PlayerEntityRendererMixin
                 : PonyFlightVisuals.sample(player, configToUse, g));
         ponyRenderer.setWingFlightPose(wingPose);
         ponyAnimatable.setMinecartFrame(cartFrame);
+        ponyRenderer.setView(view);
         try {
             RenderType renderLayer = ponyRenderer.getRenderType(ponyAnimatable,
                     ponyRenderer.getTextureLocation(ponyAnimatable), vertexConsumerProvider, g);
@@ -218,6 +220,7 @@ public abstract class PlayerEntityRendererMixin
             ponyRenderer.render(matrixStack, ponyAnimatable, vertexConsumerProvider, renderLayer,
                     vertexConsumer, i, g);
         } finally {
+            ponyRenderer.setView(PonyRenderView.NORMAL);
             ponyRenderer.setBodyVisibility(PonyVisibility.VISIBLE);
             ponyRenderer.setGazeFrame(null, 0);
             ponyRenderer.setFlightFrame(PonyFlightVisuals.Frame.NONE);
@@ -225,7 +228,7 @@ public abstract class PlayerEntityRendererMixin
             ponyAnimatable.setMinecartFrame(null);
         }
 
-        if (!sleeping && visibility == PonyVisibility.VISIBLE)
+        if (!sleeping && visibility == PonyVisibility.VISIBLE && view.rendersItems())
             this.renderMagicHeldItem(player, configToUse, matrixStack, vertexConsumerProvider, i, g, gazeFrame, ponyRenderer);
 
         matrixStack.popPose();

@@ -57,6 +57,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
     protected float magicPreviewProgress;
     protected ItemStack satchelPreview = ItemStack.EMPTY;
     private PonyVisibility bodyVisibility = PonyVisibility.VISIBLE;
+    private PonyRenderView view = PonyRenderView.NORMAL;
     private boolean usingPalette;
     private boolean mirroredMane;
     private ManeSurfaceMasks.Mesh maneSurfaces;
@@ -201,6 +202,8 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         bodyVisibility = visibility;
     }
 
+    public void setView(PonyRenderView view) { this.view = view; }
+
     @Override
     public RenderType getRenderType(GeckoPlayerAnimatable animatable, ResourceLocation texture,
             MultiBufferSource buffers, float partialTick) {
@@ -258,6 +261,8 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
             int packedLight, int packedOverlay,
             int packedColor) {
 
+        // 保留魔法吃喝的嘴部挂点，跳过头部子骨骼和光效。
+        if (view != PonyRenderView.NORMAL && bone.getParent() != null && "Head".equals(bone.getParent().getName())) return;
         if (ManeDye.retiredOverlay(bone.getName())) return;
         if (hidePaintMane && ManePalette.partForBone(bone.getName()) != null) return;
         if (hidePaintWings && bone.getName().contains("Wing")) return;
@@ -272,7 +277,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         boolean body = "Body".equals(bone.getName());
         var previousCarry = carry;
         var previousFace = currentFace;
-        boolean markHead = emote && !isReRender && "Head".equals(bone.getName()) && !bone.isHidden()
+        boolean markHead = emote && !isReRender && view == PonyRenderView.NORMAL && "Head".equals(bone.getName()) && !bone.isHidden()
                 && bodyVisibility == PonyVisibility.VISIBLE && worldFlightRender();
         if (body) carry = null;
         var heldWing = carry == null ? null : carry.wing(bone.getName());
@@ -361,15 +366,21 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                         if (worldFlightRender()) ClientSwim.mouth(animatable.getPlayer(), gazeFrame, magicMouthFrame);
                     } finally { poseStack.popPose(); }
                 }
-                if (body && carry != null && !bone.isHidden())
-                    carry.render(poseStack, bufferSource, heldItems, packedLight, packedOverlay);
-                if (!isReRender) PonyHeldItems.renderAtBone(poseStack, bone, bufferSource, heldItems, packedLight, packedOverlay);
-                if (!isReRender && bodyVisibility == PonyVisibility.VISIBLE) {
+                if (!isReRender && view.rendersItems()) {
+                    if (body && carry != null && !bone.isHidden()) {
+                        var inView = view == PonyRenderView.FIRST_PERSON ? PonyMouthItem.hand(heldItems, partialTick) : null;
+                        carry.render(poseStack, bufferSource, heldItems, inView, packedLight, packedOverlay);
+                    }
+                    if (!view.hidesGeometry(bone.getName()))
+                        PonyHeldItems.renderAtBone(poseStack, bone, bufferSource, heldItems, packedLight, packedOverlay);
+                }
+                if (!isReRender && bodyVisibility == PonyVisibility.VISIBLE
+                        && !view.hidesGeometry(bone.getName())) {
                     var mount = gazeFrame == null ? null : PonyArmorRenderer.renderAtBone(this, poseStack, bone,
                             bufferSource, animatable.getPlayer(), packedLight, packedOverlay, bodyAuraCapture);
                     if (body && !bone.isHidden() && (heldItems.hasSatchel() || !satchelPreview.isEmpty()))
                         PonySatchel.render(this, poseStack, bone, bufferSource, config, heldItems, satchelPreview,
-                                mount, packedLight, packedOverlay);
+                                mount, view.rendersItems(), packedLight, packedOverlay);
                 }
                 if (markHead && emoteMark != null && magicMouthFrame != null)
                     emoteMark.draw(animatable.getPlayer(), magicMouthFrame, gazeFrame, bufferSource);
@@ -765,6 +776,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
     public void renderCubesOfBone(PoseStack poseStack, GeoBone bone,
             VertexConsumer buffer, int packedLight, int packedOverlay,
             int packedColor) {
+        if (view.hidesGeometry(bone.getName())) return;
         if (paintLayout != null && (paintObserver != null || paintTexture != null)) paintBone = bone.getName();
         try {
             int overlay = reactionFlash ? OverlayTexture.pack(0, true) : packedOverlay;

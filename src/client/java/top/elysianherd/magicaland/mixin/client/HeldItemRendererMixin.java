@@ -3,6 +3,7 @@ package top.elysianherd.magicaland.mixin.client;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.entity.ItemRenderer;
@@ -11,9 +12,11 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.InteractionHand;
 import com.mojang.math.Axis;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -30,12 +33,9 @@ import top.elysianherd.magicaland.client.render.ItemLevitation;
 import top.elysianherd.magicaland.client.render.LevitationTrail;
 import top.elysianherd.magicaland.client.render.MagicEquip;
 import top.elysianherd.magicaland.client.render.MagicEquipMotion;
-import net.minecraft.world.InteractionHand;
+import top.elysianherd.magicaland.client.render.PonyMouthItem;
 
-/**
- * 第一人称手持物品渲染
- * 原版物品动作上叠加受限魔法惯性；不改变实际物品使用。
- */
+/** 第一人称嘴叼物品与魔法持物。 */
 @Mixin(ItemInHandRenderer.class)
 public class HeldItemRendererMixin {
 
@@ -47,6 +47,10 @@ public class HeldItemRendererMixin {
     @Unique private boolean magicaland$equipMainHand;
     @Unique private float magicaland$equipDelta;
     @Unique private boolean magicaland$mapScalePose;
+    @Unique private InteractionHand magicaland$mouthHand;
+
+    @Shadow
+    private void renderMap(PoseStack matrices, MultiBufferSource buffers, int light, ItemStack stack) {}
 
     @ModifyArgs(method = "renderHandsWithItems(FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;Lnet/minecraft/client/player/LocalPlayer;I)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;renderArmWithItem(Lnet/minecraft/client/player/AbstractClientPlayer;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))
@@ -74,10 +78,16 @@ public class HeldItemRendererMixin {
         if (visual.is(Items.FILLED_MAP)) args.set(3, visual);
     }
 
-    @Inject(method = "renderArmWithItem", at = @At("HEAD"))
+    // First-person Model 可在方法入口取消绘制，确认绘制后再压栈。
+    @Inject(method = "renderArmWithItem", at = @At(value = "INVOKE",
+            target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V", ordinal = 0), cancellable = true)
     private void magicaland$beginEquipPose(AbstractClientPlayer player, float delta, float pitch, InteractionHand hand,
             float swing, ItemStack stack, float equip, PoseStack matrices, MultiBufferSource buffers, int light,
             CallbackInfo ci) {
+        if (hand == magicaland$mouthHand) {
+            ci.cancel();
+            return;
+        }
         magicaland$equipMainHand = hand == InteractionHand.MAIN_HAND;
         magicaland$equipDelta = delta;
         magicaland$equipPose = Config.getInstance().firstPersonMagicGlow && MagicEquip.enabled(player)
@@ -120,14 +130,30 @@ public class HeldItemRendererMixin {
     }
 
     @Inject(method = "renderHandsWithItems(FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;Lnet/minecraft/client/player/LocalPlayer;I)V", at = @At("HEAD"))
-    private void magicaland$beginHandAura(float delta, PoseStack matrices, MultiBufferSource.BufferSource buffers,
+    private void magicaland$beginHands(float delta, PoseStack matrices, MultiBufferSource.BufferSource buffers,
             LocalPlayer player, int light, CallbackInfo ci) {
         GlowingItem.beginFirstPersonPass();
+        // 在 First-person Model 决定是否取消单手绘制前，先画嘴里这一件。
+        var mouth = PonyMouthItem.firstPerson(player, delta);
+        magicaland$mouthHand = mouth == null ? null : mouth.hand();
+        if (mouth == null) return;
+        matrices.pushPose();
+        try {
+            mouth.apply(matrices, delta);
+            if (mouth.stack().is(Items.FILLED_MAP)) {
+                renderMap(matrices, buffers, light, mouth.stack());
+            } else {
+                Minecraft.getInstance().getItemRenderer().renderStatic(player, mouth.stack(), ItemDisplayContext.NONE,
+                        mouth.left(), matrices, buffers, player.level(), light, OverlayTexture.NO_OVERLAY,
+                        player.getId() * 2 + (mouth.hand() == InteractionHand.MAIN_HAND ? 0 : 1));
+            }
+        } finally { matrices.popPose(); }
     }
 
     @Inject(method = "renderHandsWithItems(FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;Lnet/minecraft/client/player/LocalPlayer;I)V", at = @At("TAIL"))
-    private void magicaland$endHandAura(float delta, PoseStack matrices, MultiBufferSource.BufferSource buffers,
+    private void magicaland$endHands(float delta, PoseStack matrices, MultiBufferSource.BufferSource buffers,
             LocalPlayer player, int light, CallbackInfo ci) {
+        magicaland$mouthHand = null;
         GlowingItem.endFirstPersonPass(buffers);
     }
 

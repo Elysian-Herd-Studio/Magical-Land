@@ -265,6 +265,10 @@ public final class PonyHeldItems {
     }
 
     public static Frame frame(AbstractClientPlayer player, ModelConfig config, float partialTick) {
+        return frame(player, config, partialTick, usesSeatedGrip(player));
+    }
+
+    static Frame frame(AbstractClientPlayer player, ModelConfig config, float partialTick, boolean seated) {
         if (config == null || config.showHorn || player == null || !player.isAlive()
                 || player.isInvisible() || player.isSpectator() || player.isSleeping()) return Frame.NONE;
         var main = player.getMainHandItem();
@@ -281,7 +285,6 @@ public final class PonyHeldItems {
         boolean air = !ground && !player.isSwimming() && PonyFlightVisuals.flying(player) && emote.isEmpty();
         boolean wings = (ground || air) && config.showWings;
         boolean usingOff = player.isUsingItem() && player.getUsedItemHand() == InteractionHand.OFF_HAND;
-        boolean seated = usesSeatedGrip(player);
         if (seated) {
             // 乘坐时前蹄保持坐姿，使用副手时优先让出嘴部。
             wings = config.showWings;
