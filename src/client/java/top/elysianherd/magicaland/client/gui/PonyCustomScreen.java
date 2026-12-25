@@ -35,7 +35,6 @@ public final class PonyCustomScreen extends Screen {
     private boolean editorFinished;
     private CustomButton backButton, saveButton;
     private boolean dirtyPreview;
-    private long lastDirtyCheck;
 
     public PonyCustomScreen(Screen parent) {
         this(parent, null);
@@ -54,10 +53,6 @@ public final class PonyCustomScreen extends Screen {
     }
 
     public void addConsoleWidget(net.minecraft.client.gui.widget.ClickableWidget widget) { addDrawableChild(widget); }
-
-    public <T extends net.minecraft.client.gui.Element & net.minecraft.client.gui.Drawable & net.minecraft.client.gui.Selectable> void addConsoleElement(T element) {
-        addDrawableChild(element);
-    }
 
     <T extends net.minecraft.client.gui.Element & net.minecraft.client.gui.Selectable> T addPanelElement(T element) {
         return addSelectableChild(element);
@@ -80,11 +75,7 @@ public final class PonyCustomScreen extends Screen {
             finishPaintingTransition();
         } else {
             editingStarted = true;
-            editingAvailable = !ModelManager.isEditing() && ModelManager.beginEditing();
-            if (editingAvailable && initialPreset != null && !ModelManager.loadModel(initialPreset)) {
-                ModelManager.discardEditing();
-                editingAvailable = false;
-            }
+            editingAvailable = ModelManager.beginPresetEdit(initialPreset);
         }
         if (ColorPicker.openPicker != null) {
             ColorPicker.openPicker.open = false;
@@ -98,6 +89,7 @@ public final class PonyCustomScreen extends Screen {
         int saveWidth = width >= 420 ? 100 : 84;
         saveButton = addDrawableChild(new CustomButton(width - saveWidth - 8, 6, saveWidth, 20,
                 editText("save"), false, button -> saveAndApply()));
+        dirtyPreview = false;
         saveButton.setPrimary(true);
         if (!editingAvailable) {
             ponyCustom.finishTransition();
@@ -193,22 +185,21 @@ public final class PonyCustomScreen extends Screen {
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         renderBackground(context);
         var paintingFrame = paintingTransitionFrame();
-        long now = System.nanoTime();
-        if (now - lastDirtyCheck > 100_000_000L) {
-            dirtyPreview = editingAvailable && ModelManager.hasPresetChanges();
-            lastDirtyCheck = now;
+        boolean changed = editingAvailable && ModelManager.hasPreviewChanges();
+        if (dirtyPreview != changed) {
+            dirtyPreview = changed;
+            saveButton.setMessage(editText("save").copy().append(changed ? " *" : ""));
         }
         var applied = ModelManager.getAppliedModel();
         boolean switching = editingAvailable && (applied == null || !ModelManager.getActiveModel().name.equals(applied.name));
-        saveButton.active = editingAvailable && (dirtyPreview || switching) && !ponyCustom.hasPendingTextEdit()
+        saveButton.active = editingAvailable && (dirtyPreview || switching) && !ponyCustom.hasPendingConfirmation()
                 && !isPaintingTransitioning();
-        saveButton.setMessage(editText("save").copy().append(dirtyPreview ? " *" : ""));
         if (editingAvailable) {
-            backButton.active = !isPaintingTransitioning() && (painting || !ponyCustom.hasPendingTextEdit());
+            backButton.active = !isPaintingTransitioning() && (painting || !ponyCustom.hasPendingConfirmation());
             controls.enabled(backButton.active);
             if (paintingFrame != null) renderPaintingTransition(context, paintingFrame, delta);
             else if (painting) painter.render(context, mouseX, mouseY, delta);
-            else ponyCustom.render(context, 8, 31, width - 16, height - 39, mouseX, mouseY, delta, 1);
+            else ponyCustom.render(context, mouseX, mouseY, delta);
         }
         else {
             var lines = textRenderer.wrapLines(editText("begin_error"), Math.max(32, width - 32));
@@ -269,7 +260,7 @@ public final class PonyCustomScreen extends Screen {
         if (painting && painter.keyPressed(keyCode, modifiers)) return true;
         if (painting && keyCode == GLFW.GLFW_KEY_ESCAPE) { backToBody(); return true; }
         if (!painting && editingAvailable && ponyCustom.keyPressed(keyCode)) return true;
-        if (editingAvailable && modifiers == 0 && !ponyCustom.hasPendingTextEdit()
+        if (editingAvailable && modifiers == 0 && !ponyCustom.hasPendingConfirmation()
                 && !(ColorPicker.openPicker != null && ColorPicker.openPicker.open)
                 && !(getFocused() instanceof TextFieldWidget) && controls.keyPressed(keyCode)) return true;
         return super.keyPressed(keyCode, scanCode, modifiers);
@@ -308,8 +299,6 @@ public final class PonyCustomScreen extends Screen {
     public void tick() {
         super.tick();
         if (painting) painter.tick();
-        for (net.minecraft.client.gui.Element element : children())
-            if (element instanceof TextFieldWidget textField) textField.tick();
     }
 
     @Override
@@ -338,7 +327,7 @@ public final class PonyCustomScreen extends Screen {
     }
 
     private void saveAndApply() {
-        if (!editingAvailable || ponyCustom.hasPendingTextEdit()) return;
+        if (!editingAvailable || ponyCustom.hasPendingConfirmation()) return;
         if (painting) painter.finish();
         if (!ModelManager.commitEditing()) {
             saveError = true;

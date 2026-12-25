@@ -68,8 +68,6 @@ public final class PonyPreviewClockTest {
         var second = new PonyPreviewAnimatable();
         check(preview.shouldPlayAnimsWhileGamePaused(), "preview explicitly continues through pause");
         check(preview.getPlayer() == null && preview.allowsAutomaticGaze(), "title preview supports mouse gaze without player");
-        preview.syncLocalAnimationState(null);
-        check(preview.getPlayer() == null, "preview sync is a no-op");
         check(preview.getAnimatableInstanceCache() != second.getAnimatableInstanceCache(), "caches are not shared");
         AnimatableManager<GeckoPlayerAnimatable> manager = preview.getAnimatableInstanceCache().getManagerForId(17);
         check(manager.getAnimationControllers().keySet().equals(java.util.Set.of("idle_preview", "blink_parallel_preview",
@@ -94,6 +92,8 @@ public final class PonyPreviewClockTest {
 
     private static void sourceContract(Path root) throws Exception {
         String custom = Files.readString(root.resolve("src/client/java/top/elysianherd/magicaland/client/gui/PonyCustom.java"));
+        String model = Files.readString(root.resolve("src/client/java/top/elysianherd/magicaland/client/model/GeckoPlayerAnimatable.java"));
+        check(!model.contains("ClientNetworkHandler"), "render callbacks cannot publish player state");
         String preview = Files.readString(root.resolve("src/client/java/top/elysianherd/magicaland/client/model/PonyPreviewAnimatable.java"));
         String renderer = Files.readString(root.resolve("src/client/java/top/elysianherd/magicaland/client/gui/ponycustom/PonyPreviewRenderer.java"));
         int start = custom.indexOf("private void initRenderer()");

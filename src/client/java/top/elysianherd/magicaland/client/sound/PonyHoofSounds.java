@@ -25,6 +25,8 @@ import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
+import top.elysianherd.magicaland.animation.AirAction;
+import top.elysianherd.magicaland.client.animation.PonyActions;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
@@ -33,7 +35,6 @@ import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.api.AppearanceAnatomy;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.config.ModelManager;
-import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 import top.elysianherd.magicaland.client.render.PonyHeldItems;
 import top.elysianherd.magicaland.client.render.ShieldMotion;
@@ -119,7 +120,7 @@ public final class PonyHoofSounds {
                 track = new Track(player);
                 TRACKS.put(id, track);
             }
-            String action = track.animation.hoofAnimation();
+            String action = PonyActions.forHooves(player);
             double rate = PonySneakController.speed(action, player.limbAnimator.getSpeed(), player);
             Vec3d displacement = player.getPos().subtract(track.position);
             double distance = displacement.horizontalLengthSquared();
@@ -179,8 +180,8 @@ public final class PonyHoofSounds {
         BlockSoundGroup group = state.getSoundGroup();
         if (state.isAir() || group == BlockSoundGroup.INTENTIONALLY_EMPTY) return;
         SoundEvent sound = HARD.contains(group) ? SoundEvents.ENTITY_HORSE_STEP_WOOD : SoundEvents.ENTITY_HORSE_STEP;
-        String contact = landing ? ClientAirMotion.soundClip(player) : null;
-        boolean quiet = player.isSneaking() || "sneak_land".equals(contact) || "sneak_step_land".equals(contact);
+        AirAction contact = landing ? AirAction.of(ClientAirMotion.soundClip(player)) : null;
+        boolean quiet = player.isSneaking() || contact != null && contact.sneakLand();
         float volume = quiet ? .028f : landing ? .18f : player.isSprinting() ? .14f : .10f;
         volume *= intensity * (float) Math.sqrt(Math.max(1, Integer.bitCount(hooves)));
         if (group == BlockSoundGroup.WOOL || group == BlockSoundGroup.MOSS_CARPET) volume *= .45f;
@@ -200,7 +201,6 @@ public final class PonyHoofSounds {
 
     private static final class Track {
         final AbstractClientPlayerEntity player;
-        final GeckoPlayerAnimatable animation = new GeckoPlayerAnimatable();
         final PonyHoofCadence cadence = new PonyHoofCadence();
         Vec3d position;
         String observedAction;
@@ -209,7 +209,6 @@ public final class PonyHoofSounds {
         Track(AbstractClientPlayerEntity player) {
             this.player = player;
             position = player.getPos();
-            animation.setPlayer(player);
         }
     }
 }

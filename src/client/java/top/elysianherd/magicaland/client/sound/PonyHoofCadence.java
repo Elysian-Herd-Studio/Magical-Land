@@ -2,6 +2,7 @@ package top.elysianherd.magicaland.client.sound;
 
 import java.util.Arrays;
 import java.util.List;
+import top.elysianherd.magicaland.animation.AirAction;
 
 /** 动画触地标记与有界的客户端 tick 调度；不访问实体、渲染或音频设备。 */
 public final class PonyHoofCadence {
@@ -184,9 +185,10 @@ public final class PonyHoofCadence {
         }
         if (gameTick == previousTick) return List.of();
         double elapsed = gameTick - previousTick;
-        boolean landing = next != null && ("land".equals(action) || action.endsWith("_land"));
+        AirAction air = AirAction.of(action);
+        boolean landing = next != null && air != null && air.grounded();
         boolean landed = !wasGrounded && onGround && (landing || Double.isFinite(airStarted)
-                && gameTick - airStarted >= 3 && !airborne(action));
+                && gameTick - airStarted >= 3 && (air == null || air.grounded()));
         if (onGround) airStarted = Double.NaN;
         else if (wasGrounded || !Double.isFinite(airStarted)) airStarted = gameTick;
         boolean turning = current != null && current != next && wasMoving && moving && wasGrounded && onGround
@@ -241,12 +243,6 @@ public final class PonyHoofCadence {
         }
         if (changed || next == null || !next.loop()) return List.of();
         return step(next, gameTick, advance, moving && onGround, controllerPhaseTicks);
-    }
-
-    private static boolean airborne(String action) {
-        return "jump1".equals(action) || "run_jump".equals(action) || "run_jump_chain".equals(action)
-                || "sneak_jump".equals(action) || "sneak_step_jump".equals(action)
-                || "drop_light".equals(action) || "drop_medium".equals(action) || "drop_heavy".equals(action);
     }
 
     private boolean repeatsRunStep(int side, double gameTick) {

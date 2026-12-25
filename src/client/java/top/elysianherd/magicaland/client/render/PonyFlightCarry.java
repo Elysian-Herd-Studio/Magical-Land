@@ -22,14 +22,12 @@ final class PonyFlightCarry {
     final boolean left;
     private final PonyFlightLegs legs;
     private final PonyCarryLeg releasing;
-    private final boolean spareOccupied;
 
     PonyFlightCarry(PonyHeldItems.Frame frame, PonyCarryMotion.Meal meal, GeoBone n, GeoBone h,
                     float flightPitch, float wave, float nod, double tick, float v, float lift, boolean flat,
                     PonySprintCarry.Pose sprint) {
         var stack = frame.airItem();
         left = (frame.airHand() == Hand.MAIN_HAND) == frame.mainLeft();
-        spareOccupied = frame.supports(!left);
         if (stack.isOf(Items.SPYGLASS)) {
             releasing = null;
             scope = lift;
@@ -196,7 +194,6 @@ final class PonyFlightCarry {
     }
 
     Matrix4f transform(String name, boolean firstPerson) {
-        if (spareOccupied && name.startsWith(left ? "R" : "L")) return null;
         Matrix4f release = releasing == null ? null : releasing.transform(name, firstPerson);
         return release == null ? legs.transform(name) : release;
     }

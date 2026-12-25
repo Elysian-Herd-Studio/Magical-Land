@@ -48,6 +48,11 @@ final class PonyCarryPose {
             air = new PonyFlightCarry(frame, meal, n, h, flightPitch, wave, nod, tick, pass,
                     motion == null ? 0 : motion.scopeAmount(tick), flat,
                     motion == null || !frame.wings() ? PonySprintCarry.Pose.NONE : motion.sprint.sample(tick, item));
+            if (stackItem.isEmpty() && meal.hand() != null) {
+                float settle = 1 - meal.flightLift();
+                settleLeg(model, air, "L", settle);
+                settleLeg(model, air, "R", settle);
+            }
             neck = air.neck;
             head = air.head;
             boolean primary = frame.airHand() == Hand.MAIN_HAND;
@@ -101,6 +106,22 @@ final class PonyCarryPose {
                 .scale(bone.getScaleX(), bone.getScaleY(), bone.getScaleZ()).translate(-px, -py, -pz);
     }
 
+    // 最后一口咽下时，沿当前飞行动画的三个关节回到空手姿势。
+    private static void settleLeg(GeoModel<?> model, PonyFlightCarry air, String side, float weight) {
+        if (weight <= 0) return;
+        var target = new Matrix4f();
+        for (String part : new String[]{"ForeLeg", "FrontCalf", "FrontHoof"}) {
+            String name = side + part;
+            var joint = model.getBone(name).orElse(null);
+            if (joint == null) return;
+            target = bone(target, joint, rotation(joint), 0, 0);
+            var held = air.transform(name, false);
+            var pivot = new Vector3f(joint.getPivotX(), joint.getPivotY(), joint.getPivotZ());
+            var rest = new Matrix4f(target).translate(pivot);
+            held.set(blend(held.translate(pivot), rest, weight)).translate(pivot.negate());
+        }
+    }
+
     private static PonyCarryLeg raiseLeg(GeoModel<?> model, PonyCarryMotion.Transfer t, Vector3f bite) {
         String side = t.left() ? "L" : "R";
         GeoBone upper = model.getBone(side + "ForeLeg").orElse(null);
@@ -115,6 +136,8 @@ final class PonyCarryPose {
 
     private Matrix4f hand(AbstractClientPlayerEntity player, ItemStack stack, Grip grip, boolean left, PonyCarryMotion.Transfer transfer,
                           PonyMealPose eating, PonyCarryMotion.Meal meal, boolean wings, float mouth) {
+        if (grip == Grip.BOW && leg != null)
+            return hoofItem(leg, left ? -1 : 1, true).rotateY(left ? (float) Math.PI : 0);
         boolean wing = grip == Grip.WING || eating != null && wings;
         if (!wing && grip != Grip.CARRY && grip != Grip.FOOD && eating == null) return null;
         float side = left ? -1 : 1;
@@ -233,8 +256,8 @@ final class PonyCarryPose {
     }
 
     void render(MatrixStack stack, VertexConsumerProvider buffers, PonyHeldItems.Frame frame, Hand inView, boolean firstPerson, int light, int overlay) {
-        if (main != null && firstPerson && leg != null && PonyMouthItem.passesToHoof(frame)) {
-            var held = firstPersonHoof(frame);
+        if (main != null && firstPerson && leg != null && (frame.mainGrip() == Grip.BOW || PonyMouthItem.passesToHoof(frame))) {
+            var held = firstPersonHoof(frame, true);
             if (inView == Hand.MAIN_HAND) {
                 if (frame.transfer().dip() > 0 || frame.transfer().weight() > 0)
                     PonyMouthItem.capture(new Matrix4f(body).scale(1f / 16).mul(held).scale(16));
@@ -242,19 +265,29 @@ final class PonyCarryPose {
         } else if (main != null && inView != Hand.MAIN_HAND) {
             render(stack, buffers, frame, main, true, light, overlay);
         }
-        if (off != null && inView != Hand.OFF_HAND) render(stack, buffers, frame, off, false, light, overlay);
+        if (off != null && inView != Hand.OFF_HAND) {
+            var held = firstPerson && leg != null && frame.offGrip() == Grip.BOW ? firstPersonHoof(frame, false) : off;
+            render(stack, buffers, frame, held, false, light, overlay);
+        }
     }
 
-    private Matrix4f firstPersonHoof(PonyHeldItems.Frame frame) {
+    private Matrix4f firstPersonHoof(PonyHeldItems.Frame frame, boolean primary) {
         boolean boots = frame.player().getEquippedStack(EquipmentSlot.FEET).getItem() instanceof ArmorItem;
         var surface = leg.sole(boots);
-        float side = frame.mainLeft() ? -1 : 1;
-        if (PonyHeldItems.flat(frame.main(), frame.player())) {
+        float side = (primary == frame.mainLeft()) ? -1 : 1;
+        var stack = primary ? frame.main() : frame.off();
+        if (frame.bow()) {
+            // 用蹄面外缘托住弓下沿，平视时弓身留在准星外侧。
+            return new Matrix4f().translation(surface).translate(side * .45f, 2.42f, -.7f)
+                    .rotateY(-side * 28 * DEG).rotateZ(-side * 12 * DEG)
+                    .rotateY(side < 0 ? (float) Math.PI : 0).scale(.32f);
+        }
+        if (PonyHeldItems.flat(stack, frame.player())) {
             float size = .22f;
             return new Matrix4f().translation(surface).translate(0, .5f * size + .015f, 0)
-                    .rotateY(-side * 9 * DEG).rotateX(PonyMouthItem.flatPitch(frame.main())).scale(size);
+                    .rotateY(-side * 9 * DEG).rotateX(PonyMouthItem.flatPitch(stack)).scale(size);
         }
-        float size = .26f * (frame.main().getItem() instanceof BlockItem ? .64f : .54f);
+        float size = .26f * (stack.getItem() instanceof BlockItem ? .64f : .54f);
         return new Matrix4f().translation(surface).translate(0, 8 * size - .02f, 0)
                 .rotateY(-side * 7 * DEG).scale(size);
     }

@@ -87,7 +87,7 @@ public class BodyPage implements PonyCustomPage {
                 config.showHorn, toggle -> {
                     config.showHorn = toggle.getState();
                     if (!config.showHorn) MagicPreview.stop();
-                    ModelManager.saveActiveModel();
+                    ModelManager.markDraftChanged();
                     context.refreshKeepingScroll();
                 }), SettingsList.Alignment.RIGHT);
         if (config.showHorn) {
@@ -101,7 +101,7 @@ public class BodyPage implements PonyCustomPage {
                     Text.translatable("text.magicaland.config.glow_color.name"), config.magicGlowColor, color -> {
                         config.magicGlowColor = color;
                         MagicPreview.touch();
-                        ModelManager.requestSaveActiveModel();
+                        ModelManager.markDraftChanged();
                     });
             magic.setOnOpen(MagicPreview::touch);
             list.addWidget(magic, SettingsList.Alignment.RIGHT);
@@ -110,7 +110,7 @@ public class BodyPage implements PonyCustomPage {
                 config.showWings, toggle -> {
                     config.showWings = toggle.getState();
                     if (!config.showWings) WingColorControls.resetPreview();
-                    ModelManager.saveActiveModel();
+                    ModelManager.markDraftChanged();
                     context.refreshKeepingScroll();
                 }), SettingsList.Alignment.RIGHT);
         if (config.showWings) WingColorControls.add(list, config, x, width, height);
@@ -132,7 +132,7 @@ public class BodyPage implements PonyCustomPage {
                 Text.translatable("text.magicaland.config.body_shading." + config.bodyShadingMode).getString(), false,
                 button -> {
                     config.bodyShadingMode = "legacy".equals(config.bodyShadingMode) ? "soft" : "legacy";
-                    ModelManager.saveActiveModel();
+                    ModelManager.markDraftChanged();
                     context.refreshKeepingScroll();
                 });
         list.addWidget(mode, SettingsList.Alignment.RIGHT);
@@ -144,33 +144,33 @@ public class BodyPage implements PonyCustomPage {
         ColorPicker shadow = new ColorPicker(x, 0, width, height,
                 Text.translatable("text.magicaland.config.body_shadow.name"), BodyPalette.hex(BodyPalette.shadow(config, base)),
                 color -> {
-                    if (!config.bodyShadowColorLocked) { config.bodyShadowColor = color; ModelManager.requestSaveActiveModel(); }
+                    if (!config.bodyShadowColorLocked) { config.bodyShadowColor = color; ModelManager.markDraftChanged(); }
                 });
         shadow.setAutomaticColor(() -> BodyPalette.hex(BodyColorRamp.automaticShadow(BodyColorRamp.rgb(config.bodyColor))));
         shadow.setLocked(config.bodyShadowColorLocked);
         shadow.setOnLockChanged(locked -> {
             BodyPalette.setShadowLocked(config, locked);
-            ModelManager.saveActiveModel();
+            ModelManager.markDraftChanged();
             context.refreshKeepingScroll();
         });
         list.addWidget(shadow, SettingsList.Alignment.RIGHT);
         ColorPicker highlight = new ColorPicker(x, 0, width, height,
                 Text.translatable("text.magicaland.config.body_highlight.name"), BodyPalette.hex(BodyPalette.highlight(config, base)),
                 color -> {
-                    if (!config.bodyHighlightColorLocked) { config.bodyHighlightColor = color; ModelManager.requestSaveActiveModel(); }
+                    if (!config.bodyHighlightColorLocked) { config.bodyHighlightColor = color; ModelManager.markDraftChanged(); }
                 });
         highlight.setAutomaticColor(() -> BodyPalette.hex(BodyColorRamp.automaticHighlight(BodyColorRamp.rgb(config.bodyColor))));
         highlight.setLocked(config.bodyHighlightColorLocked);
         highlight.setOnLockChanged(locked -> {
             BodyPalette.setHighlightLocked(config, locked);
-            ModelManager.saveActiveModel();
+            ModelManager.markDraftChanged();
             context.refreshKeepingScroll();
         });
         list.addWidget(highlight, SettingsList.Alignment.RIGHT);
         list.addWidget(new CustomButton(x, 0, width, height,
                 Text.translatable("text.magicaland.config.body_shading.reset"), false, button -> {
                     BodyPalette.resetAutomatic(config);
-                    ModelManager.saveActiveModel();
+                    ModelManager.markDraftChanged();
                     context.refreshKeepingScroll();
                 }), SettingsList.Alignment.RIGHT);
     }

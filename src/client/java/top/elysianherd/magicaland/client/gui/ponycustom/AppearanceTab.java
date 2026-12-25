@@ -8,7 +8,6 @@ import net.minecraft.client.gui.widget.PressableWidget;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.Util;
-import top.elysianherd.magicaland.client.gui.ponycustom.PonyCustomPageContext.Page;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 
 public final class AppearanceTab extends PressableWidget {
@@ -18,16 +17,14 @@ public final class AppearanceTab extends PressableWidget {
     private static final long MARK_INTERVAL_MS = 4_000L;
 
     public enum Icon {
-        BODY(Page.BODY, "body"),
-        MANE(Page.MANE, "mane"),
-        FACE(Page.FACE, "face"),
-        CUTIE_MARK(Page.CUTIE_MARK, "cutie_mark");
+        BODY("body"),
+        MANE("mane"),
+        FACE("face"),
+        CUTIE_MARK("cutie_mark");
 
-        public final Page page;
         private final Text label;
 
-        Icon(Page page, String name) {
-            this.page = page;
+        Icon(String name) {
             this.label = Text.translatable("text.magicaland.customize.category." + name);
         }
     }

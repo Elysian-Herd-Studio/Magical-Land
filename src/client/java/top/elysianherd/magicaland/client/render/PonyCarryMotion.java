@@ -7,6 +7,7 @@ import net.minecraft.util.UseAction;
 final class PonyCarryMotion {
     record Transfer(boolean left, float raise, float dip, float weight, float lock, float release) {
         static final Transfer NONE = new Transfer(false, 0, 0, 0, 0, -1);
+        static Transfer bow(boolean left) { return new Transfer(left, 1, 0, 1, 1, -1); }
     }
 
     record Meal(Hand hand, UseAction action, float ticks, int duration, int firstBite,
@@ -30,8 +31,6 @@ final class PonyCarryMotion {
             float wait = waitAfterUse(action == UseAction.DRINK, completed);
             return up * (1 - smooth(finish, wait, wait + .39f));
         }
-
-        Meal release(float age) { return release(age, false); }
 
         Meal release(float age, boolean flying) {
             boolean drink = action == UseAction.DRINK;
@@ -170,6 +169,13 @@ final class PonyCarryMotion {
 
     Hand hand() { return lastMeal.hand(); }
     Object food() { return food; }
+    boolean finishingInAir(double tick) { return flying && meal(tick).hand() != null; }
+
+    void finishLastBite() {
+        // 服务端可能提前一刻同步空手，补足最后一次咀嚼。
+        if (flying && using && lastMeal.ticks() == lastMeal.duration() - 2)
+            lastMeal = lastMeal.release(0, true);
+    }
 
     void stowTool(int tick, boolean holding, boolean stow) {
         if (!holding) {

@@ -11,6 +11,7 @@ import org.lwjgl.glfw.GLFW;
 import top.elysianherd.magicaland.bodypaint.BodyPaintData;
 import top.elysianherd.magicaland.client.api.AppearanceAnatomy;
 import top.elysianherd.magicaland.client.config.ModelConfig;
+import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.ponycustom.BodyPaintTools.Tool;
 import top.elysianherd.magicaland.client.gui.ponycustom.CustomizationLayout.Rect;
 import top.elysianherd.magicaland.client.render.BodyColorRamp;
@@ -241,12 +242,17 @@ public final class BodyPaintEditor implements BodyPaintTools.Actions, AutoClosea
             warnUntil = System.nanoTime() + 3_500_000_000L;
             gesture = Gesture.NONE;
             pointer = -1;
-        } else model.bodyPaint = result;
+        } else setPaint(result);
     }
 
     private void load(String data) {
         pixels = BodyPaintData.decode(data);
+        setPaint(data);
+    }
+
+    private void setPaint(String data) {
         model.bodyPaint = data;
+        ModelManager.markDraftChanged();
     }
 
     @Override public boolean canUndo() { return !undo.isEmpty(); }

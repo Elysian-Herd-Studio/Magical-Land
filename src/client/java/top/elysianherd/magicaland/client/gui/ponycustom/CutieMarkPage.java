@@ -33,7 +33,7 @@ public final class CutieMarkPage implements PonyCustomPage {
     public void releaseSession() {
         onLeave(); histories.clear(); session = null; editor = null; selected = null; context = null;
     }
-    @Override public boolean isEditingPreset() { return confirmingLink; }
+    @Override public boolean hasPendingConfirmation() { return confirmingLink; }
     @Override public boolean keyPressed(int key) {
         if (!confirmingLink) return false;
         if (key == 256) { confirmingLink = false; context.refreshKeepingScroll(); return true; }
@@ -56,9 +56,15 @@ public final class CutieMarkPage implements PonyCustomPage {
         editor = histories.computeIfAbsent(config, model -> new PixelCanvasHistory(new PixelCanvasHistory.Target() {
             // 已有预设按外侧面的反向列顺序存储，画布按游戏中看到的方向读写。
             public int[] pixels(boolean left) { return CutieMarkData.mirror(model.cutieMarkPixels(left)); }
-            public void pixels(boolean left, int[] pixels) { model.setCutieMarkPixels(left, CutieMarkData.mirror(pixels)); }
+            public void pixels(boolean left, int[] pixels) {
+                model.setCutieMarkPixels(left, CutieMarkData.mirror(pixels));
+                ModelManager.markDraftChanged();
+            }
             public boolean linked() { return model.cutieMarkLinked; }
-            public void linked(boolean linked, boolean sourceLeft) { model.setCutieMarkLinked(linked, sourceLeft); }
+            public void linked(boolean linked, boolean sourceLeft) {
+                model.setCutieMarkLinked(linked, sourceLeft);
+                ModelManager.markDraftChanged();
+            }
         }));
         context.focusCutieMark(editor.left());
         int x = context.getX() + 10, width = context.getControlWidth();

@@ -1,6 +1,5 @@
 package top.elysianherd.magicaland.client.model;
 
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.core.animatable.GeoAnimatable;
@@ -11,6 +10,7 @@ import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.core.object.PlayState;
 import software.bernie.geckolib.util.GeckoLibUtil;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
+import top.elysianherd.magicaland.client.animation.PonyActions;
 import top.elysianherd.magicaland.client.animation.PonyBackwardLook;
 import top.elysianherd.magicaland.client.animation.PonyIdleEars;
 import top.elysianherd.magicaland.client.animation.PonyIdleSchedule;
@@ -34,11 +34,9 @@ import top.elysianherd.magicaland.client.animation.PonySneakController;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.animation.PonyTimedAnimationController;
 import top.elysianherd.magicaland.client.animation.PonyEmoteAnimations;
-import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 import top.elysianherd.magicaland.client.emote.EmoteClient;
 import top.elysianherd.magicaland.client.emote.EmoteMotion;
 import top.elysianherd.magicaland.emote.EmoteDefinitions;
-import top.elysianherd.magicaland.client.render.PonySeat;
 import top.elysianherd.magicaland.client.sound.PonyHoofSounds;
 
 import java.util.Map;
@@ -128,11 +126,6 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     private static final RawAnimation EMOTE_PUPILS = RawAnimation.begin().thenLoop(PonyEmoteAnimations.PUPIL_TRACK);
     private static final RawAnimation EMOTE_OPEN_EYES = RawAnimation.begin().thenLoop(PonyEmoteAnimations.OPEN_EYES);
 
-    private record AnimationSelection(String name, RawAnimation animation) {}
-
-    public GeckoPlayerAnimatable() {
-    }
-
     public void setPlayer(AbstractClientPlayerEntity player) {
         if (this.player != player) {
             brakeClip = null;
@@ -161,21 +154,6 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
 
     public boolean worldSoundPass() { return worldSoundPass; }
     public void setWorldSoundPass(boolean enabled) { worldSoundPass = enabled; }
-
-    public String hoofAnimation() {
-        if (player == null) return "";
-        if (isPlayingEmote()) return EmoteDefinitions.animation(EmoteClient.action(player));
-        String brake = ClientBrake.clip(player);
-        if (brake != null) return brake;
-        String air = ClientAirMotion.soundClip(player);
-        if (air != null) return air;
-        if (!isLocalPlayer() && ClientNetworkHandler.hasRemoteAnimation(player.getUuid(), "controller")) {
-            String action = ClientNetworkHandler.getRemoteAnimation(player.getUuid(), "controller");
-            return action == null || AirAction.of(action) != null ? "" : PonyGroundGait.playbackClip(action, player);
-        }
-        AnimationSelection selection = resolveMainAnimation();
-        return selection == null ? "" : PonyGroundGait.playbackClip(selection.name(), player);
-    }
 
     public boolean allowsAutomaticGaze() {
         if (seatFrame != null) return false;
@@ -236,24 +214,6 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         controllers.add(new PonyIdleOverlay<>(this, "tail_controller", this::tailPredicate));
     }
 
-    private boolean isIdle() {
-        if (player == null || isPlayingEmote())
-            return false;
-
-        if (player.hurtTime > 0 || ClientReactions.active(player))
-            return false;
-
-        if (player.isSleeping() || ClientSleep.waking(player))
-            return false;
-
-        if (player.hasVehicle())
-            return false;
-
-        return player.isOnGround() && !player.getAbilities().flying && !PonyFlightVisuals.flying(player)
-                && ClientAirMotion.clip(player) == null && ClientBrake.clip(player) == null
-                && !player.isSneaking() && !player.isSprinting() && player.forwardSpeed == 0 && player.sidewaysSpeed == 0;
-    }
-
     private PlayState blinkPredicate(AnimationState<GeckoPlayerAnimatable> state) {
         if (player == null)
             return stopAnimation(state);
@@ -266,12 +226,11 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             blinks.reset();
             return state.setAndContinue(EMOTE_OPEN_EYES);
         }
-        if (isPlayingEmote()) blinks.reset();
-        if (EmoteClient.action(player).startsWith("surprise"))
-            return playAnimation(state, new AnimationSelection(PonyEmoteAnimations.PUPIL_TRACK, EMOTE_PUPILS));
-        if (isPlayingEmote()) return playAnimation(state, new AnimationSelection(PonyEmoteAnimations.OPEN_EYES, EMOTE_OPEN_EYES));
-
-        if (isLocalPlayer()) ClientNetworkHandler.sendAnimation("blink_controller", "blink_parallel");
+        String emote = EmoteClient.action(player);
+        if (!emote.isEmpty()) {
+            blinks.reset();
+            return state.setAndContinue(emote.startsWith("surprise") ? EMOTE_PUPILS : EMOTE_OPEN_EYES);
+        }
         double now = motionTime(state);
         var event = blinks.sample(player, player.getWorld(), player.getUuid(), now,
                 player.isAlive() && !player.isSleeping() && !ClientSleep.waking(player)
@@ -313,15 +272,13 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     }
 
     private boolean permitted(String controller, String permission) {
-        return isLocalPlayer() || !ClientNetworkHandler.hasRemoteAnimation(player.getUuid(), controller)
-                || permission.equals(ClientNetworkHandler.getRemoteAnimation(player.getUuid(), controller));
+        String remote = PonyActions.remote(player, controller);
+        return remote == null || permission.equals(remote);
     }
 
     private boolean allowMotion(String controller, String permission) {
-        boolean allowed = brakeClip == null && PonyIdleEars.allowed(mainAnimationName,
-                player.isAlive() && !player.isSpectator() && isIdle(), permitted(controller, permission));
-        if (isLocalPlayer()) ClientNetworkHandler.sendAnimation(controller, allowed ? permission : "");
-        return allowed;
+        return brakeClip == null
+                && PonyActions.idleMotion(player, mainAnimationName, permitted(controller, permission));
     }
 
     private PlayState earPredicate(AnimationState<GeckoPlayerAnimatable> state) {
@@ -369,7 +326,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
                 timed.seekAnimation(minecartFrame.idleTime() * 20);
             return PlayState.CONTINUE;
         }
-        AnimationSelection selection = resolveMainAnimation();
+        String action = PonyActions.main(player);
         String emote = EmoteClient.action(player);
         long generation = EmoteClient.generation(player);
         if (!emote.equals(bodyEmote) || !emote.isEmpty() && generation != bodyEmoteGeneration) {
@@ -381,7 +338,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             bodyEmote = emote;
             bodyEmoteGeneration = generation;
         }
-        if (emote.isEmpty() && selection != null && selection.animation() == SIT_ANIM)
+        if (emote.isEmpty() && "sit".equals(action))
             return seated(state);
         seatMotion.reset();
         if (!emote.isEmpty()) {
@@ -392,16 +349,29 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             return PlayState.CONTINUE;
         }
 
-        brakeClip = ClientBrake.clip(player);
-        if (brakeClip != null) return brake(state, false);
+        if (SprintBrake.CLIPS.contains(action)) {
+            brakeClip = action;
+            return brake(state, false);
+        }
         var frame = ClientAirMotion.frame(player, state.getPartialTick());
         if (frame != null) return air(state, frame, false);
 
-        PlayState remoteState = PonyFlightVisuals.wingPose(player) == null ? applyRemoteAnimation(state) : null;
-        if (remoteState != null)
-            return remoteState;
+        String remote = PonyActions.remoteMain(player);
+        if (remote != null) {
+            if (remote.isEmpty()) return stopAnimation(state);
+            RawAnimation clip = getAnimation(remote);
+            if (clip != null) {
+                if ("attacked".equals(remote) && state.getController().getCurrentRawAnimation() == clip
+                        && state.getController().hasAnimationFinished()) return stopAnimation(state);
+                setMainAnimation(remote);
+                applyAnimation(state, clip);
+                return PlayState.CONTINUE;
+            }
+        }
 
-        return selection == null ? stopAnimation(state) : playAnimation(state, selection);
+        setMainAnimation(action);
+        applyAnimation(state, getAnimation(action));
+        return PlayState.CONTINUE;
     }
 
     private PlayState reaction(AnimationState<GeckoPlayerAnimatable> state, String action, boolean face) {
@@ -424,10 +394,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     private PlayState air(AnimationState<GeckoPlayerAnimatable> state, PonyJumpAnimation.Frame frame, boolean face) {
         var pair = AIR.get(frame.action());
         var controller = state.getController();
-        if (!face) {
-            setMainAnimation(frame.action().clip);
-            if (isLocalPlayer()) ClientNetworkHandler.sendAnimation("controller", mainAnimationName);
-        }
+        if (!face) setMainAnimation(frame.action().clip);
         controller.transitionLength(0);
         controller.setAnimation(face ? pair.face() : pair.body());
         if (face && controller instanceof PonyTimedAnimationController<?> timed)
@@ -459,68 +426,6 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             controller.seekAnimation(PonyEmoteAnimations.phaseTicks(EmoteClient.action(player), elapsed));
     }
 
-    public void syncLocalAnimationState(AbstractClientPlayerEntity localPlayer) {
-        setPlayer(localPlayer);
-        if (player == null || !isLocalPlayer())
-            return;
-
-        AnimationSelection main = resolveMainAnimation();
-        String brake = ClientBrake.clip(player);
-        ClientNetworkHandler.sendAnimation("controller", brake != null ? brake : main == null ? "" : main.name());
-        ClientNetworkHandler.sendAnimation("blink_controller", isPlayingEmote() ? "" : "blink_parallel");
-
-        boolean motionAllowed = PonyIdleEars.allowed(main == null ? null : main.name(),
-                brake == null && isIdle() && player.isAlive() && !player.isSpectator(), true);
-        ClientNetworkHandler.sendAnimation("ear_controller", motionAllowed ? "ear_parallel" : "");
-        ClientNetworkHandler.sendAnimation("tail_controller", motionAllowed ? "tail_parallel" : "");
-    }
-
-    private AnimationSelection resolveMainAnimation() {
-        if (player == null)
-            return null;
-        if (player.isSleeping())
-            return new AnimationSelection("sleep", SLEEP_ANIM);
-        if (PonySeat.generic(player.getVehicle()))
-            return new AnimationSelection("sit", SIT_ANIM);
-
-        String air = ClientAirMotion.clip(player);
-        if (air != null) return new AnimationSelection(air, AIR.get(AirAction.of(air)).body());
-
-        if (ClientAirMotion.attacked(player) && PonyFlightVisuals.wingPose(player) == null)
-            return new AnimationSelection("attacked", ATTACKED_ANIM);
-
-        if (player.hasVehicle()) {
-            var vehicle = player.getVehicle();
-            if (vehicle instanceof net.minecraft.entity.passive.PigEntity) {
-                return new AnimationSelection("ride_pig", RIDE_PIG_ANIM);
-            }
-            // 保留旧客户端的骑乘动作名，世界渲染按实际载具选择矿车姿势。
-            if (vehicle instanceof net.minecraft.entity.vehicle.BoatEntity
-                    || vehicle instanceof net.minecraft.entity.vehicle.AbstractMinecartEntity) {
-                return new AnimationSelection("boat", BOAT_ANIM);
-            }
-            if (vehicle instanceof net.minecraft.entity.passive.AbstractHorseEntity) {
-                return new AnimationSelection("ride", RIDE_ANIM);
-            }
-        }
-
-        var flightConfig = PonyFlightVisuals.config(player);
-        boolean authoredFlight = player.getAbilities().flying && (flightConfig == null || flightConfig.showWings);
-        if (authoredFlight || PonyFlightVisuals.flying(player)) {
-            String action = PonyFlightVisuals.sprinting(player) ? "elytra_fly" : "fly";
-            return new AnimationSelection(action, flightAnimation(action));
-        }
-
-        if (player.isTouchingWater() && (player.forwardSpeed != 0 || player.sidewaysSpeed != 0)) {
-            return player.isSprinting()
-                    ? new AnimationSelection("swim", SWIM_ANIM)
-                    : new AnimationSelection("swim_hold", SWIM_HOLD_ANIM);
-        }
-
-        String action = PonyDirectionalGait.select(player);
-        return new AnimationSelection(action, getAnimation("controller", action));
-    }
-
     private PlayState seated(AnimationState<GeckoPlayerAnimatable> state) {
         setMainAnimation("sit");
         if (worldSoundPass) {
@@ -547,48 +452,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
                 || clip == SEATED.get("sit_doze").body();
     }
 
-    private PlayState applyRemoteAnimation(AnimationState<GeckoPlayerAnimatable> state) {
-        if (player == null || isLocalPlayer())
-            return null;
-
-        String controller = state.getController().getName();
-        if (!ClientNetworkHandler.hasRemoteAnimation(player.getUuid(), controller))
-            return null;
-
-        String name = ClientNetworkHandler.getRemoteAnimation(player.getUuid(), controller);
-        if ("sleep".equals(name) && !player.isSleeping()) return null;
-        // 通用坐姿由本地载具决定，忽略离座后迟到的同步包。
-        if (SeatMotion.isSeat(name)) return null;
-        if ("boat".equals(name) && !(player.getVehicle() instanceof net.minecraft.entity.vehicle.BoatEntity)
-                && !(player.getVehicle() instanceof net.minecraft.entity.vehicle.AbstractMinecartEntity)) return null;
-        if ("attacked".equals(name) && ClientReactions.handlesDamage(player)) return null;
-        if (name == null || name.isEmpty()) {
-            if ("controller".equals(controller)) setMainAnimation(null);
-            state.getController().stop();
-            return PlayState.STOP;
-        }
-
-        RawAnimation animation = getAnimation(controller, name);
-        if (animation == null)
-            return null;
-
-        if ("controller".equals(controller)) setMainAnimation(name);
-
-        if (isOneShot(controller, name) && state.getController().getCurrentRawAnimation() == animation
-                && state.getController().hasAnimationFinished()) {
-            if ("controller".equals(controller)) setMainAnimation(null);
-            state.getController().stop();
-            return PlayState.STOP;
-        }
-
-        applyAnimation(state, animation);
-        return PlayState.CONTINUE;
-    }
-
-    private RawAnimation getAnimation(String controller, String name) {
-        if (!"controller".equals(controller))
-            return null;
-
+    private RawAnimation getAnimation(String name) {
         return switch (PonyGroundGait.playbackClip(name, player)) {
             case "fly", "elytra_fly" -> flightAnimation(name);
             case "swim" -> SWIM_ANIM;
@@ -618,19 +482,6 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             case "sit" -> SIT_ANIM;
             default -> null;
         };
-    }
-
-    private boolean isOneShot(String controller, String name) {
-        return "controller".equals(controller) && "attacked".equals(name);
-    }
-
-    private PlayState playAnimation(AnimationState<GeckoPlayerAnimatable> state, AnimationSelection selection) {
-        if ("controller".equals(state.getController().getName())) setMainAnimation(selection.name());
-        applyAnimation(state, selection.animation());
-        if (isLocalPlayer()) {
-            ClientNetworkHandler.sendAnimation(state.getController().getName(), selection.name());
-        }
-        return PlayState.CONTINUE;
     }
 
     private RawAnimation flightAnimation(String action) {
@@ -676,15 +527,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     private PlayState stopAnimation(AnimationState<GeckoPlayerAnimatable> state) {
         if ("controller".equals(state.getController().getName())) setMainAnimation(null);
         state.getController().stop();
-        if (isLocalPlayer()) {
-            ClientNetworkHandler.sendAnimation(state.getController().getName(), "");
-        }
         return PlayState.STOP;
-    }
-
-    private boolean isLocalPlayer() {
-        AbstractClientPlayerEntity localPlayer = MinecraftClient.getInstance().player;
-        return localPlayer != null && player != null && localPlayer.getUuid().equals(player.getUuid());
     }
 
     @Override

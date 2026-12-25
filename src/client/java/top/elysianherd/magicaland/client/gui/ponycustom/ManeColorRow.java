@@ -72,7 +72,7 @@ final class ManeColorRow extends ClickableWidget {
                     label(index), BodyPalette.hex(color(region)), value -> {
                         if (region < 0) ManePalette.setBase(config, part, value);
                         else ManeDye.setColor(config, part, region, value);
-                        ModelManager.requestSaveActiveModel();
+                        ModelManager.markDraftChanged();
                     });
             pickers[i].setExternalOverlay(true);
         }
@@ -103,7 +103,7 @@ final class ManeColorRow extends ClickableWidget {
         if (region < 0) ManePalette.setLinked(config, part, !locked(region));
         else if (locked(region)) ManeDye.unlockRegion(config, part, region);
         else ManeDye.setLinked(config, part, region, true);
-        ModelManager.saveActiveModel();
+        ModelManager.markDraftChanged();
         context.refreshKeepingScroll();
         playDownSound(MinecraftClient.getInstance().getSoundManager());
     }

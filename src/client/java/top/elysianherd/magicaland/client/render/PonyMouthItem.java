@@ -47,8 +47,7 @@ public record PonyMouthItem(PonyHeldItems.Frame frame, Hand hand) {
                 || !PonyRenderView.isFirstPerson(MinecraftClient.getInstance(), player)
                 || player.isUsingSpyglass() || FirstPersonItemView.forOwner(player) != null
                 || player.getMainHandStack().isEmpty() && player.getOffHandStack().isEmpty()) return null;
-        var frame = PonyHeldItems.frame(player, PonyFlightVisuals.config(player), delta,
-                PonyHeldItems.seatedVehicle(player));
+        var frame = PonyHeldItems.frame(player, PonyFlightVisuals.config(player), delta);
         var hand = hand(frame, delta);
         return hand == null ? null : new PonyMouthItem(frame, hand);
     }
@@ -60,7 +59,7 @@ public record PonyMouthItem(PonyHeldItems.Frame frame, Hand hand) {
         if (frame.mainGrip() == Grip.MOUTH || frame.mainGrip() == Grip.BITE) return Hand.MAIN_HAND;
         if (frame.transfer().weight() >= (passesToHoof(frame) ? 1 : .5f)) return null;
 
-        var motion = PonyHeldItems.seatedVehicle(frame.player()) ? null : PonyHeldItems.motion(frame);
+        var motion = PonyHeldItems.motion(frame);
         var item = frame.transferItem();
         if (motion != null && item != null) {
             double tick = frame.player().age + (double) delta;

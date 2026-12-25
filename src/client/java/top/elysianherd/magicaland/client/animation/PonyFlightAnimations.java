@@ -82,8 +82,6 @@ public final class PonyFlightAnimations {
         return cachedPose;
     }
 
-    public static synchronized Limb limb(String name) { return authoredLimbs.get(name); }
-
     public static boolean isFrontUpper(String name) { return "LForeLeg".equals(name) || "RForeLeg".equals(name); }
 
     public static boolean isFrontLeg(String name) {
