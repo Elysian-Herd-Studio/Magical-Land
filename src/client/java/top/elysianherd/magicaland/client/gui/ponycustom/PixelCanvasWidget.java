@@ -3,8 +3,10 @@ package top.elysianherd.magicaland.client.gui.ponycustom;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.ScreenRect;
 import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
 import net.minecraft.client.gui.tooltip.Tooltip;
+import net.minecraft.client.gui.tooltip.TooltipState;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
@@ -24,6 +26,7 @@ public final class PixelCanvasWidget extends ClickableWidget {
     private final PixelCanvasHistory editor;
     private final BooleanSupplier currentDraft;
     private final ColorPicker picker;
+    private final TooltipState slotTooltip = new TooltipState();
     private final int cell, toolSize;
     private int viewportTop = Integer.MIN_VALUE, viewportBottom = Integer.MAX_VALUE;
     private int keyboardX, keyboardY;
@@ -223,14 +226,15 @@ public final class PixelCanvasWidget extends ClickableWidget {
     }
 
     private void renderTools(DrawContext draw, int mouseX, int mouseY) {
-        Button target = ColorPicker.openPicker == null ? toolAt(mouseX, mouseY) : null;
-        int swatch = ColorPicker.openPicker == null ? swatchAt(mouseX, mouseY) : -1;
+        boolean canHover = isHovered() && ColorPicker.openPicker == null;
+        Button target = canHover ? toolAt(mouseX, mouseY) : null;
+        int swatch = canHover ? swatchAt(mouseX, mouseY) : -1;
         if (target != hover || swatch != hoverSwatch) {
             hover = target;
             hoverSwatch = swatch;
-            if (swatch >= 0) setTooltip(Tooltip.of(Text.literal(
+            if (swatch >= 0) slotTooltip.setTooltip(Tooltip.of(Text.literal(
                     String.format("#%06X  [%d]", editor.recentColor(swatch) & 0xFFFFFF, swatch + 1))));
-            else setTooltip(hover == null ? null : Tooltip.of(hover.hint()));
+            else slotTooltip.setTooltip(hover == null ? null : Tooltip.of(hover.hint()));
         }
         Button selected = switch (editor.tool()) {
             case BRUSH -> Button.BRUSH;
@@ -245,6 +249,7 @@ public final class PixelCanvasWidget extends ClickableWidget {
             Button tool = TOOLS[i];
             boolean available = enabled(tool);
             boolean palette = tool == Button.PALETTE;
+            if (hover == tool) renderSlotTooltip(slot);
             BodyPaintTools.buttonBackground(draw, slot, tool, hover == tool && available, palette ? picker.open : selected == tool);
             if (palette) BodyPaintTools.swatch(draw, slot.x() + 3, slot.y() + 3, toolSize - 6, editor.color());
             else PaintIcon.draw(draw, tool, slot.x() + toolSize / 2, slot.y() + toolSize / 2, available, editor.color());
@@ -255,6 +260,7 @@ public final class PixelCanvasWidget extends ClickableWidget {
         for (int i = 0; i < SWATCH_COUNT; i++) {
             Rect r = swatchSlot(i);
             int color = editor.recentColor(i);
+            if (i == hoverSwatch) renderSlotTooltip(r);
             draw.fill(r.x(), r.y(), r.right(), r.bottom(), color);
             draw.drawBorder(r.x(), r.y(), r.width(), r.height(), i == hoverSwatch ? 0xFFFFFFFF : 0xFF3B353C);
             if (editor.tool() == Tool.BRUSH && color == editor.color()) {
@@ -263,5 +269,13 @@ public final class PixelCanvasWidget extends ClickableWidget {
             }
         }
     }
-    @Override protected void appendClickableNarrations(NarrationMessageBuilder builder) { appendDefaultNarrations(builder); }
+
+    private void renderSlotTooltip(Rect slot) {
+        slotTooltip.render(true, isFocused(), new ScreenRect(slot.x(), slot.y(), slot.width(), slot.height()));
+    }
+
+    @Override protected void appendClickableNarrations(NarrationMessageBuilder builder) {
+        appendDefaultNarrations(builder);
+        slotTooltip.appendNarrations(builder);
+    }
 }

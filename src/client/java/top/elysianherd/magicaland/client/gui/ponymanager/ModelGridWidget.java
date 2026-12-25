@@ -65,16 +65,6 @@ public final class ModelGridWidget extends ClickableWidget {
         return layout.indexAt(x - getX() - 3, y - getY() - 3 + (int) scroll);
     }
 
-    private static void card(DrawContext draw, int x, int y, int w, int h, boolean selected, boolean hover) {
-        int right = x + w, bottom = y + h;
-        draw.fill(x, y, right, bottom, 0xFF322F33);
-        draw.fill(x + 1, y + 1, right - 2, bottom - 2, 0xFF817F81);
-        draw.fill(x + 2, y + 2, right - 2, bottom - 2,
-                selected ? 0xFF464345 : hover ? 0xFF6D6765 : 0xFF595659);
-        if (selected || hover) draw.drawBorder(x + 1, y + 1, w - 2, h - 2, 0xFFFFE28B);
-        if (selected) draw.drawBorder(x + 2, y + 2, w - 4, h - 4, 0xFFFFE28B);
-    }
-
     private static void plus(DrawContext draw, int x, int y, int arm) {
         draw.fill(x - arm - 2, y - 4, x + arm + 2, y + 4, 0xFF282232);
         draw.fill(x - 4, y - arm - 2, x + 4, y + arm + 2, 0xFF282232);
@@ -113,8 +103,8 @@ public final class ModelGridWidget extends ClickableWidget {
                 if (y >= bottom) break;
                 if (y + h <= top) continue;
                 boolean hover = i == hovered || active && isFocused() && i == cursor;
-                card(context, x, y, w, h, i == selected, hover);
-                int color = i == selected || hover ? 0xFFFFE28B : 0xFFFFFFFF;
+                EditorStyle.presetCard(context, x, y, w, h, i == selected, hover);
+                int color = i == selected || hover ? EditorStyle.PRESET_HIGHLIGHT_COLOR : 0xFFFFFFFF;
                 if (i == models.size()) {
                     plus(context, x + w / 2, y + (h - 12) / 2, Math.min(16, Math.min(w, h - 16) / 4));
                     context.drawCenteredTextWithShadow(font, text("create"), x + w / 2, y + h - 12, color);
