@@ -61,9 +61,9 @@ public final class TransformationMessage {
         return appearance;
     }
 
-    public static boolean mayBroadcast(JsonObject message, String previous, String next,
+    public static boolean mayBroadcast(boolean requested, String previous, String next,
             Long lastTransformation, long now) {
-        return requested(message) && modelChanged(previous, next)
-                && (lastTransformation == null || now - lastTransformation >= COOLDOWN_NANOS);
+        return requested && (lastTransformation == null || now - lastTransformation >= COOLDOWN_NANOS)
+                && modelChanged(previous, next);
     }
 }

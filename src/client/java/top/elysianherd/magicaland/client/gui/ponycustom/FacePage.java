@@ -26,7 +26,6 @@ public class FacePage implements PonyCustomPage {
     public void build(PonyCustomPageContext context, SettingsList list) {
         ModelConfig config = ModelManager.getActiveModel();
         if (config == null) return;
-        ModelConfig.sanitize(config);
 
         int buttonWidth = context.getControlWidth();
         int buttonHeight = 20;
@@ -39,7 +38,7 @@ public class FacePage implements PonyCustomPage {
                     context.focusPart(PonyStylePart.EYE);
                     if (config.eyeStyle.equals(style)) return;
                     config.eyeStyle = style;
-                    ModelManager.saveActiveModel();
+                    ModelManager.markDraftChanged();
                 }, list), SettingsList.Alignment.RIGHT);
 
         list.addWidget(new SectionLabel(buttonX, 0, buttonWidth, buttonHeight,
@@ -57,7 +56,7 @@ public class FacePage implements PonyCustomPage {
         ColorPicker base = new PartColorPicker(context, PonyStylePart.EYE, x, 0, width, height,
                 Component.translatable("text.magicaland.config.iris_color.name"), BodyPalette.hex(IrisPalette.base(config)), color -> {
                     config.irisColor = color;
-                    ModelManager.requestSaveActiveModel();
+                    ModelManager.markDraftChanged();
                 });
         base.setDisclosure(iris, null, "text.magicaland.config.iris_details");
         list.addWidget(base, SettingsList.Alignment.RIGHT);
@@ -68,13 +67,13 @@ public class FacePage implements PonyCustomPage {
         ColorPicker light = new PartColorPicker(context, PonyStylePart.EYE, x + 12, 0, width - 12, height,
                 Component.translatable("text.magicaland.config.iris_light_color.name"), BodyPalette.hex(IrisPalette.light(config)), color -> {
                     config.irisLightColor = color;
-                    ModelManager.requestSaveActiveModel();
+                    ModelManager.markDraftChanged();
                 });
         light.setAutomaticColor(() -> BodyPalette.hex(IrisPalette.automaticLight(IrisPalette.base(config))));
         light.setLocked(config.irisLightColorLocked);
         light.setOnLockChanged(locked -> {
             IrisPalette.setLightLocked(config, locked);
-            ModelManager.saveActiveModel();
+            ModelManager.markDraftChanged();
             context.refreshKeepingScroll();
         });
         list.addWidget(light, SettingsList.Alignment.RIGHT);
@@ -82,7 +81,7 @@ public class FacePage implements PonyCustomPage {
                 Component.translatable("text.magicaland.config.iris_color.reset"), false, button -> {
                     context.focusPart(PonyStylePart.EYE);
                     IrisPalette.reset(config);
-                    ModelManager.saveActiveModel();
+                    ModelManager.markDraftChanged();
                     context.refreshKeepingScroll();
                 }), SettingsList.Alignment.RIGHT);
     }
@@ -108,7 +107,7 @@ public class FacePage implements PonyCustomPage {
                     config.eyelashColor = "#000000";
                     config.scleraColor = "#FFFFFF";
                     config.pupilColor = "#000000";
-                    ModelManager.saveActiveModel();
+                    ModelManager.markDraftChanged();
                     context.refreshKeepingScroll();
                 }), SettingsList.Alignment.RIGHT);
     }
@@ -118,7 +117,7 @@ public class FacePage implements PonyCustomPage {
         ColorPicker picker = new PartColorPicker(context, PonyStylePart.EYE, x + 12, 0, width - 12, height,
                 Component.translatable("text.magicaland.config." + part + "_color.name"), value, color -> {
                     update.accept(color);
-                    ModelManager.requestSaveActiveModel();
+                    ModelManager.markDraftChanged();
                 });
         list.addWidget(picker, SettingsList.Alignment.RIGHT);
     }

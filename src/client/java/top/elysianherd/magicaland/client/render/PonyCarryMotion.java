@@ -7,6 +7,7 @@ import net.minecraft.world.item.UseAnim;
 final class PonyCarryMotion {
     record Transfer(boolean left, float raise, float dip, float weight, float lock, float release) {
         static final Transfer NONE = new Transfer(false, 0, 0, 0, 0, -1);
+        static Transfer bow(boolean left) { return new Transfer(left, 1, 0, 1, 1, -1); }
     }
 
     record Meal(InteractionHand hand, UseAnim action, float ticks, int duration, int firstBite,
@@ -31,8 +32,6 @@ final class PonyCarryMotion {
             return up * (1 - smooth(finish, wait, wait + .39f));
         }
 
-        Meal release(float age) { return release(age, false); }
-
         Meal release(float age, boolean flying) {
             boolean drink = action == UseAnim.DRINK;
             boolean done = ticks >= duration - 1;
@@ -54,6 +53,10 @@ final class PonyCarryMotion {
     private double stopped, started, ended;
     private Transfer departure = Transfer.NONE;
     private Meal lastMeal = Meal.NONE;
+
+    private double toolChanged;
+    private float toolStart;
+    private boolean stowing;
 
     final PonySprintCarry sprint = new PonySprintCarry();
     private boolean flying, scope;
@@ -167,6 +170,30 @@ final class PonyCarryMotion {
 
     InteractionHand hand() { return lastMeal.hand(); }
     Object food() { return food; }
+    boolean finishingInAir(double tick) { return flying && meal(tick).hand() != null; }
+
+    void finishLastBite() {
+        // 服务端可能提前一刻同步空手，补足最后一次咀嚼。
+        if (flying && using && lastMeal.ticks() == lastMeal.duration() - 2)
+            lastMeal = lastMeal.release(0, true);
+    }
+
+    void stowTool(int tick, boolean holding, boolean stow) {
+        if (!holding) {
+            toolStart = 0;
+            stowing = false;
+            return;
+        }
+        if (stow == stowing) return;
+        toolStart = toolWeight(tick);
+        toolChanged = tick;
+        stowing = stow;
+    }
+
+    float toolWeight(double tick) {
+        float t = smooth((float) (tick - toolChanged), 0, stowing ? 2.5f : 3);
+        return stowing ? toolStart + (1 - toolStart) * t : toolStart * (1 - t);
+    }
 
     private void clearMeal() {
         food = null;

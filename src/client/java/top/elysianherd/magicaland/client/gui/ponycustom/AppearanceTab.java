@@ -8,7 +8,6 @@ import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.Util;
-import top.elysianherd.magicaland.client.gui.ponycustom.PonyCustomPageContext.Page;
 import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 
 public final class AppearanceTab extends AbstractButton {
@@ -18,16 +17,14 @@ public final class AppearanceTab extends AbstractButton {
     private static final long MARK_INTERVAL_MS = 4_000L;
 
     public enum Icon {
-        BODY(Page.BODY, "body"),
-        MANE(Page.MANE, "mane"),
-        FACE(Page.FACE, "face"),
-        CUTIE_MARK(Page.CUTIE_MARK, "cutie_mark");
+        BODY("body"),
+        MANE("mane"),
+        FACE("face"),
+        CUTIE_MARK("cutie_mark");
 
-        public final Page page;
         private final Component label;
 
-        Icon(Page page, String name) {
-            this.page = page;
+        Icon(String name) {
             this.label = Component.translatable("text.magicaland.customize.category." + name);
         }
     }

@@ -24,6 +24,8 @@ import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.animation.ClientAetherFlight;
 import top.elysianherd.magicaland.client.animation.WinglessFrame;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
+import top.elysianherd.magicaland.animation.AirAction;
+import top.elysianherd.magicaland.client.animation.PonyActions;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientIdle;
 import top.elysianherd.magicaland.client.animation.ClientWeather;
@@ -32,7 +34,6 @@ import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.api.AppearanceAnatomy;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.config.ModelManager;
-import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 import top.elysianherd.magicaland.client.render.PonyHeldItems;
 import top.elysianherd.magicaland.client.render.ShieldMotion;
@@ -127,7 +128,7 @@ public final class PonyHoofSounds {
                     play(client, player, pair, true, .38f);
                 continue;
             }
-            String action = track.animation.hoofAnimation();
+            String action = PonyActions.forHooves(player);
             double rate = PonySneakController.speed(action, player.walkAnimation.speed(), player);
             Vec3 displacement = player.position().subtract(track.position);
             double distance = displacement.horizontalDistanceSqr();
@@ -189,8 +190,8 @@ public final class PonyHoofSounds {
         SoundType group = state.getSoundType();
         if (state.isAir() || group == SoundType.EMPTY) return;
         SoundEvent sound = HARD.contains(group) ? SoundEvents.HORSE_STEP_WOOD : SoundEvents.HORSE_STEP;
-        String contact = landing ? ClientAirMotion.soundClip(player) : null;
-        boolean quiet = player.isShiftKeyDown() || "sneak_land".equals(contact) || "sneak_step_land".equals(contact);
+        AirAction contact = landing ? AirAction.of(ClientAirMotion.soundClip(player)) : null;
+        boolean quiet = player.isShiftKeyDown() || contact != null && contact.sneakLand();
         float volume = quiet ? .028f : landing ? .18f : player.isSprinting() ? .14f : .10f;
         volume *= intensity * (float) Math.sqrt(Math.max(1, Integer.bitCount(hooves)));
         if (group == SoundType.WOOL || group == SoundType.MOSS_CARPET) volume *= .45f;
@@ -210,7 +211,6 @@ public final class PonyHoofSounds {
 
     private static final class Track {
         final AbstractClientPlayer player;
-        final GeckoPlayerAnimatable animation = new GeckoPlayerAnimatable();
         final PonyHoofCadence cadence = new PonyHoofCadence();
         Vec3 position;
         String observedAction;
@@ -252,7 +252,6 @@ public final class PonyHoofSounds {
         Track(AbstractClientPlayer player) {
             this.player = player;
             position = player.position();
-            animation.setPlayer(player);
         }
     }
 }

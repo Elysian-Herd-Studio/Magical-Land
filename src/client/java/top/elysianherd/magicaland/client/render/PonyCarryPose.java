@@ -53,6 +53,11 @@ final class PonyCarryPose {
                     motion == null || !frame.wings() ? PonySprintCarry.Pose.NONE : motion.sprint.sample(tick, item));
             if (!frame.wings() && ClientAetherFlight.hoisted(frame.player()))
                 air.hang(root.getRotX(), pass, meal);
+            if (stackItem.isEmpty() && meal.hand() != null) {
+                float settle = 1 - meal.flightLift();
+                settleLeg(model, air, "L", settle);
+                settleLeg(model, air, "R", settle);
+            }
             neck = air.neck;
             head = air.head;
             boolean primary = frame.airHand() == InteractionHand.MAIN_HAND;
@@ -87,8 +92,9 @@ final class PonyCarryPose {
         Vector3f bite = head.transformPosition(new Vector3f(0, 20.52f, -12.52f));
         leg = transfer.lock() > 0 ? raiseLeg(model, transfer, bite) : null;
         float mouth = motion == null || item == null ? 0 : motion.mouthHold(tick, item);
-        main = hand(frame.player(), frame.main(), frame.mainGrip(), frame.mainLeft(), transfer,
-                meal.hand() == InteractionHand.MAIN_HAND ? eating : null, meal, feedingWing, mouth);
+        main = frame.stowedTool() ? stowTool(frame, motion == null ? 0 : motion.toolWeight(tick))
+                : hand(frame.player(), frame.main(), frame.mainGrip(), frame.mainLeft(), transfer,
+                        meal.hand() == InteractionHand.MAIN_HAND ? eating : null, meal, feedingWing, mouth);
         off = hand(frame.player(), frame.off(), frame.offGrip(), !frame.mainLeft(), transfer,
                 meal.hand() == InteractionHand.OFF_HAND ? eating : null, meal, feedingWing,
                 frame.airHand() == InteractionHand.OFF_HAND ? mouth : 0);
@@ -105,6 +111,22 @@ final class PonyCarryPose {
                 .scale(bone.getScaleX(), bone.getScaleY(), bone.getScaleZ()).translate(-px, -py, -pz);
     }
 
+    // 最后一口咽下时，沿当前飞行动画的三个关节回到空手姿势。
+    private static void settleLeg(GeoModel<?> model, PonyFlightCarry air, String side, float weight) {
+        if (weight <= 0) return;
+        var target = new Matrix4f();
+        for (String part : new String[]{"ForeLeg", "FrontCalf", "FrontHoof"}) {
+            String name = side + part;
+            var joint = model.getBone(name).orElse(null);
+            if (joint == null) return;
+            target = bone(target, joint, rotation(joint), 0, 0);
+            var held = air.transform(name, false);
+            var pivot = new Vector3f(joint.getPivotX(), joint.getPivotY(), joint.getPivotZ());
+            var rest = new Matrix4f(target).translate(pivot);
+            held.set(blend(held.translate(pivot), rest, weight)).translate(pivot.negate());
+        }
+    }
+
     private static PonyCarryLeg raiseLeg(GeoModel<?> model, PonyCarryMotion.Transfer t, Vector3f bite) {
         String side = t.left() ? "L" : "R";
         GeoBone upper = model.getBone(side + "ForeLeg").orElse(null);
@@ -119,6 +141,8 @@ final class PonyCarryPose {
 
     private Matrix4f hand(AbstractClientPlayer player, ItemStack stack, Grip grip, boolean left, PonyCarryMotion.Transfer transfer,
                           PonyMealPose eating, PonyCarryMotion.Meal meal, boolean wings, float mouth) {
+        if (grip == Grip.BOW && leg != null)
+            return hoofItem(leg, left ? -1 : 1, true).rotateY(left ? (float) Math.PI : 0);
         boolean wing = grip == Grip.WING || eating != null && wings;
         if (!wing && grip != Grip.CARRY && grip != Grip.FOOD && eating == null) return null;
         float side = left ? -1 : 1;
@@ -141,6 +165,24 @@ final class PonyCarryPose {
         var item = eating == null ? rest : eating.item;
         return !wing && leg != null && transfer.weight() > 0
                 ? blend(item, hoofItem(leg, side, flat), transfer.weight()) : item;
+    }
+
+    private Matrix4f stowTool(PonyHeldItems.Frame frame, float weight) {
+        boolean left = frame.mainLeft();
+        float side = left ? -1 : 1;
+        float armor = chestOffset(frame.player());
+        var folded = new PonyCarryWing(left, armor, 1);
+        if (left) leftWing = folded;
+        else rightWing = folded;
+        var pocket = wingItem(frame.main(), side).translateLocal(side * armor, 0, 0);
+        if (weight >= 1) return pocket;
+        return wingPass(pocket, new Matrix4f(head).mul(toolGrip(side)), 1 - weight, side);
+    }
+
+    static Matrix4f toolGrip(float side) {
+        // 工具柄靠近图标左下角。
+        return new Matrix4f().translation(0, 22.05f, -11.5f)
+                .rotateY(side * 15 * DEG).rotateZ(-side * 25 * DEG).scale(.68f).translate(4, 4, 0);
     }
 
     static Matrix4f mouthItem(Matrix4f head, float side, boolean flat) {
@@ -219,8 +261,8 @@ final class PonyCarryPose {
     }
 
     void render(PoseStack stack, MultiBufferSource buffers, PonyHeldItems.Frame frame, InteractionHand inView, boolean firstPerson, int light, int overlay) {
-        if (main != null && firstPerson && leg != null && PonyMouthItem.passesToHoof(frame)) {
-            var held = firstPersonHoof(frame);
+        if (main != null && firstPerson && leg != null && (frame.mainGrip() == Grip.BOW || PonyMouthItem.passesToHoof(frame))) {
+            var held = firstPersonHoof(frame, true);
             if (inView == InteractionHand.MAIN_HAND) {
                 if (frame.transfer().dip() > 0 || frame.transfer().weight() > 0)
                     PonyMouthItem.capture(new Matrix4f(body).scale(1f / 16).mul(held).scale(16));
@@ -228,19 +270,29 @@ final class PonyCarryPose {
         } else if (main != null && inView != InteractionHand.MAIN_HAND) {
             render(stack, buffers, frame, main, true, light, overlay);
         }
-        if (off != null && inView != InteractionHand.OFF_HAND) render(stack, buffers, frame, off, false, light, overlay);
+        if (off != null && inView != InteractionHand.OFF_HAND) {
+            var held = firstPerson && leg != null && frame.offGrip() == Grip.BOW ? firstPersonHoof(frame, false) : off;
+            render(stack, buffers, frame, held, false, light, overlay);
+        }
     }
 
-    private Matrix4f firstPersonHoof(PonyHeldItems.Frame frame) {
+    private Matrix4f firstPersonHoof(PonyHeldItems.Frame frame, boolean primary) {
         boolean boots = frame.player().getItemBySlot(EquipmentSlot.FEET).getItem() instanceof ArmorItem;
         var surface = leg.sole(boots);
-        float side = frame.mainLeft() ? -1 : 1;
-        if (PonyHeldItems.flat(frame.main(), frame.player())) {
+        float side = (primary == frame.mainLeft()) ? -1 : 1;
+        var stack = primary ? frame.main() : frame.off();
+        if (frame.bow()) {
+            // 用蹄面外缘托住弓下沿，平视时弓身留在准星外侧。
+            return new Matrix4f().translation(surface).translate(side * .45f, 2.42f, -.7f)
+                    .rotateY(-side * 28 * DEG).rotateZ(-side * 12 * DEG)
+                    .rotateY(side < 0 ? (float) Math.PI : 0).scale(.32f);
+        }
+        if (PonyHeldItems.flat(stack, frame.player())) {
             float size = .22f;
             return new Matrix4f().translation(surface).translate(0, .5f * size + .015f, 0)
-                    .rotateY(-side * 9 * DEG).rotateX(PonyMouthItem.flatPitch(frame.main())).scale(size);
+                    .rotateY(-side * 9 * DEG).rotateX(PonyMouthItem.flatPitch(stack)).scale(size);
         }
-        float size = .26f * (frame.main().getItem() instanceof BlockItem ? .64f : .54f);
+        float size = .26f * (stack.getItem() instanceof BlockItem ? .64f : .54f);
         return new Matrix4f().translation(surface).translate(0, 8 * size - .02f, 0)
                 .rotateY(-side * 7 * DEG).scale(size);
     }
@@ -254,7 +306,7 @@ final class PonyCarryPose {
             var player = frame.player();
             var item = primary ? frame.main() : frame.off();
             Minecraft.getInstance().getItemRenderer().renderStatic(player, item,
-                    PonyHeldItems.carryMode(player, item), primary == frame.mainLeft(), stack, buffers, player.level(),
+                    PonyHeldItems.carryMode(item), primary == frame.mainLeft(), stack, buffers, player.level(),
                     light, overlay, player.getId() * 2 + (primary ? 0 : 1));
         } finally { stack.popPose(); }
     }

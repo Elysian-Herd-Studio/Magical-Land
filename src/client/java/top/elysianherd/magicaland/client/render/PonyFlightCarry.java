@@ -22,14 +22,12 @@ final class PonyFlightCarry {
     final boolean left;
     private final PonyFlightLegs legs;
     private final PonyCarryLeg releasing;
-    private final boolean spareOccupied;
 
     PonyFlightCarry(PonyHeldItems.Frame frame, PonyCarryMotion.Meal meal, GeoBone n, GeoBone h,
                     float flightPitch, float wave, float nod, double tick, float v, float lift, boolean flat,
                     PonySprintCarry.Pose sprint) {
         var stack = frame.airItem();
         left = (frame.airHand() == InteractionHand.MAIN_HAND) == frame.mainLeft();
-        spareOccupied = frame.supports(!left);
         if (stack.is(Items.SPYGLASS)) {
             releasing = null;
             scope = lift;
@@ -143,14 +141,14 @@ final class PonyFlightCarry {
 
     // 胸口仰起时，夹物的双蹄和物品一起绕肩下垂。送到嘴边或眼前时交还接触点求解。
     void hang(float pitch, float pass, PonyCarryMotion.Meal meal) {
-        if (item == null || releasing != null) return;
+        if (releasing != null) return;
         float hold = smooth(pass, .84f, 1.28f) * (1 - scope);
         if (meal.hand() != null) hold *= 1 - meal.flightLift();
         float angle = -Math.clamp(pitch * .62f, 0, 38 * DEG) * hold;
         if (angle == 0) return;
         var turn = new Matrix4f().translation(0, 13, -4).rotateX(angle).translate(0, -13, 4);
         legs.rotate(turn);
-        item.mulLocal(turn);
+        if (item != null) item.mulLocal(turn);
     }
 
     static float wingProgress(float pass) { return smooth(pass, .34f, .61f); }
@@ -208,7 +206,6 @@ final class PonyFlightCarry {
     }
 
     Matrix4f transform(String name, boolean firstPerson) {
-        if (spareOccupied && name.startsWith(left ? "R" : "L")) return null;
         Matrix4f release = releasing == null ? null : releasing.transform(name, firstPerson);
         return release == null ? legs.transform(name) : release;
     }

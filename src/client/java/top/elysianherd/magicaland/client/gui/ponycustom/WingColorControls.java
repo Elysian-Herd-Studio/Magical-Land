@@ -55,7 +55,7 @@ public final class WingColorControls {
         String value = config.wingSegments[index];
         var picker = new ColorPicker(x, 0, width, height, name, value == null ? base(config) : value, color -> {
             config.wingSegments[index] = color;
-            ModelManager.requestSaveActiveModel();
+            ModelManager.markDraftChanged();
         });
         String reference = RegionColors.reference(index);
         picker.setReferenceColor(BodyColorRamp.rgb(reference));
@@ -64,7 +64,7 @@ public final class WingColorControls {
         picker.setOnLockChanged(locked -> {
             config.wingSegments[index] = locked ? null : reference;
             if (!locked) picker.setColorSilent(reference);
-            ModelManager.saveActiveModel();
+            ModelManager.markDraftChanged();
         });
         list.addWidget(picker, SettingsList.Alignment.RIGHT);
     }

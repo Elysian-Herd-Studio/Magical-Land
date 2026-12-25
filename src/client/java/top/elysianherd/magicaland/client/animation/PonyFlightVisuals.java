@@ -60,12 +60,13 @@ public final class PonyFlightVisuals {
 
     public static boolean flying(AbstractClientPlayer player) {
         if (!eligible(player)) return false;
-        if (wingPose(player) != null) return true;
+        return wingPose(player) != null || flyingWithoutPose(player);
+    }
+
+    private static boolean flyingWithoutPose(AbstractClientPlayer player) {
         if (!player.onGround() && AppearanceOverrides.flightActive(player.getUUID())) return true;
-        if (player == Minecraft.getInstance().player) return player.getAbilities().flying && !player.onGround();
-        if (ClientNetworkHandler.hasRemoteAnimation(player.getUUID(), "controller"))
-            return isFlightAction(ClientNetworkHandler.getRemoteAnimation(player.getUUID(), "controller"));
-        return player.getAbilities().flying && !player.onGround();
+        String remote = PonyActions.remote(player, "controller");
+        return remote != null ? isFlightAction(remote) : player.getAbilities().flying && !player.onGround();
     }
 
     public static FlightPose wingPose(AbstractClientPlayer player) {
@@ -78,10 +79,12 @@ public final class PonyFlightVisuals {
         if (player == null) return false;
         var pose = wingPose(player);
         if (pose != null) return pose.mode() == FlightPose.Mode.GLIDE || pose.mode() == FlightPose.Mode.BOOST;
-        if (player != Minecraft.getInstance().player
-                && ClientNetworkHandler.hasRemoteAnimation(player.getUUID(), "controller"))
-            return "elytra_fly".equals(ClientNetworkHandler.getRemoteAnimation(player.getUUID(), "controller"));
-        return player.isSprinting();
+        return sprintingWithoutPose(player);
+    }
+
+    private static boolean sprintingWithoutPose(AbstractClientPlayer player) {
+        String remote = PonyActions.remote(player, "controller");
+        return remote != null ? "elytra_fly".equals(remote) : player.isSprinting();
     }
 
     public static Frame sample(AbstractClientPlayer player, ModelConfig config, float delta) {
@@ -107,9 +110,10 @@ public final class PonyFlightVisuals {
             entry = new Entry(player, new PonyFlightMotion(), new PonyFlightGlow());
             states.put(player.getUUID(), entry);
         }
+        boolean flying = flyingWithoutPose(player);
         if (!config.showHorn && !ClientAetherFlight.hoisted(player)) entry.motion.observe(player.tickCount, player.getX(), player.getY(), player.getZ(),
-                player.yBodyRot, flying(player), false, sprinting(player));
-        entry.glow.observe(player.tickCount, player.getX(), player.getY(), player.getZ(), flying(player));
+                player.yBodyRot, flying, false, sprintingWithoutPose(player));
+        entry.glow.observe(player.tickCount, player.getX(), player.getY(), player.getZ(), flying);
         return entry;
     }
 

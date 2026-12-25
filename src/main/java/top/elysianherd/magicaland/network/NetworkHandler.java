@@ -295,14 +295,10 @@ public class NetworkHandler {
         broadcast.addProperty("type", "model_update");
         broadcast.addProperty("uuid", uuid.toString());
         broadcast.addProperty("data", modelData);
-        if (update.transformation()) {
-            JsonObject request = new JsonObject();
-            request.addProperty("transform", true);
-            if (TransformationMessage.mayBroadcast(request, previous, modelData,
-                    lastTransformations.get(uuid), now)) {
-                lastTransformations.put(uuid, now);
-                broadcast.addProperty("transform", true);
-            }
+        if (TransformationMessage.mayBroadcast(update.transformation(), previous, modelData,
+                lastTransformations.get(uuid), now)) {
+            lastTransformations.put(uuid, now);
+            broadcast.addProperty("transform", true);
         }
         String broadcastJson = GSON.toJson(broadcast);
         for (ServerPlayer other : server.getPlayerList().getPlayers()) {
@@ -321,10 +317,11 @@ public class NetworkHandler {
                 ignored -> new ConcurrentHashMap<>());
         String previous = animations.put(update.controller(), update.animation());
         if (update.animation().equals(previous)) return;
-        for (ServerPlayer other : server.getPlayerList().getPlayers()) {
-            if (!other.getUUID().equals(uuid)) {
-                sendAnimationState(other, uuid, update.controller(), update.animation());
-            }
+        var players = server.getPlayerList().getPlayers();
+        if (players.size() < 2) return;
+        String json = animationStateJson(uuid, update.controller(), update.animation());
+        for (ServerPlayer other : players) {
+            if (!other.getUUID().equals(uuid)) send(other, json);
         }
     }
 
@@ -360,16 +357,17 @@ public class NetworkHandler {
             for (Map.Entry<String, String> animation : animations.entrySet()) {
                 // 刹车只在松键时播一次，新连接从站立姿势开始。
                 String clip = animation.getValue();
-                sendAnimationState(player, entry.getKey(), animation.getKey(),
-                        SprintBrake.CLIPS.contains(clip) || AirAction.of(clip) != null && AirAction.of(clip).grounded() ? "idle" : clip);
+                var air = AirAction.of(clip);
+                boolean finished = SprintBrake.CLIPS.contains(clip) || air != null && air.grounded();
+                send(player, animationStateJson(entry.getKey(), animation.getKey(), finished ? "idle" : clip));
             }
         }
     }
 
-    private static void sendAnimationState(ServerPlayer player, UUID uuid, String controller, String animation) {
+    private static String animationStateJson(UUID uuid, String controller, String animation) {
         JsonObject message = animationMessage(controller, animation);
         message.addProperty("uuid", uuid.toString());
-        send(player, GSON.toJson(message));
+        return GSON.toJson(message);
     }
 
     private static void send(ServerPlayer player, String json) {

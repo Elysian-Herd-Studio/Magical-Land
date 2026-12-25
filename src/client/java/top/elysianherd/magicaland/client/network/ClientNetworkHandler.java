@@ -5,16 +5,19 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.neoforge.network.PacketDistributor;
 import top.elysianherd.magicaland.bodypaint.BodyPaintData;
 import top.elysianherd.magicaland.client.ClientEvents;
 import top.elysianherd.magicaland.client.animation.ClientGaze;
+import top.elysianherd.magicaland.client.animation.PonyActions;
 import top.elysianherd.magicaland.client.animation.ClientIdle;
 import top.elysianherd.magicaland.client.animation.ClientWeather;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
@@ -24,7 +27,6 @@ import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.emote.EmoteClient;
-import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.client.render.TransformationParticles;
 import top.elysianherd.magicaland.cutiemark.CutieMarkData;
 import top.elysianherd.magicaland.emote.ServerEmotes;
@@ -43,8 +45,7 @@ public class ClientNetworkHandler {
     public static final Map<UUID, ModelConfig> remoteModels = new ConcurrentHashMap<>();
     public static final Map<UUID, Map<String, String>> remoteAnimations = new ConcurrentHashMap<>();
     private static final Map<String, String> localAnimations = new ConcurrentHashMap<>();
-    private static final Map<String, String> pendingAnimations = new ConcurrentHashMap<>();
-    private static final GeckoPlayerAnimatable localAnimationTracker = new GeckoPlayerAnimatable();
+    private static final Map<String, String> pendingAnimations = new LinkedHashMap<>();
 
     private static final long MODEL_SEND_INTERVAL_NANOS = 100_000_000L;
     private static final long ANIMATION_SEND_INTERVAL_NANOS = 50_000_000L;
@@ -75,10 +76,8 @@ public class ClientNetworkHandler {
         ClientEvents.onTick(client -> {
             flushPendingModelRemoval();
             flushPendingModel();
-            flushPendingAnimations();
-
             if (NetworkHandler.serverHasMod && Config.getInstance().broadcastOwnModel && client.player != null) {
-                localAnimationTracker.syncLocalAnimationState(client.player);
+                syncAnimations(client.player);
             }
         });
 
@@ -121,7 +120,6 @@ public class ClientNetworkHandler {
         pendingModelRemoval = false;
         lastModelSendNanos = 0L;
         lastAnimationSendNanos = 0L;
-        localAnimationTracker.setPlayer(null);
     }
 
     public static boolean canSend(CustomPacketPayload.Type<?> type) {
@@ -130,7 +128,7 @@ public class ClientNetworkHandler {
     }
 
     public static void sendModelToServer() {
-        queueAppliedModel(false);
+        queueAppliedModel(false, null);
     }
 
     public static void publishSavedModel() {
@@ -146,21 +144,21 @@ public class ClientNetworkHandler {
             org.slf4j.LoggerFactory.getLogger("magicaland").warn("无法播放换装光尘，模型仍正常应用", failure);
         } finally {
             lastAppliedAppearance = appearance;
-            queueAppliedModel(true);
+            queueAppliedModel(true, appearance);
         }
     }
 
-    private static void queueAppliedModel(boolean transformation) {
+    private static void queueAppliedModel(boolean transformation, String modelJson) {
         if (!Config.getInstance().broadcastOwnModel || !NetworkHandler.serverHasMod
                 || !canSend(NetworkHandler.Sync.TYPE)) {
             return;
         }
 
-        ModelConfig config = ModelManager.getAppliedModel();
-        if (config == null)
-            return;
-
-        String modelJson = GSON.toJson(config);
+        if (modelJson == null) {
+            ModelConfig config = ModelManager.getAppliedModel();
+            if (config == null) return;
+            modelJson = GSON.toJson(config);
+        }
         if (modelJson.length() > NetworkHandler.MAX_MODEL_DATA_LENGTH) {
             return;
         }
@@ -184,20 +182,40 @@ public class ClientNetworkHandler {
         sendModelPacket(modelJson, transformation);
     }
 
-    public static void sendAnimation(String controller, String animation) {
-        if (!Config.getInstance().broadcastOwnModel || !NetworkHandler.serverHasMod
-                || !NetworkHandler.isAllowedAnimation(controller, animation)
-                || !canSend(NetworkHandler.Sync.TYPE)) {
+    private static void syncAnimations(AbstractClientPlayer player) {
+        if (!canSend(NetworkHandler.Sync.TYPE)) return;
+        String action = PonyActions.main(player);
+        boolean idle = PonyActions.idleMotion(player, action, true);
+        queueAnimation("controller", action);
+        queueAnimation("blink_controller", EmoteClient.action(player).isEmpty() ? "blink_parallel" : "");
+        queueAnimation("ear_controller", idle ? "ear_parallel" : "");
+        queueAnimation("tail_controller", idle ? "tail_parallel" : "");
+        if (pendingAnimations.isEmpty()) return;
+
+        long now = System.nanoTime();
+        if (now - lastAnimationSendNanos < ANIMATION_SEND_INTERVAL_NANOS) {
             return;
         }
 
-        if (animation.equals(localAnimations.get(controller))) {
-            return;
-        }
+        Map.Entry<String, String> entry = pendingAnimations.entrySet().iterator().next();
+        String controller = entry.getKey();
+        String animation = entry.getValue();
+        JsonObject msg = NetworkHandler.animationMessage(controller, animation);
 
-        localAnimations.put(controller, animation);
-        pendingAnimations.put(controller, animation);
-        flushPendingAnimations();
+        try {
+            PacketDistributor.sendToServer(new NetworkHandler.Sync(GSON.toJson(msg)));
+            pendingAnimations.remove(controller, animation);
+            lastAnimationSendNanos = System.nanoTime();
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private static void queueAnimation(String controller, String animation) {
+        if (NetworkHandler.isAllowedAnimation(controller, animation)
+                && !animation.equals(localAnimations.get(controller))) {
+            localAnimations.put(controller, animation);
+            pendingAnimations.put(controller, animation);
+        }
     }
 
     public static void setBroadcastOwnModel(boolean broadcast) {
@@ -218,11 +236,6 @@ public class ClientNetworkHandler {
             pendingModelRemoval = true;
             flushPendingModelRemoval();
         }
-    }
-
-    public static boolean hasRemoteAnimation(UUID uuid, String controller) {
-        Map<String, String> animations = remoteAnimations.get(uuid);
-        return animations != null && animations.containsKey(controller);
     }
 
     public static String getRemoteAnimation(UUID uuid, String controller) {
@@ -378,31 +391,6 @@ public class ClientNetworkHandler {
         } catch (RuntimeException ignored) {
             pendingModelJson = modelJson;
             pendingModelTransformation = transformation;
-        }
-    }
-
-    private static void flushPendingAnimations() {
-        if (pendingAnimations.isEmpty() || !Config.getInstance().broadcastOwnModel
-                || !NetworkHandler.serverHasMod
-                || !canSend(NetworkHandler.Sync.TYPE)) {
-            return;
-        }
-
-        long now = System.nanoTime();
-        if (now - lastAnimationSendNanos < ANIMATION_SEND_INTERVAL_NANOS) {
-            return;
-        }
-
-        Map.Entry<String, String> entry = pendingAnimations.entrySet().iterator().next();
-        String controller = entry.getKey();
-        String animation = entry.getValue();
-        JsonObject msg = NetworkHandler.animationMessage(controller, animation);
-
-        try {
-            PacketDistributor.sendToServer(new NetworkHandler.Sync(GSON.toJson(msg)));
-            pendingAnimations.remove(controller, animation);
-            lastAnimationSendNanos = System.nanoTime();
-        } catch (RuntimeException ignored) {
         }
     }
 }

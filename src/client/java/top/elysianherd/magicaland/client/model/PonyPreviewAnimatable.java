@@ -1,7 +1,6 @@
 package top.elysianherd.magicaland.client.model;
 
 import java.util.UUID;
-import net.minecraft.client.player.AbstractClientPlayer;
 import software.bernie.geckolib.constant.DataTickets;
 import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.animation.AnimationController;
@@ -29,7 +28,6 @@ public final class PonyPreviewAnimatable extends GeckoPlayerAnimatable {
     @Override public boolean shouldPlayAnimsWhileGamePaused() { return true; }
     @Override public boolean allowsAutomaticGaze() { return PonyExpressions.allowsAutomaticGaze("idle"); }
     @Override public boolean isPlayingEmote() { return false; }
-    @Override public void syncLocalAnimationState(AbstractClientPlayer player) {}
 
     public void prepareAnimationFrame(long instanceId, AnimationState<GeckoPlayerAnimatable> state) {
         state.setData(DataTickets.TICK, clock.ticks());

@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -152,6 +153,13 @@ public class ModelManager {
                 || !Objects.equals(editing.baseline.get(name), GSON.toJson(draft)));
     }
 
+    public static boolean beginPresetEdit(String name) {
+        if (editing != null || !beginEditing()) return false;
+        if (name == null || loadModel(name)) return true;
+        discardEditing();
+        return false;
+    }
+
     public static boolean beginEditing() {
         if (editing != null) return true;
         EditingSession session = new EditingSession(copy(activeModel), List.copyOf(availableModels));
@@ -176,17 +184,21 @@ public class ModelManager {
                     // 损坏文件只保留原字节和占用名，不加入可编辑列表。
                 }
             }
+            session.baseline.putAll(session.stored);
             if (activeModel != null && isValidModelName(activeModel.name)) {
                 if (session.originalFiles.containsKey(activeModel.name) && !session.drafts.containsKey(activeModel.name))
                     throw new IOException("Applied preset was changed into an unreadable file");
-                session.drafts.put(activeModel.name, copy(activeModel));
+                ModelConfig draft = ModelConfig.sanitize(copy(activeModel));
+                session.drafts.put(draft.name, draft);
+                session.baseline.put(draft.name, GSON.toJson(draft));
+                if (!session.originalFiles.containsKey(draft.name)) session.changed.add(draft.name);
             }
-            session.drafts.forEach((name, model) -> session.baseline.put(name, GSON.toJson(model)));
             session.baselineActive = activeModel == null ? null : activeModel.name;
             if (session.drafts.isEmpty()) {
                 ModelConfig initial = new ModelConfig();
                 initial.name = unusedName(session, "anon", "");
-                session.drafts.put(initial.name, initial);
+                session.drafts.put(initial.name, ModelConfig.sanitize(initial));
+                session.changed.add(initial.name);
             }
             editing = session;
             activeModel = session.baselineActive == null ? session.drafts.values().iterator().next()
@@ -206,14 +218,28 @@ public class ModelManager {
                 || hasPresetChanges();
     }
 
-    public static boolean hasPresetChanges() {
+    public static void markDraftChanged() {
+        if (editing != null && activeModel != null) editing.pending.add(activeModel.name);
+    }
+
+    // 同一帧的笔画和拖色合并比较，撤销到初始值时移除星号。
+    public static boolean hasPreviewChanges() {
         if (editing == null) return false;
-        if (!editing.baseline.keySet().equals(editing.drafts.keySet())) return true;
-        for (var entry : editing.drafts.entrySet()) {
-            if (!editing.originalFiles.containsKey(entry.getKey())
-                    || !Objects.equals(editing.baseline.get(entry.getKey()), GSON.toJson(entry.getValue()))) return true;
+        if (!editing.pending.isEmpty()) {
+            for (String name : editing.pending) {
+                boolean deleted = !editing.drafts.containsKey(name) && editing.baseline.containsKey(name);
+                if (deleted || isPresetDirty(name)) editing.changed.add(name);
+                else editing.changed.remove(name);
+            }
+            editing.pending.clear();
         }
-        return false;
+        return !editing.changed.isEmpty();
+    }
+
+    // 关闭前也检查直接写入公开字段的改动。
+    public static boolean hasPresetChanges() {
+        return editing != null && (!editing.baseline.keySet().equals(editing.drafts.keySet())
+                || editing.drafts.keySet().stream().anyMatch(ModelManager::isPresetDirty));
     }
 
     public static void discardEditing() {
@@ -240,12 +266,11 @@ public class ModelManager {
                 if (!name.equals(model.name) || !isValidModelName(name)) return false;
                 if (session.originalFiles.containsKey(name) && !session.baseline.containsKey(name)) return false;
                 ModelConfig.sanitize(model);
-                byte[] after = GSON.toJson(model).getBytes(StandardCharsets.UTF_8);
-                if (session.originalFiles.containsKey(name) && session.stored.containsKey(name)
-                        && session.stored.get(name).equals(new String(after, StandardCharsets.UTF_8))) continue;
+                String json = GSON.toJson(model);
+                if (json.equals(session.stored.get(name))) continue;
                 File target = resolveModelFile(name);
                 if (target == null) return false;
-                changes.add(new FileChange(target.toPath(), session.originalFiles.get(name), after));
+                changes.add(new FileChange(target.toPath(), session.originalFiles.get(name), json.getBytes(StandardCharsets.UTF_8)));
             }
             for (String name : session.baseline.keySet()) if (!session.drafts.containsKey(name)) {
                 byte[] before = session.originalFiles.get(name);
@@ -275,6 +300,7 @@ public class ModelManager {
                 ModelConfig draft = copy(model);
                 editing.drafts.put(draft.name, draft);
                 activeModel = draft;
+                markDraftChanged();
                 refreshModelList();
             }
             return;
@@ -322,6 +348,7 @@ public class ModelManager {
             model.name = name;
             editing.drafts.put(name, model);
             activeModel = model;
+            markDraftChanged();
             refreshModelList();
             return true;
         }
@@ -421,7 +448,7 @@ public class ModelManager {
 
     private static boolean saveActiveModelChecked() {
         if (editing != null) {
-            if (activeModel != null) ModelConfig.sanitize(activeModel);
+            markDraftChanged();
             return true;
         }
         if (activeModel == null) {
@@ -499,9 +526,11 @@ public class ModelManager {
         if (name.equals(activeModel.name)) return true;
         if (editing != null) {
             if (occupied(editing, name)) return false;
+            markDraftChanged();
             editing.drafts.remove(activeModel.name);
             activeModel.name = name;
             editing.drafts.put(name, activeModel);
+            markDraftChanged();
             refreshModelList();
             return true;
         }
@@ -509,7 +538,10 @@ public class ModelManager {
     }
 
     public static void requestSaveActiveModel() {
-        if (editing != null) return;
+        if (editing != null) {
+            markDraftChanged();
+            return;
+        }
         if (activeModel == null) {
             return;
         }
@@ -529,6 +561,7 @@ public class ModelManager {
         if (editing != null) {
             editing.drafts.put(name, duplicate);
             activeModel = duplicate;
+            markDraftChanged();
             refreshModelList();
             return true;
         }
@@ -557,6 +590,7 @@ public class ModelManager {
         if (editing != null) {
             if (editing.drafts.size() <= 1 || !editing.drafts.containsKey(name)) return false;
             ModelConfig removed = editing.drafts.remove(name);
+            editing.pending.add(name);
             if (removed == activeModel) activeModel = editing.drafts.values().iterator().next();
             refreshModelList();
             return true;
@@ -737,6 +771,8 @@ public class ModelManager {
         final Map<String, ModelConfig> drafts = new LinkedHashMap<>();
         final Map<String, String> baseline = new LinkedHashMap<>();
         final Map<String, String> stored = new LinkedHashMap<>();
+        final Set<String> pending = new HashSet<>();
+        final Set<String> changed = new HashSet<>();
         String baselineActive;
         EditingSession(ModelConfig applied, List<String> availableBefore) {
             this.applied = applied;
