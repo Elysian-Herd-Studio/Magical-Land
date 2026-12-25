@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import top.elysianherd.magicaland.client.animation.ClientReactions;
+import top.elysianherd.magicaland.client.render.ShieldMotion;
 
 @Mixin(ClientPlayNetworkHandler.class)
 public abstract class PonyReactionNetworkMixin {
@@ -29,9 +30,12 @@ public abstract class PonyReactionNetworkMixin {
     }
 
     @Inject(method = "onEntityStatus", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/Entity;handleStatus(B)V"))
-    private void magicaland$eat(EntityStatusS2CPacket packet, CallbackInfo ci) {
-        if (packet.getStatus() == EntityStatuses.CONSUME_ITEM
-                && packet.getEntity(((ClientPlayNetworkHandler)(Object)this).getWorld()) instanceof AbstractClientPlayerEntity player)
-            ClientReactions.consume(player);
+    private void magicaland$itemEvent(EntityStatusS2CPacket packet, CallbackInfo ci) {
+        byte event = packet.getStatus();
+        if (event != EntityStatuses.CONSUME_ITEM && event != EntityStatuses.BLOCK_WITH_SHIELD) return;
+        if (packet.getEntity(((ClientPlayNetworkHandler)(Object)this).getWorld()) instanceof AbstractClientPlayerEntity player) {
+            if (event == EntityStatuses.BLOCK_WITH_SHIELD) ShieldMotion.blocked(player);
+            else ClientReactions.consume(player);
+        }
     }
 }

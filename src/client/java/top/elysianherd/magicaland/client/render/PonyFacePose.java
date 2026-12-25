@@ -193,6 +193,24 @@ final class PonyFacePose implements AutoCloseable {
         return bones.get(eyeStyle(styleId).bones().get(left ? "left_pupil" : "right_pupil"));
     }
 
+    void guardEyes(String styleId, ShieldPose guard) {
+        if (guard.blink) {
+            expression(eyeStyle(styleId), "closed");
+            return;
+        }
+        String mode = guard.weight < .72 ? "half" : "squint";
+        if (guard.weight < .1 || !jumpEyes(styleId, mode)) {
+            gaze(styleId, (float) -guard.gaze, .04f);
+            return;
+        }
+        for (boolean left : new boolean[] {true, false}) {
+            GeoBone eye = pupil(styleId, left);
+            float sign = left ? 1 : -1;
+            float outward = (float) (-sign * guard.gaze - .034 * guard.weight);
+            movePupil(eye, sign * Math.max(-INWARD_LIMIT, outward), 0, 1);
+        }
+    }
+
     void lookBack(String styleId, float offset) {
         if (!allowsGaze()) return;
         var limits = PonyExpressions.gazeLimits(styleId);

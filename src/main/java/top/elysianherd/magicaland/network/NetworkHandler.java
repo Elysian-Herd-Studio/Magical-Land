@@ -4,6 +4,8 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
+import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -13,6 +15,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
 import top.elysianherd.magicaland.animation.AirAction;
+import top.elysianherd.magicaland.animation.FoodReaction;
 import top.elysianherd.magicaland.animation.SprintBrake;
 import top.elysianherd.magicaland.gaze.ServerGaze;
 import top.elysianherd.magicaland.bodypaint.BodyPaintData;
@@ -56,6 +59,10 @@ public class NetworkHandler {
     public static void registerServer() {
         ServerGaze.register();
         ServerEmotes.register();
+        EntityTrackingEvents.START_TRACKING.register((entity, observer) -> {
+            if (entity instanceof ServerPlayerEntity owner) FoodReaction.startTracking(observer, owner);
+        });
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, from, to) -> FoodReaction.syncActive(player));
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             for (UUID uuid : modelUpdates.pendingPlayers()) applyPendingModel(server, uuid);
@@ -85,12 +92,14 @@ public class NetworkHandler {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             JsonObject handshake = new JsonObject();
             handshake.addProperty("type", "handshake");
+            handshake.addProperty("food_effects", true);
             handshake.addProperty("gaze_version", 1);
             handshake.addProperty(HoofStepProtocol.CAPABILITY,
                     HoofStepProtocol.VERSION);
             send(handler.getPlayer(), GSON.toJson(handshake));
             sendAppearanceSnapshot(handler.getPlayer());
             ServerEmotes.sendSnapshot(handler.getPlayer());
+            FoodReaction.syncActive(handler.getPlayer());
         });
 
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
@@ -225,6 +234,7 @@ public class NetworkHandler {
         String modelData = update.modelData();
         String previous = playerModels.put(uuid, modelData);
         if (modelData.equals(previous)) return;
+        if (previous == null) FoodReaction.syncActive(player);
 
         JsonObject broadcast = new JsonObject();
         broadcast.addProperty("type", "model_update");

@@ -223,7 +223,7 @@ public abstract class PlayerEntityRendererMixin
             ponyAnimatable.setMinecartFrame(null);
         }
 
-        if (!sleeping && visibility == PonyVisibility.VISIBLE)
+        if (visibility == PonyVisibility.VISIBLE && !PonyHeldItems.hideForSleep(player))
             this.renderMagicHeldItem(player, configToUse, matrixStack, vertexConsumerProvider, i, g, gazeFrame, ponyRenderer);
 
         matrixStack.pop();

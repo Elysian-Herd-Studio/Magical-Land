@@ -24,6 +24,7 @@ import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.animation.PonyEmotePose;
 import top.elysianherd.magicaland.client.animation.PonyFlightAnimations;
+import top.elysianherd.magicaland.client.animation.ShieldClips;
 import top.elysianherd.magicaland.client.animation.PonyWingFlightAnimations;
 import top.elysianherd.magicaland.api.client.FlightPose;
 import top.elysianherd.magicaland.client.emote.EmoteClient;
@@ -74,6 +75,11 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
     private final PonyHeldItemPose.Weights heldWeights = new PonyHeldItemPose.Weights();
     private PonyCarryPose carry;
     private PonyFacePose currentFace;
+    private ShieldMotion.Sample shields;
+    private ShieldPose guard;
+
+    Identifier wingPaint() { return paintTexture; }
+    BodyPaintSurface.Layout wingLayout() { return paintLayout; }
     private boolean reactionFlash;
     private PonyEmoteMark emoteMark;
     private Matrix4f magicMouthFrame;
@@ -97,7 +103,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         var player = animatable.getPlayer();
         var config = getEffectiveConfig();
         boolean magicUse = gazeFrame != null && config != null && config.showHorn && player != null
-                && player.isAlive() && !player.isInvisible() && !player.isSpectator() && !player.isSleeping();
+                && player.isAlive() && !player.isInvisible() && !player.isSpectator() && !PonyHeldItems.hideForSleep(player);
         if (magicUse) {
             var use = PonyHeldItems.consumption(player.isUsingItem(), player.getActiveHand(), player.getActiveItem(),
                     player.getItemUseTimeLeft(), partialTick);
@@ -109,8 +115,16 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         heldItems = gazeFrame == null ? PonyHeldItems.Frame.NONE : PonyHeldItems.frame(animatable.getPlayer(), getEffectiveConfig(), partialTick);
         if (heldItems.player() != null) {
             PonyFlightAnimations.resolve(getGeoModel().getAnimation(animatable, "fly"));
+            if (heldItems.canGuard()) {
+                ShieldClips.resolve(getGeoModel().getAnimation(animatable, "slow_walk"),
+                        getGeoModel().getAnimation(animatable, "jump1"), getGeoModel().getAnimation(animatable, "jump_land"));
+            }
             heldWeights.update(heldItems.player().age + (double) partialTick, heldItems);
         } else heldWeights.reset();
+        var previousShields = shields;
+        var previousGuard = guard;
+        shields = ShieldMotion.sample(heldItems, partialTick, worldFlightRender() && !animatable.isPlayingEmote());
+        guard = shields == null ? null : shields.pose();
         boolean previousSoundPass = animatable.worldSoundPass();
         animatable.setWorldSoundPass(worldFlightRender());
         boolean previousFlash = reactionFlash;
@@ -135,6 +149,8 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         } finally {
             ponyModel.selectStyles(null);
             backwardEyes = previousEyes;
+            guard = previousGuard;
+            shields = previousShields;
             heldItems = previousHeld;
             animatable.setWorldSoundPass(previousSoundPass);
             reactionFlash = previousFlash;
@@ -254,6 +270,8 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         if (ManeDye.retiredOverlay(bone.getName())) return;
         if (hidePaintMane && ManePalette.partForBone(bone.getName()) != null) return;
         if (hidePaintWings && bone.getName().contains("Wing")) return;
+        if (shields != null && heldItems.canGuard() && !isReRender && bodyVisibility == PonyVisibility.VISIBLE
+                && shields.covers(bone.getName()) && PonyIronWing.canCover(this, bone.getName())) return;
         if (gazeFrame != null && PonyArmorRenderer.hidesBone(animatable.getPlayer(), bone.getName())) return;
         ModelConfig config = getEffectiveConfig();
         if (bone.getParent() == null) preparePaint(bone, config);
@@ -281,6 +299,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 var detail = applyHeadDetail(bone, animatable, partialTick);
                 PonyHeldItemPose holding = emote || rig != null ? null
                         : PonyHeldItemPose.apply(bone, heldItems, heldWeights, isReRender);
+                var defense = guard != null && rig == null && !isReRender ? guard.apply(bone) : null;
                 PonyFacePose face = "Emotions".equals(bone.getName())
                 ? PonyFacePose.apply(bone) : null) {
             if (mirror != null) mirroredMane = !previousMirror;
@@ -295,7 +314,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                             ? face.minecartEyes(style, animatable.minecartFrame(), "auto".equals(EmoteClient.expression(player)))
                             : face.sleepEyes(style, ClientSleep.face(player, partialTick))
                             || face.reactionEyes(style, ClientReactions.frame(player, partialTick))
-                            || face.jumpEyes(style, ClientAirMotion.face(player, partialTick)))) {
+                            || guard == null && face.jumpEyes(style, ClientAirMotion.face(player, partialTick)))) {
                         gazeSmoother.reset();
                         turnGaze.reset();
                     } else {
@@ -358,6 +377,13 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 if (!isReRender && gazeFrame != null && bodyVisibility == PonyVisibility.VISIBLE) {
                     var mount = PonyArmorRenderer.renderAtBone(this, poseStack, bone,
                             bufferSource, animatable.getPlayer(), packedLight, packedOverlay, bodyAuraCapture);
+                    if (shields != null && heldItems.wings() && !heldItems.canGuard()) {
+                        var plate = shields.wingPlate(bone.getName());
+                        if (plate != null) PonyIronWing.renderAttached(this, poseStack, bone, bufferSource, plate, packedLight, packedOverlay);
+                    } else if (body && !bone.isHidden() && shields != null) {
+                        drawShield(poseStack, bone, bufferSource, config, shields.main(), mount, packedLight, packedOverlay);
+                        drawShield(poseStack, bone, bufferSource, config, shields.off(), mount, packedLight, packedOverlay);
+                    }
                     if (body && !bone.isHidden() && heldItems.hasSatchel())
                         PonySatchel.render(this, poseStack, bone, bufferSource, config, heldItems,
                                 mount, packedLight, packedOverlay);
@@ -391,6 +417,14 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         }
     }
 
+    private void drawShield(MatrixStack matrices, GeoBone body, VertexConsumerProvider buffers,
+                            ModelConfig config, ShieldMotion.Frame frame, net.minecraft.entity.EquipmentSlot mount,
+                            int light, int overlay) {
+        if (frame == null) return;
+        if (frame.wings()) PonyIronWing.render(this, matrices, body, buffers, config, frame, light, overlay);
+        else PonySideShield.render(this, matrices, body, buffers, config, frame, mount, heldItems.canGuard(), light, overlay);
+    }
+
     private PonyCarryPose prepareCarry(MatrixStack stack, GeoBone body, GeckoPlayerAnimatable animatable, float partialTick) {
         double tick = heldItems.player().age + (double) partialTick;
         var meal = PonyHeldItems.meal(heldItems, tick);
@@ -406,7 +440,9 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         float flightPitch = neck.getRotX();
         try (var n = applyHeadLook(neck, animatable);
                 var h = applyHeadLook(head, animatable);
-                var holding = PonyHeldItemPose.apply(head, heldItems, heldWeights, false)) {
+                var holding = PonyHeldItemPose.apply(head, heldItems, heldWeights, false);
+                var guardNeck = guard == null ? null : guard.apply(neck);
+                var guardHead = guard == null ? null : guard.apply(head)) {
             return new PonyCarryPose(stack, body, model, neck, head, heldItems, meal, flightPitch,
                     PonyCarryMotion.nod(placement.age()), tick);
         }
@@ -556,6 +592,12 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         if (gui != null) {
             if (gui.entity() == player && animatable.allowsAutomaticGaze() && face.allowsGaze())
                 applyGuiGaze(stack, root, face, style, gui);
+            return;
+        }
+        if (guard != null && player != null && "auto".equals(EmoteClient.expression(player))) {
+            face.guardEyes(style, guard);
+            gazeSmoother.reset();
+            turnGaze.reset();
             return;
         }
         if (Float.isFinite(backwardEyes) && player != null && "auto".equals(EmoteClient.expression(player))) {

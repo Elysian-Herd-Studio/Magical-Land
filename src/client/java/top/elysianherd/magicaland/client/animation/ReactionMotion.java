@@ -5,69 +5,110 @@ import top.elysianherd.magicaland.animation.FoodReaction;
 /** 事件用游戏刻计时，动画采样用秒。 */
 final class ReactionMotion {
     private static final int NONE = -10000;
+    private static final int RECOVERY_TICKS = 20;
     static final double SWAY_CYCLE = 2.7;
     private static final float[] STRENGTH = {1.09f, .83f, .96f, .74f, 1.06f, .86f, 1.03f};
     private int meal = NONE, cleared = NONE, hiccup = NONE, count;
-    private int serverMeal = NONE;
-    private int poisonUntil = NONE, magic = NONE, handled = NONE;
-    private float previousHealth;
+    private int magic = NONE, handled = NONE;
     private boolean fish;
-    boolean localFood;
+    private int legacyEnd = Integer.MAX_VALUE;
+    private LocalMeal local;
 
     private int hit = NONE, takeoff = NONE, landed = NONE, resumed = NONE;
     private boolean launched, airborne, heavy;
     private String direction;
     private double facing;
 
-    void swallow(boolean puffer, int tick, float health) {
-        if (fish == puffer && tick - serverMeal <= 3) return;
-        fish = puffer;
-        meal = tick;
-        cleared = NONE;
-        if (puffer) {
-            count = 0;
-            hiccup = magic = NONE;
-            localFood = true;
-            previousHealth = health;
-            poisonUntil = tick + 1200;
-        }
+    // 未安装新版模组的服务端只向食用者同步原版效果。
+    private static final class LocalMeal {
+        int pending = NONE;
+        boolean puffer, serverHiccups;
+        int poison, nausea, hunger, rotten;
+        int oldPoison, oldNausea, oldHunger;
+        float previousHealth;
+    }
+
+    void swallow(boolean puffer, int tick, float health, int poison, int nausea, int hunger) {
+        if (local == null) local = new LocalMeal();
+        legacyEnd = Integer.MAX_VALUE;
+        local.pending = tick;
+        local.puffer = puffer;
+        local.oldPoison = poison;
+        local.oldNausea = nausea;
+        local.oldHunger = hunger;
+        local.previousHealth = health;
+        if (puffer) local.serverHiccups = false;
+    }
+
+    boolean watchingEffects() { return local != null; }
+
+    // 进食后只跟踪这次新增的时长，其他来源刷新同级效果时结束跟踪。
+    private static int remaining(int current, int tracked, int before, boolean eating) {
+        return current <= tracked || eating && current > before ? current : 0;
+    }
+
+    void effects(int tick, float health, int poison, int nausea, int fishHunger, int rottenHunger) {
+        var f = local;
+        if (f == null) return;
+        boolean pending = tick - f.pending <= 5;
+        boolean puffer = pending && f.puffer;
+        f.poison = remaining(poison, f.poison, f.oldPoison, puffer);
+        f.nausea = remaining(nausea, f.nausea, f.oldNausea, puffer);
+        f.hunger = remaining(fishHunger, f.hunger, f.oldHunger, puffer);
+        f.rotten = remaining(rottenHunger, f.rotten, f.oldHunger, pending && !f.puffer);
+        if (f.poison > 0 || f.nausea > 0 || f.hunger > 0) startMeal(true, tick);
+        else if (f.rotten > 0) startMeal(false, tick);
+        else clearMeal(tick);
+        if (f.poison > 0 && !f.serverHiccups && tick - magic <= 2 && health < f.previousHealth && health > 0)
+            hiccup(tick);
+        f.previousHealth = health;
+        if (!pending && (cleared != NONE || meal == NONE)) local = null;
     }
 
     void receive(FoodReaction event, int tick) {
-        switch (event) {
-            case ROTTEN, PUFFER -> {
-                boolean puffer = event == FoodReaction.PUFFER;
-                if (fish != puffer || tick - meal > 3) swallow(puffer, tick, 0);
-                serverMeal = tick;
-                if (puffer) localFood = false;
-            }
-            case HICCUP -> {
-                localFood = false;
-                if (tick != hiccup) hiccup(tick);
-            }
-            case CLEAR -> {
-                localFood = false;
-                poisonUntil = magic = NONE;
-                if (fish) cleared = tick;
-            }
+        if (event == FoodReaction.HICCUP) {
+            if (local != null) local.serverHiccups = true;
+            if (tick != hiccup) hiccup(tick);
+            return;
         }
+        local = null;
+        legacyEnd = Integer.MAX_VALUE;
+        if (event == FoodReaction.CLEAR) clearMeal(tick);
+        else startMeal(event == FoodReaction.PUFFER, tick);
+    }
+
+    void legacy(FoodReaction event, int tick, boolean self) {
+        if (self && local != null && event != FoodReaction.HICCUP) {
+            if (event == FoodReaction.PUFFER) local.serverHiccups = true;
+            return;
+        }
+        receive(event, tick);
+        // 旧服缺少腐肉的结束通知，旁观者只能按原版时长估算。
+        if (event == FoodReaction.ROTTEN || event == FoodReaction.PUFFER)
+            legacyEnd = tick + (fish ? 1200 : 600);
+    }
+
+    private void startMeal(boolean puffer, int tick) {
+        if (meal != NONE && cleared == NONE && fish == puffer) return;
+        meal = tick;
+        fish = puffer;
+        cleared = NONE;
+        if (tick - hiccup > 11) count = 0;
+    }
+
+    private void clearMeal(int tick) {
+        if (meal != NONE && cleared == NONE) {
+            if (tick < hitEnd() || tick - meal < 3) meal = NONE;
+            else cleared = tick;
+        }
+        if (local == null) magic = NONE;
     }
 
     boolean poison(int tick) {
-        if (tick > poisonUntil) return false;
+        if (!(fish && meal != NONE && cleared == NONE)
+                && !(local != null && local.puffer && tick - local.pending <= 5)) return false;
         magic = handled = tick;
         return true;
-    }
-
-    // 旧服只在同一次无来源魔法伤害和实际红血减少配对时触发。
-    void health(int tick, float health, boolean poisoned) {
-        if (!localFood) return;
-        if (tick > poisonUntil || !poisoned && tick - meal > 4) {
-            receive(FoodReaction.CLEAR, tick);
-        } else if (poisoned && tick - magic <= 2 && health < previousHealth && health > 0) {
-            hiccup(tick);
-        }
-        previousHealth = health;
     }
 
     private void hiccup(int tick) {
@@ -81,6 +122,7 @@ final class ReactionMotion {
     }
 
     void impact(int tick, float yaw, double x, double z, boolean ground) {
+        if (cleared != NONE) meal = NONE;
         hit = handled = tick;
         facing = Math.toRadians(yaw);
         direction = side(x, z);
@@ -103,6 +145,7 @@ final class ReactionMotion {
     }
 
     void update(int tick, boolean ground, double dy) {
+        if (tick >= legacyEnd) clearMeal(tick);
         if (!launched || tick - hit > 34) return;
         if (!airborne && tick - hit <= 3 && !ground && dy > .01) {
             airborne = true;
@@ -134,7 +177,7 @@ final class ReactionMotion {
     private int hitEnd() { return hit + (airborne ? 34 : 12); }
 
     private boolean mealActive(double tick) {
-        return tick - meal < (fish ? 300 : 97) && (cleared == NONE || tick - cleared < 8);
+        return meal != NONE && (cleared == NONE || tick - cleared < RECOVERY_TICKS);
     }
 
     boolean flash(double tick) {
@@ -142,7 +185,7 @@ final class ReactionMotion {
     }
 
     boolean finished(int tick) {
-        return !active(tick) && !handlesDamage(tick) && tick > poisonUntil;
+        return !active(tick) && !handlesDamage(tick) && local == null;
     }
 
     Sample sample(double tick) {
@@ -159,27 +202,26 @@ final class ReactionMotion {
             } else if (airborne) t = Math.min(t, land);
             float weight = ramp(age, 0, 1.25) * (1 - (airborne ? ramp(age, 26, 34) : ramp(age, 6, 12)));
             return new Sample((heavy ? "hit_heavy_" : "hit_") + direction, t, land, airborne, weight, 0, dt, beat,
-                    airborne ? ramp(tick - takeoff, 0, 1) : 0);
+                    airborne ? ramp(tick - takeoff, 0, 1) : 0, -1);
         }
         if (!mealActive(tick) && beat == 0) return null;
         double elapsed = tick - meal;
         double t = .55 + elapsed / 20;
         float weight = ramp(elapsed, 0, 3) * ramp(tick - Math.max(hitEnd(), resumed), 0, 5);
-        float mix = 0;
-        if (fish) {
-            // 恶心期间只循环摇晃的中段，咽下和打嗝都不会随循环重播。
-            if (t >= 4.5) t = 1.8 + (t - 4.5) % SWAY_CYCLE;
-            mix = ramp(t, 3.9, 4.5);
-            weight *= 1 - ramp(elapsed, 287, 300);
-            if (cleared != NONE) weight *= 1 - ramp(tick - cleared, 0, 8);
-        } else weight *= 1 - ramp(elapsed, 89, 97);
-        return new Sample(fish ? "food_puffer" : "food_rotten", t, 0, false, weight, mix, dt, beat, 1);
+        // 两套动作共享中段，咽下和打嗝只由事件触发。
+        if (t >= 4.5) t = 1.8 + (t - 4.5) % SWAY_CYCLE;
+        float mix = ramp(t, 3.9, 4.5);
+        double recovery = cleared == NONE || meal == NONE ? -1 : (tick - cleared) / RECOVERY_TICKS;
+        if (recovery >= 0) weight *= 1 - ramp(recovery, 0, .4);
+        if (meal == NONE) weight = 0;
+        return new Sample(fish || meal == NONE ? "food_puffer" : "food_rotten", t, 0, false, weight, mix, dt, beat, 1, recovery);
     }
 
     record Sample(String clip, double time, double land, boolean lift, float weight,
-                  float crossFade, double hiccup, int beat, float bodyWeight) {
+                  float crossFade, double hiccup, int beat, float bodyWeight, double recovery) {
         boolean hit() { return land > 0; }
         float strength() { return beat == 0 ? 0 : STRENGTH[beat - 1]; }
+        float shakeWeight() { return hold(recovery, 0, .22, .74, 1); }
 
         ClientReactions.Frame eyes() {
             if (hit()) {
@@ -194,11 +236,13 @@ final class ReactionMotion {
             }
             boolean fish = clip.equals("food_puffer");
             String face = "normal";
-            if (!fish && weight > 0 && time < 4.8) {
+            if (recovery >= .05) {
+                if (recovery < .1 || recovery >= .76 && recovery < .85) face = "half";
+                else if (recovery < .76) face = "closed";
+            } else if (!fish && weight > .05f) {
                 face = time < 1.37 ? "half" : time < 1.56 ? "scrunched" : time < 1.69 ? "closed"
-                        : time < 3.42 ? "sad_down" : time < 3.56 ? "closed" : "sad";
-            } else if (hiccup < .069 && (beat == 2 || beat == 5 || beat == 7)
-                    || !fish && time > 4.785 && time < 4.935) face = "closed";
+                        : time < 3.42 ? "sad_down" : time < 3.56 || time >= 4.38 ? "closed" : "sad";
+            } else if (hiccup < .069 && (beat == 2 || beat == 5 || beat == 7)) face = "closed";
             var left = pupil(1, fish);
             var right = pupil(-1, fish);
             return new ClientReactions.Frame(face, left.x, left.y, left.size, right.x, right.y, right.size);
@@ -239,7 +283,7 @@ final class ReactionMotion {
         return ramp(t, a, b) * (1 - ramp(t, b, c));
     }
 
-    private static double hold(double t, double a, double b, double c, double d) {
+    private static float hold(double t, double a, double b, double c, double d) {
         return ramp(t, a, b) * (1 - ramp(t, c, d));
     }
 }

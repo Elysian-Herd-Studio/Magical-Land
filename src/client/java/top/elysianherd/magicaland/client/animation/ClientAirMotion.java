@@ -12,6 +12,7 @@ import top.elysianherd.magicaland.animation.AirAction;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.emote.EmoteClient;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
+import top.elysianherd.magicaland.client.render.ShieldMotion;
 
 /** 每刻采集一次实际位移，供模型、联机与第一人称蹄声共用。 */
 public final class ClientAirMotion {
@@ -57,7 +58,7 @@ public final class ClientAirMotion {
                     continue;
                 }
                 var state = STATES.computeIfAbsent(player, p -> new PonyJumpAnimation());
-                double offset = state.jumpOffset(1);
+                double offset = state.jumpOffset(1, ShieldMotion.jumpWeight(player, 1));
                 if (Math.abs(offset) > .001) TAKEOFFS.put(player, new Takeoff(player.age, offset));
                 state.flying(player.age);
                 continue;
@@ -96,7 +97,7 @@ public final class ClientAirMotion {
         var state = STATES.get(player);
         var from = TAKEOFFS.get(player);
         if (state == null && from == null) return 0;
-        double dy = from == null ? state.jumpOffset(partial)
+        double dy = from == null ? state.jumpOffset(partial, ShieldMotion.jumpWeight(player, partial))
                 : from.height * (1 - PonyDirectionalGait.smooth((player.age - from.tick + partial) / 3));
         if (dy == 0) return 0;
         // 蹲跳蓄力时按画面中的脚底位置限制位移。

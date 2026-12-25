@@ -15,6 +15,7 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.animation.SprintBrake;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
+import top.elysianherd.magicaland.client.animation.ClientReactions;
 import top.elysianherd.magicaland.client.animation.ClientGaze;
 import top.elysianherd.magicaland.network.NetworkHandler;
 import top.elysianherd.magicaland.network.TransformationMessage;
@@ -245,6 +246,7 @@ public class ClientNetworkHandler {
                 case "handshake" -> {
                     NetworkHandler.serverHasMod = true;
                     serverHoofSteps = HoofStepProtocol.supported(msg);
+                    ClientReactions.setServerEffects(msg.has("food_effects") && msg.get("food_effects").getAsBoolean());
                     ClientGaze.setServerSupported(msg.has("gaze_version") && msg.get("gaze_version").getAsInt() == 1);
                     ticksSinceJoin = -1;
                     sendModelToServer();
@@ -282,6 +284,7 @@ public class ClientNetworkHandler {
                     UUID uuid = readUuid(msg, "uuid");
                     if (uuid != null) {
                         remoteModels.remove(uuid);
+                        ClientReactions.remove(uuid);
                         remoteAnimations.remove(uuid);
                         EmoteClient.remove(uuid);
                         ClientBrake.remove(uuid);

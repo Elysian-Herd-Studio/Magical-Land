@@ -4,6 +4,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.entity.vehicle.AbstractMinecartEntity;
+import net.minecraft.entity.vehicle.BoatEntity;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.model.json.ModelTransformationMode;
 import net.minecraft.client.util.math.MatrixStack;
@@ -30,7 +31,11 @@ import java.util.WeakHashMap;
 
 /** 非魔法持物只影响模型展示，沿用玩家已有的主副手与挥动状态。 */
 public final class PonyHeldItems {
-    public enum Grip { NONE, MOUTH, HOOF, SHIELD, CARRY, WING, FOOD, AIR, SATCHEL }
+    public enum Grip {
+        NONE, MOUTH, HOOF, SHIELD, GUARD, BITE, CARRY, WING, FOOD, AIR, SATCHEL;
+
+        boolean shield() { return this == SHIELD || this == GUARD; }
+    }
     public record Consumption(Hand hand, UseAction action, float ticks) {
         public static final Consumption NONE = new Consumption(null, UseAction.NONE, 0);
         float pitch() {
@@ -43,6 +48,11 @@ public final class PonyHeldItems {
                         Grip mainGrip, Grip offGrip, boolean mainLeft, float swing, Hand swingingHand,
                         Consumption consumption, boolean ground, boolean wings, PonyCarryMotion.Transfer transfer) {
         public static final Frame NONE = new Frame(null, ItemStack.EMPTY, ItemStack.EMPTY, Grip.NONE, Grip.NONE, false, 0, Hand.MAIN_HAND, Consumption.NONE, false, false, PonyCarryMotion.Transfer.NONE);
+        boolean canGuard() { return mainGrip == Grip.GUARD || offGrip == Grip.GUARD; }
+        boolean guarding() {
+            return ground && player != null && player.isUsingItem() && (player.getActiveHand() == Hand.MAIN_HAND
+                    ? mainGrip == Grip.GUARD : offGrip == Grip.GUARD);
+        }
         boolean flying() { return mainGrip == Grip.AIR || offGrip == Grip.AIR; }
         boolean stowedTool() { return mainGrip == Grip.WING && mouthItem(main); }
         boolean usesCarryPose() {
@@ -51,7 +61,7 @@ public final class PonyHeldItems {
         }
         boolean hasSatchel() {
             if (offGrip == Grip.SATCHEL) return true;
-            if (wings || off.isEmpty() || player == null) return false;
+            if (wings || offGrip.shield() || off.isEmpty() || player == null) return false;
             return player.isUsingItem() && player.getActiveHand() == Hand.OFF_HAND
                     && (ground && canStowOffhand(off) || !ground && !main.isEmpty() && mainGrip == Grip.NONE && offGrip != Grip.NONE);
         }
@@ -65,7 +75,7 @@ public final class PonyHeldItems {
         }
         Item transferItem() {
             if (stowedTool()) return null;
-            if (!main.isEmpty() && !off.isEmpty()) {
+            if (!main.isEmpty() && !off.isEmpty() && !offGrip.shield()) {
                 if (!wings || airHand() != Hand.MAIN_HAND || offGrip != Grip.NONE && offGrip != Grip.WING) return null;
             }
             Grip grip = airHand() == Hand.MAIN_HAND ? mainGrip : offGrip;
@@ -103,9 +113,9 @@ public final class PonyHeldItems {
     }
 
     private PonyHeldItems() {}
-    private static boolean hoof(Grip grip) { return grip == Grip.HOOF || grip == Grip.SHIELD; }
+    private static boolean hoof(Grip grip) { return grip == Grip.HOOF; }
     private static boolean supportLeft(boolean mainLeft, Grip offGrip) {
-        return hoof(offGrip) || offGrip == Grip.SATCHEL ? mainLeft : !mainLeft;
+        return hoof(offGrip) || offGrip.shield() || offGrip == Grip.SATCHEL ? mainLeft : !mainLeft;
     }
 
     public static boolean mouthItem(ItemStack stack) {
@@ -126,6 +136,7 @@ public final class PonyHeldItems {
             if (client.world == null || !Config.getInstance().replacePlayerModel) {
                 MOTION.clear();
                 PonyBodyYaw.clear();
+                ShieldMotion.clear();
                 return;
             }
             if (client.isPaused()) return;
@@ -134,8 +145,12 @@ public final class PonyHeldItems {
                 if (player.isUsingItem() || PonyBodyYaw.tracking(player))
                     PonyBodyYaw.tick(player, groundPose(player));
                 if (player.getMainHandStack().isEmpty() && player.getOffHandStack().isEmpty()
-                        && !player.isUsingItem() && !MOTION.containsKey(player)) continue;
+                        && !player.isUsingItem() && !MOTION.containsKey(player)) {
+                    ShieldMotion.forget(player);
+                    continue;
+                }
                 var frame = frame(player, PonyFlightVisuals.config(player), 0);
+                ShieldMotion.tick(player, frame);
                 if (!frame.usesCarryPose()) {
                     MOTION.remove(player);
                     continue;
@@ -196,6 +211,7 @@ public final class PonyHeldItems {
 
     public static boolean needsHoofSupport(AbstractClientPlayerEntity player) {
         Frame pose = frame(player, PonyFlightVisuals.config(player), 0);
+        if (pose.guarding()) return true;
         if (hoof(pose.mainGrip) || hoof(pose.offGrip) || pose.transfer.lock() > 0) return true;
         var motion = motion(pose);
         return motion != null && Float.isFinite(motion.passTime(player.age, pose.transferItem()));
@@ -237,7 +253,7 @@ public final class PonyHeldItems {
     static boolean usesSeatedGrip(AbstractClientPlayerEntity player) {
         if (player == null) return false;
         var vehicle = player.getVehicle();
-        return vehicle instanceof AbstractMinecartEntity && PonyBodyYaw.worldPose();
+        return (vehicle instanceof AbstractMinecartEntity || vehicle instanceof BoatEntity) && PonyBodyYaw.worldPose();
     }
 
     private static Grip seatedGrip(AbstractClientPlayerEntity player, ItemStack stack, Hand hand,
@@ -259,9 +275,13 @@ public final class PonyHeldItems {
         return !"swim".equals(action) && !"swim_hold".equals(action);
     }
 
+    public static boolean hideForSleep(AbstractClientPlayerEntity player) {
+        return player.isSleeping() || player.getPose() == net.minecraft.entity.EntityPose.SLEEPING;
+    }
+
     public static Frame frame(AbstractClientPlayerEntity player, ModelConfig config, float partialTick) {
         if (config == null || config.showHorn || player == null || !player.isAlive()
-                || player.isInvisible() || player.isSpectator() || player.isSleeping()) return Frame.NONE;
+                || player.isInvisible() || player.isSpectator() || hideForSleep(player)) return Frame.NONE;
         var main = player.getMainHandStack();
         var off = player.getOffHandStack();
         var use = consumption(player.isUsingItem(), player.getActiveHand(), player.getActiveItem(),
@@ -270,7 +290,8 @@ public final class PonyHeldItems {
         boolean ground = groundPose(player);
         String emote = EmoteClient.action(player);
         boolean air = !ground && !player.isSwimming() && PonyFlightVisuals.flying(player) && emote.isEmpty();
-        boolean wings = (ground || air) && config.showWings;
+        boolean shield = primary.shield() || secondary.shield();
+        boolean wings = config.showWings && (ground || air || shield);
         boolean usingOff = player.isUsingItem() && player.getActiveHand() == Hand.OFF_HAND;
         boolean offTool = mouthItem(off);
         boolean seated = usesSeatedGrip(player);
@@ -310,6 +331,20 @@ public final class PonyHeldItems {
             if (hoof(primary)) primary = Grip.NONE;
             if (!config.showWings && canStowOffhand(off)) secondary = Grip.SATCHEL;
             else if (hoof(secondary)) secondary = Grip.NONE;
+        } else if (air && shield) {
+            // 盾始终随持盾侧的身体或翅膀，另一侧沿用双持飞行的持物方式。
+            if (primary == Grip.SHIELD) {
+                if (secondary != Grip.SHIELD) {
+                    if (usingOff) secondary = flightGrip(off);
+                    else secondary = off.isEmpty() || wings ? Grip.NONE : Grip.SATCHEL;
+                }
+            } else {
+                if (main.isEmpty()) primary = Grip.NONE;
+                else if (wings) primary = flightGrip(main);
+                else if (use.hand() == Hand.MAIN_HAND) primary = Grip.FOOD;
+                else if (player.isUsingItem() && !usingOff && main.isOf(Items.SPYGLASS)) primary = Grip.AIR;
+                else if (primary != Grip.MOUTH && (!player.isUsingItem() || usingOff || stowable(main))) primary = Grip.CARRY;
+            }
         } else if (air) {
             if (!off.isEmpty() && (main.isEmpty() || usingOff)) {
                 primary = Grip.NONE;
@@ -328,6 +363,19 @@ public final class PonyHeldItems {
         boolean mainLeft = player.getMainArm() == Arm.LEFT;
         var transfer = (primary == Grip.CARRY || primary == Grip.FOOD) && state != null
                 ? state.transfer(tick, main.getItem(), supportLeft(mainLeft, secondary)) : PonyCarryMotion.Transfer.NONE;
+        // 乘坐、入水和飞行时盾牌只随身体或翅膀移动，前蹄留给当前动作。
+        if (shield && ground && !seated && !ClientSleep.waking(player)) {
+            if (primary == Grip.SHIELD) primary = Grip.GUARD;
+            if (secondary == Grip.SHIELD) secondary = Grip.GUARD;
+            boolean bracing = player.isUsingItem() ? (usingOff ? secondary : primary) == Grip.GUARD
+                    : primary == Grip.GUARD && ShieldMotion.lowering(player, mainLeft, wings)
+                    || secondary == Grip.GUARD && ShieldMotion.lowering(player, !mainLeft, wings);
+            if (bracing) {
+                if (primary == Grip.CARRY || primary == Grip.HOOF) primary = Grip.BITE;
+                if (secondary == Grip.HOOF) secondary = Grip.BITE;
+                transfer = PonyCarryMotion.Transfer.NONE;
+            }
+        }
         if (primary == Grip.AIR && state != null && !main.isEmpty() && use.hand() == null)
             transfer = state.launchTransfer(tick, main.getItem());
         return new Frame(player, main, off, primary, secondary, mainLeft,
@@ -341,7 +389,7 @@ public final class PonyHeldItems {
         if (state == null || state.hand() == null || !sameMeal(frame, state)) return PonyCarryMotion.Meal.NONE;
         var stack = frame.player.getStackInHand(state.hand());
         Grip grip = state.hand() == Hand.MAIN_HAND ? frame.mainGrip : frame.offGrip;
-        if (hoof(grip) || grip == Grip.MOUTH || grip == Grip.SATCHEL || grip == Grip.NONE && !stack.isEmpty()
+        if (hoof(grip) || grip.shield() || grip == Grip.BITE || grip == Grip.MOUTH || grip == Grip.SATCHEL || grip == Grip.NONE && !stack.isEmpty()
                 || !remainder(stack, state))
             return PonyCarryMotion.Meal.NONE;
         return state.meal(tick);
@@ -365,13 +413,17 @@ public final class PonyHeldItems {
 
     private static void renderHand(MatrixStack matrices, GeoBone bone, VertexConsumerProvider buffers,
                                    Frame frame, ItemStack stack, Grip grip, boolean left, int light, int overlay, int hand) {
-        if (grip != Grip.MOUTH && !hoof(grip)) return;
-        String anchor = grip == Grip.MOUTH ? "Head" : left ? "LFrontHoof" : "RFrontHoof";
+        boolean bite = grip == Grip.BITE;
+        if (grip != Grip.MOUTH && !bite && !hoof(grip)) return;
+        String anchor = grip == Grip.MOUTH || bite ? "Head" : left ? "LFrontHoof" : "RFrontHoof";
         if (!anchor.equals(bone.getName())) return;
         matrices.push();
         try {
             RenderUtils.prepMatrixForBone(matrices, bone);
-            if (grip == Grip.MOUTH) {
+            if (bite) {
+                PonyCarryPose.multiply(matrices, PonyCarryPose.mouthItem(new org.joml.Matrix4f(),
+                        left ? -1 : 1, flat(stack, frame.player)));
+            } else if (grip == Grip.MOUTH) {
                 if (stack.getItem() instanceof TridentItem) {
                     matrices.translate(0, 22.05 / 16, -11.5 / 16);
                     matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(left ? -12 : 12));
@@ -382,11 +434,6 @@ public final class PonyHeldItems {
                 } else {
                     PonyCarryPose.multiply(matrices, PonyCarryPose.toolGrip(left ? -1 : 1));
                 }
-            } else if (grip == Grip.SHIELD) {
-                matrices.translate((bone.getPivotX() + (left ? -2.8 : 2.8)) / 16, 1.5 / 16, -3.5 / 16);
-                matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(180));
-                matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(left ? -90 : 90));
-                matrices.scale(.65f, .65f, .65f);
             } else {
                 matrices.translate(bone.getPivotX() / 16, -3.6 / 16, -3.5 / 16);
                 matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(180));

@@ -36,6 +36,7 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 import top.elysianherd.magicaland.client.render.PonyHeldItems;
+import top.elysianherd.magicaland.client.render.ShieldMotion;
 
 /** 声音只在客户端 tick 播放；世界动画提供相位，第一人称使用同一套步态时钟。 */
 public final class PonyHoofSounds {
@@ -153,6 +154,11 @@ public final class PonyHoofSounds {
             var impacts = track.cadence.updateAtRate(action, player.age, rate, player.isOnGround(), moving, phase);
             if (client.options.getSoundVolume(SoundCategory.MASTER) <= 0
                     || client.options.getSoundVolume(SoundCategory.PLAYERS) <= 0) continue;
+            int guard = ShieldMotion.hoofContacts(player);
+            if (guard >= 0) {
+                if (guard != 0) play(client, player, guard, false, .58f);
+                continue;
+            }
             for (var impact : impacts) play(client, player, impact.hoofMask(), impact.landing(), impact.intensity());
         }
         TRACKS.keySet().retainAll(present);

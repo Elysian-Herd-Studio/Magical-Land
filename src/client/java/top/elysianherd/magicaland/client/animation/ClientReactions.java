@@ -1,7 +1,8 @@
 package top.elysianherd.magicaland.client.animation;
 
+import java.util.IdentityHashMap;
 import java.util.Map;
-import java.util.WeakHashMap;
+import java.util.UUID;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -9,6 +10,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.damage.DamageTypes;
+import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.Items;
 import net.minecraft.registry.tag.DamageTypeTags;
@@ -19,9 +21,28 @@ public final class ClientReactions {
     public record Frame(String face, float leftX, float leftY, float leftScale,
                         float rightX, float rightY, float rightScale) {}
 
-    private static final Map<AbstractClientPlayerEntity, ReactionMotion> STATES = new WeakHashMap<>();
+    private static final Map<AbstractClientPlayerEntity, ReactionMotion> STATES = new IdentityHashMap<>();
+
+    private static boolean serverEffects;
 
     private ClientReactions() {}
+
+    public static void setServerEffects(boolean enabled) { serverEffects = enabled; }
+
+    public static void remove(UUID id) {
+        STATES.keySet().removeIf(p -> p.getUuid().equals(id));
+    }
+
+    private static void disconnect() {
+        serverEffects = false;
+        STATES.clear();
+    }
+
+    private static void event(AbstractClientPlayerEntity player, FoodReaction event) {
+        var motion = state(player);
+        if (serverEffects) motion.receive(event, player.age);
+        else motion.legacy(event, player.age, player == MinecraftClient.getInstance().player);
+    }
 
     public static void register() {
         ClientPlayNetworking.registerGlobalReceiver(FoodReaction.CHANNEL, (client, handler, buf, sender) -> {
@@ -36,20 +57,22 @@ public final class ClientReactions {
             client.execute(() -> {
                 if (client.world == null || client.getNetworkHandler() != handler
                         || !(client.world.getEntityById(id) instanceof AbstractClientPlayerEntity player)) return;
-                state(player).receive(event, player.age);
+                event(player, event);
             });
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> STATES.clear());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> disconnect());
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.isPaused()) return;
             STATES.entrySet().removeIf(entry -> {
                 var player = entry.getKey();
-                if (player.getWorld() != client.world || player.isRemoved() || !player.isAlive() || player.isSpectator())
+                if (player.getWorld() != client.world || client.world.getEntityById(player.getId()) != player
+                        || player.isRemoved() || !player.isAlive() || player.isSpectator())
                     return true;
                 var motion = entry.getValue();
-                if (motion.localFood) {
-                    var poison = player.getStatusEffect(StatusEffects.POISON);
-                    motion.health(player.age, player.getHealth(), poison != null && poison.getAmplifier() == 1);
+                if (motion.watchingEffects()) {
+                    var hunger = player.getStatusEffect(StatusEffects.HUNGER);
+                    motion.effects(player.age, player.getHealth(), duration(player.getStatusEffect(StatusEffects.POISON), 1),
+                            duration(player.getStatusEffect(StatusEffects.NAUSEA), 0), duration(hunger, 2), duration(hunger, 0));
                 }
                 motion.update(player.age, player.isOnGround(), player.getY() - player.prevY);
                 return motion.finished(player.age);
@@ -61,12 +84,18 @@ public final class ClientReactions {
         return STATES.computeIfAbsent(player, p -> new ReactionMotion());
     }
 
-    // 原版服只向食用者发送完成通知，服务端的食物事件到达后接管本次反应。
+    private static int duration(StatusEffectInstance effect, int amplifier) {
+        if (effect == null || effect.getAmplifier() != amplifier) return 0;
+        return effect.getDuration() < 0 ? Integer.MAX_VALUE : effect.getDuration();
+    }
+
     public static void consume(AbstractClientPlayerEntity player) {
-        if (player != MinecraftClient.getInstance().player || !player.isUsingItem()) return;
+        if (serverEffects || player != MinecraftClient.getInstance().player || !player.isUsingItem()) return;
         var stack = player.getActiveItem();
-        if (stack.isOf(Items.PUFFERFISH)) state(player).swallow(true, player.age, player.getHealth());
-        if (stack.isOf(Items.ROTTEN_FLESH)) state(player).swallow(false, player.age, player.getHealth());
+        boolean puffer = stack.isOf(Items.PUFFERFISH);
+        if (!puffer && !stack.isOf(Items.ROTTEN_FLESH)) return;
+        state(player).swallow(puffer, player.age, player.getHealth(), duration(player.getStatusEffect(StatusEffects.POISON), 1),
+                duration(player.getStatusEffect(StatusEffects.NAUSEA), 0), duration(player.getStatusEffect(StatusEffects.HUNGER), puffer ? 2 : 0));
     }
 
     public static void damage(AbstractClientPlayerEntity player, DamageSource source) {
@@ -134,6 +163,7 @@ public final class ClientReactions {
         var sample = sample(player, partial);
         if (sample == null) return 1;
         float recoil = sample.hit() ? sample.weight() : .55f * sample.weight();
+        recoil += (.85f - recoil) * sample.shakeWeight();
         float hiccup = sample.beat() == 0 ? 0 : ReactionMotion.ramp(sample.hiccup(), 0, .07)
                 * (1 - ReactionMotion.ramp(sample.hiccup(), .14, .48));
         return 1 - Math.max(recoil, hiccup);
