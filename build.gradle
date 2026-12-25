@@ -32,12 +32,12 @@ neoForge {
     runs {
         client {
             client()
-            gameDirectory = file('run/client')
+            gameDirectory = file("run/client-neoforge-${project.minecraft_version}")
         }
         server {
             server()
             programArgument '--nogui'
-            gameDirectory = file('run/server')
+            gameDirectory = file("run/server-neoforge-${project.minecraft_version}")
         }
     }
     mods {

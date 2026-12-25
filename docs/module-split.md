@@ -34,7 +34,9 @@ Magical Land 提供小马模型、自定义、动画和外观同步；谐律扩�
 .\gradlew.bat build
 ```
 
-开发客户端和服务端分别使用 `runClient` 和 `runServer`，运行目录是 `run/client` 与 `run/server`。扩展开发可用 `publishMavenJavaPublicationToLocalDevelopmentRepository` 发布到本地 `build/repo`，再通过[依赖坐标](appearance-api.md#依赖与兼容性)引入。
+本分支的 `runClient` 使用 `run/client-neoforge-1.21.1`，`runServer` 使用 `run/server-neoforge-1.21.1`。存档、配置和模组按加载器和 Minecraft 版本分开保存。
+
+扩展开发可用 `publishMavenJavaPublicationToLocalDevelopmentRepository` 发布到本地 `build/repo`，再通过[依赖坐标](appearance-api.md#依赖与兼容性)引入。
 
 ## 联合开发
 
