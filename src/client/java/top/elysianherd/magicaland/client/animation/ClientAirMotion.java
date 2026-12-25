@@ -11,6 +11,7 @@ import top.elysianherd.magicaland.client.ClientEvents;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.emote.EmoteClient;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
+import top.elysianherd.magicaland.client.render.ShieldMotion;
 
 /** 每刻采集一次实际位移，供模型、联机与第一人称蹄声共用。 */
 public final class ClientAirMotion {
@@ -50,7 +51,7 @@ public final class ClientAirMotion {
                     || !local && !ClientNetworkHandler.remoteModels.containsKey(player.getUUID())) {
                 var last = STATES.remove(player);
                 if (last != null && PonyFlightVisuals.flying(player)) {
-                    double offset = last.jumpOffset(1);
+                    double offset = last.jumpOffset(1, ShieldMotion.jumpWeight(player, 1));
                     if (Math.abs(offset) > .001) TAKEOFFS.put(player, new Takeoff(player.tickCount, offset));
                 }
                 continue;
@@ -64,9 +65,11 @@ public final class ClientAirMotion {
                     : Math.hypot(player.getX() - player.xo, player.getZ() - player.zo) > .015;
             String remote = local ? null : ClientNetworkHandler.getRemoteAnimation(player.getUUID(), "controller");
             boolean sprint = player.isSprinting() && moving || "run".equals(remote);
+            boolean sneaking = player.isShiftKeyDown() || player.isCrouching()
+                    || ground && ("sneaking".equals(remote) || PonyDirectionalGait.sneaking(remote));
             double gap = ground || velocity >= 0 ? 0 : clearance(player, PonyLandingAnimation.probeDepth(velocity));
             state.update(new PonyJumpAnimation.Step(player.tickCount, ground, player.getY(), dy, velocity, gap,
-                    sprint, moving, player.isShiftKeyDown() || player.isCrouching(), local && client.options.keyJump.isDown(),
+                    sprint, moving, sneaking, local && client.options.keyJump.isDown(),
                     ClientReactions.handlesDamage(player) ? 0 : player.hurtTime, AirAction.of(remote)));
             if (state.finished()) STATES.remove(player);
         }
@@ -86,7 +89,7 @@ public final class ClientAirMotion {
 
     static double visualY(AbstractClientPlayer player, float partial, double flightY) {
         var state = STATES.get(player);
-        if (state != null) return state.jumpOffset(partial);
+        if (state != null) return state.jumpOffset(partial, ShieldMotion.jumpWeight(player, partial));
         var from = TAKEOFFS.get(player);
         if (from == null) return flightY;
         float weight = PonyDirectionalGait.smooth((player.tickCount - from.tick + partial) / 3);
@@ -114,7 +117,8 @@ public final class ClientAirMotion {
 
     public static String soundClip(AbstractClientPlayer player) {
         var state = STATES.get(player);
-        return state == null || state.frame(0) == null ? null : state.contact().clip;
+        var action = state == null ? null : state.soundAction();
+        return action == null ? null : action.clip;
     }
 
     public static boolean touchingDown(AbstractClientPlayer player) {

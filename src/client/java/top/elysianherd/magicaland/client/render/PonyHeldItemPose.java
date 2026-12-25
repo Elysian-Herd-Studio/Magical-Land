@@ -84,7 +84,7 @@ final class PonyHeldItemPose implements AutoCloseable {
         return saved;
     }
 
-    private PonyHeldItemPose(GeoBone bone) {
+    PonyHeldItemPose(GeoBone bone) {
         this.bone = bone;
         rx = bone.getRotX(); ry = bone.getRotY(); rz = bone.getRotZ();
         px = bone.getPosX(); py = bone.getPosY(); pz = bone.getPosZ();
@@ -94,8 +94,8 @@ final class PonyHeldItemPose implements AutoCloseable {
     @Override public void close() {
         if (stack != null) {
             stack.popPose();
-            bone.updateScale(sx, sy, sz);
         }
+        bone.updateScale(sx, sy, sz);
         bone.updateRotation(rx, ry, rz); bone.updatePosition(px, py, pz); bone.resetStateChanges();
         if (rotationChanged) bone.markRotationAsChanged();
         if (positionChanged) bone.markPositionAsChanged();

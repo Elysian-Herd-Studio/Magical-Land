@@ -17,14 +17,18 @@ final class SneakJumpMotion {
 
     private SneakJumpMotion() {}
 
-    static double offset(double time) {
+    static double vanillaHeight(double time) {
         if (time <= 0 || time >= JUMP.length - 1) return 0;
         int i = (int) time;
-        double vanilla = JUMP[i] + (JUMP[i + 1] - JUMP[i]) * (time - i);
+        return JUMP[i] + (JUMP[i + 1] - JUMP[i]) * (time - i);
+    }
+
+    static double offset(double time) {
+        if (time <= 0 || time >= JUMP.length - 1) return 0;
         double s = time * SECONDS_PER_TICK;
         double u = Math.clamp((ramp(s - .103, .066) - ramp(s - .643, .034)) / .524, 0, 1);
         double arc = 20.03 / 16 * 4 * u * (1 - u) * (1 + .124 * (.5 - u));
-        return arc - vanilla;
+        return arc - vanillaHeight(time);
     }
 
     private static double ramp(double t, double width) {

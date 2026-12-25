@@ -10,8 +10,32 @@ final class SwimBreath {
     private float stress, previous, wild, previousWild, relief, lastLook, look;
     private int anxious, panic, empty, recovery = 100;
     private boolean submerged;
+    private static final int RECOIL_TICKS = 11;
+    private int pending, recoil = RECOIL_TICKS, surfaced = 3;
+    private float beforeDamage;
+
+    // 伤害来源先于血量同步。吸收掉的溺水伤害不触发抽动。
+    void damage(boolean drowning, float health) {
+        pending = drowning && submerged ? 4 : 0;
+        beforeDamage = health;
+    }
+
+    void observeHealth(float health) {
+        if (pending == 0) return;
+        pending--;
+        if (health > 0 && health < beforeDamage) {
+            pending = 0;
+            recoil = 0;
+            surfaced = -1;
+        }
+    }
 
     void tick(boolean under, float air) {
+        if (recoiling()) {
+            recoil++;
+            if (!under || surfaced >= 0) surfaced++;
+        }
+        if (!under) pending = 0;
         lastLook = look;
         previous = stress;
         previousWild = wild;
@@ -30,7 +54,24 @@ final class SwimBreath {
         look = Math.max(lastLook * .63f, target(1, 0));
     }
 
-    boolean bubbles() { return empty > 0 && (empty % 17 == 2 || empty % 17 == 4 || empty % 17 == 6); }
+    boolean recoiling() { return recoil < RECOIL_TICKS && surfaced < 3; }
+
+    float recoilTime(float partial) { return recoil + partial; }
+
+    float recoilWeight(float partial) {
+        return 1 - smooth((surfaced + partial) / 3);
+    }
+
+    int bubbles(boolean reduced) {
+        if (!submerged || surfaced >= 0) return 0;
+        return switch (recoil) {
+            case 1 -> reduced ? 4 : 9;
+            case 2 -> reduced ? 2 : 6;
+            case 3 -> reduced ? 1 : 3;
+            case 4 -> reduced ? 1 : 2;
+            default -> 0;
+        };
+    }
 
     private float scan(float partial, float lead) {
         float actual = target(partial, lead);
@@ -82,7 +123,7 @@ final class SwimBreath {
         float t = recovery + partial;
         float up = scan(partial, 0);
         double phase = (empty - 1 + partial) % 17;
-        float gulp = spread * bump(phase / 11.5);
+        float gulp = .36f * spread * bump(phase / 11.5);
         float breath = gasp(t), cough = cough(t);
         float roll = 2.19f * up + spread * (5.1f + 2.9f * (float) Math.sin(age * .098)
                 + .45f * (float) Math.sin(age * .77)) + 1.86f * fear * (float) Math.sin(age * .38);

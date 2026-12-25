@@ -110,7 +110,11 @@ public class NetworkHandler {
             if (event.getEntity() instanceof ServerPlayer observer && event.getTarget() instanceof ServerPlayer owner) {
                 ServerIdle.startTracking(observer, owner);
                 ServerWeather.startTracking(observer, owner);
+                FoodReaction.startTracking(observer, owner);
             }
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent event) -> {
+            if (event.getEntity() instanceof ServerPlayer player) FoodReaction.syncActive(player);
         });
 
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> {
@@ -136,11 +140,13 @@ public class NetworkHandler {
             if (!(event.getEntity() instanceof ServerPlayer player) || !player.connection.hasChannel(Sync.TYPE)) return;
             JsonObject handshake = new JsonObject();
             handshake.addProperty("type", "handshake");
+            handshake.addProperty("food_effects", true);
             if (player.connection.hasChannel(GazeMessage.TYPE)) handshake.addProperty("gaze_version", 1);
             handshake.addProperty(HoofStepProtocol.CAPABILITY, HoofStepProtocol.VERSION);
             send(player, GSON.toJson(handshake));
             sendAppearanceSnapshot(player);
             ServerEmotes.sendSnapshot(player);
+            FoodReaction.syncActive(player);
             ServerIdle.sendSnapshot(player);
             ServerWeather.sendSnapshot(player);
         });
@@ -283,6 +289,7 @@ public class NetworkHandler {
         String modelData = update.modelData();
         String previous = playerModels.put(uuid, modelData);
         if (modelData.equals(previous)) return;
+        if (previous == null) FoodReaction.syncActive(player);
 
         JsonObject broadcast = new JsonObject();
         broadcast.addProperty("type", "model_update");

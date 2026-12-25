@@ -20,7 +20,8 @@ import top.elysianherd.magicaland.animation.FoodReaction;
 
 @Mixin(LivingEntity.class)
 public abstract class FoodReactionMixin {
-    @Unique private boolean magicaland$eatingPuffer;
+    @Unique private FoodReaction magicaland$eating;
+    @Unique private FoodReaction magicaland$activeMeal;
 
     @WrapOperation(method = "eat(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/food/FoodProperties;)Lnet/minecraft/world/item/ItemStack;",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;addEatEffect(Lnet/minecraft/world/food/FoodProperties;)V"))
@@ -30,29 +31,36 @@ public abstract class FoodReactionMixin {
             original.call(eater, properties);
             return;
         }
-        boolean previous = magicaland$eatingPuffer;
-        boolean puffer = stack.is(Items.PUFFERFISH);
-        magicaland$eatingPuffer = puffer;
+        var previous = magicaland$eating;
+        magicaland$eating = stack.is(Items.PUFFERFISH) ? FoodReaction.PUFFER
+                : stack.is(Items.ROTTEN_FLESH) ? FoodReaction.ROTTEN : null;
         try {
             original.call(eater, properties);
         } finally {
-            magicaland$eatingPuffer = previous;
+            magicaland$eating = previous;
         }
-        if (puffer) FoodReaction.PUFFER.send(player);
-        else if (stack.is(Items.ROTTEN_FLESH)) FoodReaction.ROTTEN.send(player);
+        magicaland$syncMeal(player);
     }
 
     @ModifyExpressionValue(method = "addEatEffect", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/food/FoodProperties$PossibleEffect;effect()Lnet/minecraft/world/effect/MobEffectInstance;"))
-    private MobEffectInstance magicaland$markPoison(MobEffectInstance effect) {
-        if (magicaland$eatingPuffer && effect.is(MobEffects.POISON))
-            ((FoodReaction.PoisonOrigin) effect).magicaland$markPuffer();
+    private MobEffectInstance magicaland$markMeal(MobEffectInstance effect) {
+        if (magicaland$eating != null && (effect.is(MobEffects.HUNGER) || magicaland$eating == FoodReaction.PUFFER
+                && (effect.is(MobEffects.CONFUSION) || effect.is(MobEffects.POISON))))
+            ((FoodReaction.EffectOrigin) effect).magicaland$setMeal(magicaland$eating);
         return effect;
     }
 
-    @Inject(method = "onEffectRemoved", at = @At("HEAD"))
-    private void magicaland$clearPoison(MobEffectInstance effect, CallbackInfo ci) {
-        if ((Object) this instanceof ServerPlayer player && ((FoodReaction.PoisonOrigin) effect).magicaland$fromPuffer())
-            FoodReaction.CLEAR.send(player);
+    @Inject(method = "tickEffects", at = @At("TAIL"))
+    private void magicaland$checkMeal(CallbackInfo ci) {
+        if ((Object) this instanceof ServerPlayer player) magicaland$syncMeal(player);
+    }
+
+    @Unique
+    private void magicaland$syncMeal(ServerPlayer player) {
+        var next = FoodReaction.active(player);
+        if (next == magicaland$activeMeal) return;
+        magicaland$activeMeal = next;
+        next.send(player);
     }
 }

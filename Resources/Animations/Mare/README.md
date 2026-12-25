@@ -12,10 +12,10 @@
 | [flight_wing](flight_wing.animation.json) | 有翼飞行、鞘翅和通用飞行姿势 |
 | [flight_aether](flight_aether.animation.json) | 独角兽魔法托举 |
 | [flight_hoist](flight_hoist.animation.json) | 陆马悬吊飞行 |
-| [swim](swim.animation.json) | 踩水、水中转向和快速游泳 |
+| [swim](swim.animation.json) | 踩水、水中转向和快速游泳。溺水掉血时叠加 [打嗝动作](reactions.animation.json) 的上身轨道，嘴边冒出一团水泡 |
 | [weather](weather.animation.json) | 淋雨、擦脸、甩水和被溅到的反应 |
 | [emotes](emotes.animation.json) | 招手、芭蕾、点头、摇头、疑惑和惊讶 |
-| [reactions](reactions.animation.json) | 四个方向的普通和强力击退、吃下河豚或腐肉后的反应，以及随河豚中毒掉血叠加的打嗝动作 |
+| [reactions](reactions.animation.json) | 四向普通和强力击退、河豚或腐肉引起的晃头、河豚中毒掉血时的打嗝，以及食物效果结束时的甩头 |
 | [common](common.animation.json) | 基础受击、乘坐、坐姿和基础表情 |
 
 ## 在 Blockbench 里修改

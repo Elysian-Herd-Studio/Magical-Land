@@ -99,7 +99,8 @@ public final class PonyBodyYaw {
                 if (magic != null) return magic.yaw();
                 var follow = FOLLOW.get(player);
                 if (follow != null && follow.last == player.tickCount) own += follow.sample(partialTick);
-                return EmoteClient.bodyYaw(player, partialTick, PonyDirectionalGait.bodyYaw(player, partialTick, own));
+                float gait = PonyDirectionalGait.bodyYaw(player, partialTick, own);
+                return EmoteClient.bodyYaw(player, partialTick, ShieldMotion.yaw(player, partialTick, gait));
             }
             return own;
         }

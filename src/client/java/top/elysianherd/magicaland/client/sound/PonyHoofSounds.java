@@ -35,6 +35,7 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 import top.elysianherd.magicaland.client.render.PonyHeldItems;
+import top.elysianherd.magicaland.client.render.ShieldMotion;
 import top.elysianherd.magicaland.idle.IdleSchedule;
 
 /** 声音只在客户端 tick 播放；世界动画提供相位，第一人称使用同一套步态时钟。 */
@@ -162,6 +163,11 @@ public final class PonyHoofSounds {
             int restingHoof = track.idleContact();
             if (client.options.getSoundSourceVolume(SoundSource.MASTER) <= 0
                     || client.options.getSoundSourceVolume(SoundSource.PLAYERS) <= 0) continue;
+            int guard = ShieldMotion.hoofContacts(player);
+            if (guard >= 0) {
+                if (guard != 0) play(client, player, guard, false, .58f);
+                continue;
+            }
             if (restingHoof != 0) play(client, player, restingHoof, false, .4f);
             for (var impact : impacts) play(client, player, impact.hoofMask(), impact.landing(), impact.intensity());
         }

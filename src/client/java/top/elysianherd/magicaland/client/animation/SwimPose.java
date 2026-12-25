@@ -84,7 +84,13 @@ final class SwimPose {
             });
         }
         surface(f, pose);
-        f.motion().breath.apply(pose, f.age(), (float) (f.age() % 1), automatic);
+        var breath = f.motion().breath;
+        float partial = (float) (f.age() % 1);
+        breath.apply(pose, f.age(), partial, automatic);
+        if (breath.recoiling()) {
+            var impulse = clip.apply("food_hiccup");
+            if (impulse != null) recoil(pose, impulse, breath.recoilTime(partial), breath.recoilWeight(partial));
+        }
         if (!automatic) {
             for (String name : new String[]{"leye", "reye"}) {
                 var p = pose.get(name);
@@ -95,6 +101,29 @@ final class SwimPose {
             }
         }
         return pose;
+    }
+
+    // 只取打嗝的上身冲量。保留泳姿的蹬腿、蹄子补偿和身体缩放。
+    private static void recoil(Map<String, float[]> pose, Animation impulse, float time, float weight) {
+        if (weight <= 0 || time >= impulse.length()) return;
+        float[] delta = new float[6];
+        for (var bone : impulse.boneAnimations()) {
+            String name = bone.boneName();
+            float gain = weight * switch (name) {
+                case "Head", "Neck" -> .95f;
+                case "Body" -> .65f;
+                case "LeftEar", "RightEar" -> .55f;
+                case "FrontMane", "BackMane" -> .8f;
+                default -> 0;
+            };
+            var part = pose.get(name);
+            if (gain == 0 || part == null) continue;
+            PonyGaitTurn.sample(delta, 0, bone.rotationKeyFrames(), time);
+            PonyGaitTurn.sample(delta, 3, bone.positionKeyFrames(), time);
+            for (int i = 0; i < 3; i++) part[i] += gain * delta[i];
+            if ("Body".equals(name)) gain = .4f * weight;
+            for (int i = 3; i < 6; i++) part[i] += gain * delta[i];
+        }
     }
 
     private static void surface(SwimMotion.Frame f, Map<String, float[]> pose) {

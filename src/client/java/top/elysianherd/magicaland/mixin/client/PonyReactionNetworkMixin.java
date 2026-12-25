@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import top.elysianherd.magicaland.client.animation.ClientReactions;
+import top.elysianherd.magicaland.client.render.ShieldMotion;
 
 @Mixin(ClientPacketListener.class)
 public abstract class PonyReactionNetworkMixin {
@@ -29,9 +30,12 @@ public abstract class PonyReactionNetworkMixin {
     }
 
     @Inject(method = "handleEntityEvent", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;handleEntityEvent(B)V"))
-    private void magicaland$eat(ClientboundEntityEventPacket packet, CallbackInfo ci) {
-        if (packet.getEventId() == EntityEvent.USE_ITEM_COMPLETE
-                && packet.getEntity(((ClientPacketListener)(Object)this).getLevel()) instanceof AbstractClientPlayer player)
-            ClientReactions.consume(player);
+    private void magicaland$itemEvent(ClientboundEntityEventPacket packet, CallbackInfo ci) {
+        byte event = packet.getEventId();
+        if (event != EntityEvent.USE_ITEM_COMPLETE && event != EntityEvent.ATTACK_BLOCKED) return;
+        if (packet.getEntity(((ClientPacketListener)(Object)this).getLevel()) instanceof AbstractClientPlayer player) {
+            if (event == EntityEvent.ATTACK_BLOCKED) ShieldMotion.blocked(player);
+            else ClientReactions.consume(player);
+        }
     }
 }

@@ -5,6 +5,8 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.neoforged.neoforge.network.PacketDistributor;
 import top.elysianherd.magicaland.network.NetworkHandler;
 
@@ -20,10 +22,33 @@ public enum FoodReaction {
         @Override public Type<Event> type() { return TYPE; }
     }
 
-    public interface PoisonOrigin {
-        void magicaland$markPuffer();
-        boolean magicaland$fromPuffer();
-        PoisonOrigin magicaland$hiddenOrigin();
+    public interface EffectOrigin {
+        void magicaland$setMeal(FoodReaction meal);
+        FoodReaction magicaland$meal();
+        EffectOrigin magicaland$hiddenOrigin();
+    }
+
+    private static FoodReaction source(MobEffectInstance effect) {
+        return effect == null ? null : ((EffectOrigin) effect).magicaland$meal();
+    }
+
+    public static FoodReaction active(ServerPlayer player) {
+        if (!player.isAlive() || player.isSpectator()) return CLEAR;
+        var hunger = source(player.getEffect(MobEffects.HUNGER));
+        if (hunger == PUFFER || source(player.getEffect(MobEffects.POISON)) == PUFFER
+                || source(player.getEffect(MobEffects.CONFUSION)) == PUFFER) return PUFFER;
+        return hunger == ROTTEN ? ROTTEN : CLEAR;
+    }
+
+    public static void startTracking(ServerPlayer observer, ServerPlayer owner) {
+        if (!NetworkHandler.playerModels.containsKey(owner.getUUID())) return;
+        var reaction = active(owner);
+        if (reaction != CLEAR) sendTo(observer, new Event(owner.getId(), reaction));
+    }
+
+    public static void syncActive(ServerPlayer player) {
+        var reaction = active(player);
+        if (reaction != CLEAR) reaction.send(player);
     }
 
     public void send(ServerPlayer player) {

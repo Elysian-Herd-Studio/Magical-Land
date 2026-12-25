@@ -241,6 +241,7 @@ public class ClientNetworkHandler {
                 case "handshake" -> {
                     NetworkHandler.serverHasMod = true;
                     serverHoofSteps = HoofStepProtocol.supported(msg);
+                    ClientReactions.setServerEffects(msg.has("food_effects") && msg.get("food_effects").getAsBoolean());
                     ClientGaze.setServerSupported(msg.has("gaze_version") && msg.get("gaze_version").getAsInt() == 1);
                     sendModelToServer();
                 }
@@ -277,6 +278,7 @@ public class ClientNetworkHandler {
                     UUID uuid = readUuid(msg, "uuid");
                     if (uuid != null) {
                         remoteModels.remove(uuid);
+                        ClientReactions.remove(uuid);
                         remoteAnimations.remove(uuid);
                         EmoteClient.remove(uuid);
                         ClientIdle.remove(uuid);

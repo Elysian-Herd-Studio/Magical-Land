@@ -1,7 +1,8 @@
 package top.elysianherd.magicaland.client.animation;
 
+import java.util.IdentityHashMap;
 import java.util.Map;
-import java.util.WeakHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -17,11 +18,11 @@ import top.elysianherd.magicaland.client.emote.EmoteClient;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 
 public final class ClientSwim {
-    private static final Map<AbstractClientPlayer, ClientSwim> STATES = new WeakHashMap<>();
+    private static final Map<AbstractClientPlayer, ClientSwim> STATES = new IdentityHashMap<>();
     private final SwimMotion motion;
     private int tick, mouthTick = -10;
     private boolean dived;
-    private Vec3 mouth;
+    private Vec3 mouth, facing;
 
     private ClientSwim(AbstractClientPlayer player) {
         motion = new SwimMotion(player.getUUID().getLeastSignificantBits() ^ player.level().getGameTime());
@@ -33,6 +34,16 @@ public final class ClientSwim {
     }
 
     public static boolean active(AbstractClientPlayer p) { return STATES.containsKey(p); }
+
+    static void damage(AbstractClientPlayer p, boolean drowning) {
+        var state = STATES.get(p);
+        if (state != null) state.motion.breath.damage(drowning, p.getHealth());
+    }
+
+    static boolean recoiling(AbstractClientPlayer p) {
+        var state = STATES.get(p);
+        return state != null && state.motion.breath.recoiling();
+    }
 
     public static SwimMotion.Frame frame(AbstractClientPlayer p, float partial) {
         var state = STATES.get(p);
@@ -122,6 +133,7 @@ public final class ClientSwim {
         float air = p.getAirSupply() / (float) Math.max(1, p.getMaxAirSupply());
         motion.tick(yaw, p.yBodyRotO, p.getXRot(), forward, left, depth, clearance, dy, fast, holding,
                 p.isEyeInFluid(FluidTags.WATER), air);
+        motion.breath.observeHealth(p.getHealth());
         if (depth > 2.12f) dived = true;
         boolean crest = dived && depth < 1.3f && dy > .04f;
         if (depth < 1.3f) dived = false;
@@ -135,24 +147,39 @@ public final class ClientSwim {
                 p.level().addParticle(ParticleTypes.SPLASH, p.getX() + x, p.getY() + depth, p.getZ() + z, x * .1, .08, z * .1);
             }
         }
-        if (motion.breath.bubbles()) {
-            Vec3 origin = mouth != null && tick - mouthTick <= 2 ? p.position().add(mouth)
-                    : p.getEyePosition().add(p.getLookAngle().scale(.52)).add(0, -.22, 0);
-            if (p.level().getFluidState(BlockPos.containing(origin)).is(FluidTags.WATER))
-                p.level().addParticle(ParticleTypes.BUBBLE, origin.x, origin.y, origin.z, 0, .045, 0);
-        }
+        int count = motion.breath.bubbles(client.options.particles().get() == ParticleStatus.DECREASED);
+        if (count > 0) exhale(p, count);
         if (fast && tick % 3 == 0 && p.isUnderWater()) {
             Vec3 wake = p.position().add(0, .27, 0).subtract(p.getLookAngle().scale(.64));
             p.level().addParticle(ParticleTypes.BUBBLE, wake.x, wake.y, wake.z, 0, .02, 0);
         }
     }
 
+    private void exhale(AbstractClientPlayer p, int count) {
+        boolean tracked = mouth != null && tick - mouthTick <= 2;
+        Vec3 forward = tracked ? facing : p.getLookAngle();
+        Vec3 origin = tracked ? p.position().add(mouth)
+                : p.getEyePosition().add(forward.scale(.52)).add(0, -.22, 0);
+        if (!p.level().getFluidState(BlockPos.containing(origin)).is(FluidTags.WATER)) return;
+        var random = ThreadLocalRandom.current();
+        for (int i = 0; i < count; i++) {
+            double x = random.nextDouble(-.18, .18), z = random.nextDouble(-.18, .18);
+            double speed = random.nextDouble(.15, .42);
+            p.level().addParticle(ParticleTypes.BUBBLE, origin.x + x * .26, origin.y + random.nextDouble(-.04, .04),
+                    origin.z + z * .26, forward.x * speed + x, forward.y * speed + random.nextDouble(.13, .39),
+                    forward.z * speed + z);
+        }
+    }
+
     public static void mouth(AbstractClientPlayer p, Matrix4f entity, Matrix4f head) {
         var state = STATES.get(p);
-        if (state == null || state.motion.breath.urgency() < .72f) return;
-        var pos = new Matrix4f(entity).invert().mul(head).transformPosition(new Vector3f(0, 22.05f / 16, -11.5f / 16));
-        if (pos.isFinite()) {
+        if (state == null || !state.motion.breath.recoiling()) return;
+        var local = new Matrix4f(entity).invert().mul(head);
+        var pos = local.transformPosition(new Vector3f(0, 22.05f / 16, -11.5f / 16));
+        var axis = local.transformDirection(new Vector3f(0, 0, -1)).normalize();
+        if (pos.isFinite() && axis.isFinite()) {
             state.mouth = new Vec3(pos.x, pos.y, pos.z);
+            state.facing = new Vec3(axis.x, axis.y, axis.z);
             state.mouthTick = state.tick;
         }
     }

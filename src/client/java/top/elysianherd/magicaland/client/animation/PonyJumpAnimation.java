@@ -14,7 +14,7 @@ public final class PonyJumpAnimation {
     private double peak, blend, airTime, nextAirTime;
     private double launchY, previousY, heightY, landingScale;
     private int blendStart;
-    private AirAction action, approach;
+    private AirAction action, approach, impact;
     private int resume = Integer.MIN_VALUE;
 
     void update(Step s) {
@@ -25,8 +25,8 @@ public final class PonyJumpAnimation {
             resume = Integer.MIN_VALUE;
         }
         tick = s.tick;
-        approach = null;
-        if (!s.ground || !s.sprint || (long) tick - resume > 3) resume = Integer.MIN_VALUE;
+        approach = impact = null;
+        if (!s.ground || !s.sprint || s.sneaking || (long) tick - resume > 3) resume = Integer.MIN_VALUE;
         if (landingHit && s.hurt > lastHurt && tick - start > 2) landingHit = false;
         if (!s.ground) {
             boolean launch = s.dy > .05 || s.velocity > .1 && s.dy >= 0;
@@ -105,9 +105,15 @@ public final class PonyJumpAnimation {
                 blendStart = tick;
             }
             if (tick - start >= PonyLandingAnimation.recovery(action, s.moving)) {
-                if (action == RUN_LAND && s.sprint) resume = tick;
+                if (action == RUN_LAND && s.sprint && !s.sneaking) resume = tick;
                 action = null;
             }
+        }
+        if (s.ground && s.sneaking && action != null && !action.sneakLand()) {
+            // 蹲伏立即接管普通落地，触地当刻仍按原落地力度播放蹄声。
+            if (approach != null) impact = action;
+            action = approach = null;
+            pushOff = false;
         }
         lastHurt = s.hurt;
         previousY = s.y - s.dy - launchY;
@@ -115,15 +121,37 @@ public final class PonyJumpAnimation {
     }
 
     double jumpOffset(float partial) {
-        if (action == null || !action.sneakJump() && (approach == null || !approach.sneakJump())) return 0;
+        return jumpOffset(partial, 0);
+    }
+
+    double jumpOffset(float partial, double guard) {
+        if (action == null) return 0;
+        boolean sneak = action.sneakJump() || approach != null && approach.sneakJump();
+        if (!sneak && guard <= 0) return 0;
         var frame = frame(partial);
-        if (frame == null) return 0;
+        if (frame == null || frame.action().grounded() || frame.action().drop()) return 0;
         double height = previousY + (heightY - previousY) * partial;
-        double offset = SneakJumpMotion.offset(frame.time());
+        double time = frame.time();
+        double offset = sneak ? SneakJumpMotion.offset(time) : 0;
+        if (guard > 0) {
+            double target = guardHeight(time / 20) / 16 - SneakJumpMotion.vanillaHeight(time);
+            offset += guard * (target - offset);
+        }
         if (blendStart > airStart && approach == null) offset *= frame.blend();
         // 低顶、台阶以及远端位置插值可能缩短实际跳高。
         if (offset < 0) return Math.max(offset, -Math.max(0, height));
         return offset * landingScale * Math.clamp((peak - launchY) / 1.25, 0, 1);
+    }
+
+    /** 举盾跳的模型高度，按秒采样，单位为模型像素。 */
+    public static double guardHeight(double seconds) {
+        boolean rising = seconds < .318;
+        double elapsed = rising ? seconds - .082 : .578 - seconds;
+        double edge = rising ? .033 : .022;
+        if (elapsed <= -edge) return 0;
+        if (elapsed < edge) elapsed = (elapsed + edge) * (elapsed + edge) / (4 * edge);
+        double fall = 1 - elapsed / (rising ? .236 : .26);
+        return 20 * (1 - fall * fall);
     }
 
     private void switchTo(AirAction next, int since, double ease) {
@@ -133,10 +161,11 @@ public final class PonyJumpAnimation {
         blendStart = Math.max(tick, since);
     }
 
-    boolean finished() { return !airborne && action == null && !fallHurt() && resume == Integer.MIN_VALUE; }
+    boolean finished() { return !airborne && action == null && impact == null && !fallHurt() && resume == Integer.MIN_VALUE; }
     boolean fallHurt() { return landingHit && lastHurt > 0; }
     AirAction contact() { return action; }
-    boolean touchingDown() { return approach != null; }
+    AirAction soundAction() { return impact != null ? impact : frame(0) == null ? null : action; }
+    boolean touchingDown() { return approach != null || impact != null; }
     double landingTime() {
         if (action == null || action == LEAP || action == CHAIN || action == RUN_LAND) return Double.NaN;
         return airborne ? -left : tick - start;
