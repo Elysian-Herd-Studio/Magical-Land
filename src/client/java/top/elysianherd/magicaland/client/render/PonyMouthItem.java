@@ -1,12 +1,15 @@
 package top.elysianherd.magicaland.client.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import net.neoforged.neoforge.common.Tags;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.MaceItem;
 import net.minecraft.world.InteractionHand;
 import com.mojang.math.Axis;
 import org.joml.Matrix4f;
@@ -17,7 +20,8 @@ import top.elysianherd.magicaland.client.render.PonyHeldItems.Grip;
 
 public record PonyMouthItem(PonyHeldItems.Frame frame, InteractionHand hand) {
     public static PonyMouthItem firstPerson(AbstractClientPlayer player, float delta) {
-        if (!Config.getInstance().replacePlayerModel || !PonyRenderView.isFirstPerson(Minecraft.getInstance(), player)
+        if (!Config.getInstance().replacePlayerModel || !PonyRenderView.firstPersonModelEnabled()
+                || !PonyRenderView.isFirstPerson(Minecraft.getInstance(), player)
                 || player.isScoping() || FirstPersonItemView.forOwner(player) != null
                 || player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty()) return null;
         var frame = PonyHeldItems.frame(player, PonyFlightVisuals.config(player), delta,
@@ -64,13 +68,23 @@ public record PonyMouthItem(PonyHeldItems.Frame frame, InteractionHand hand) {
         boolean map = stack.is(Items.FILLED_MAP);
         boolean tool = PonyHeldItems.mouthItem(stack);
         boolean flat = map || tool || PonyHeldItems.flat(stack, frame.player());
-        float swing = hand == frame.swingingHand() ? (float) Math.sin(frame.swing() * Math.PI) : 0;
+        boolean block = stack.getItem() instanceof BlockItem;
+        boolean weaponOrTool = tool || stack.getItem() instanceof MaceItem || stack.is(Tags.Items.TOOLS);
         float drop = tool ? .62f : flat ? .55f : .51f;
+        if (block) drop += .36f;
+        drop *= weaponOrTool ? 1.2f : block ? .96f : .8f;
         matrices.translate(0, -unit * drop, -depth);
+        float scale = unit * (tool ? .9f : flat ? .76f : .46f);
+        if (block) {
+            scale *= 1.5f;
+            matrices.scale(scale, scale, scale);
+            return;
+        }
         if (map) {
             matrices.scale(unit * 2, unit * 2, unit * 2);
             return;
         }
+        float swing = hand == frame.swingingHand() ? (float) Math.sin(frame.swing() * Math.PI) : 0;
         if (tool && left()) matrices.mulPose(Axis.YP.rotationDegrees(180));
         if (stack.is(Items.TRIDENT)) {
             float windup = PonyTridentVisuals.sample(frame.player(), frame.player().tickCount + (double) delta).windup();
@@ -84,7 +98,6 @@ public record PonyMouthItem(PonyHeldItems.Frame frame, InteractionHand hand) {
         else if (!flat) matrices.mulPose(Axis.YP.rotationDegrees(30));
         if (frame.consumption().hand() == hand)
             matrices.mulPose(Axis.XP.rotation(frame.consumption().pitch()));
-        float scale = unit * (tool ? .9f : flat ? .76f : .46f);
         matrices.scale(scale, scale, scale);
     }
 }

@@ -17,6 +17,10 @@ public enum PonyRenderView {
         return FirstPersonModel.view(client, player);
     }
 
+    static boolean firstPersonModelEnabled() {
+        return HAS_FIRST_PERSON && FirstPersonModel.enabled();
+    }
+
     static boolean isFirstPerson(Minecraft client, AbstractClientPlayer player) {
         if (player != client.player || player != client.getCameraEntity()) return false;
         var camera = client.gameRenderer.getMainCamera();
@@ -34,6 +38,8 @@ public enum PonyRenderView {
 
     // 仅在客户端装有 First-person Model 时加载。
     private static final class FirstPersonModel {
+        static boolean enabled() { return FirstPersonAPI.isEnabled(); }
+
         static PonyRenderView view(Minecraft client, AbstractClientPlayer player) {
             if (!FirstPersonAPI.isRenderingPlayer()) return NORMAL;
             var mod = FirstPersonModelCore.instance;
