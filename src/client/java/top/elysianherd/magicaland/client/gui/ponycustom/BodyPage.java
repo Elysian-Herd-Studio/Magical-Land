@@ -1,13 +1,10 @@
 package top.elysianherd.magicaland.client.gui.ponycustom;
 
 import java.util.concurrent.ThreadLocalRandom;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.network.chat.Component;
-import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.config.ModelConfig;
 import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.gui.widget.CustomButton;
@@ -75,10 +72,6 @@ public class BodyPage implements PonyCustomPage {
         patterns.addLegs(context, list, config, buttonX, buttonWidth);
         addAnatomy(context, list, config, buttonX, buttonWidth, buttonHeight);
         if (!config.showHorn && !config.showWings) addSatchel(list, config, buttonX, buttonWidth, buttonHeight);
-        list.addWidget(new SectionLabel(buttonX, 0, buttonWidth, buttonHeight,
-                Component.translatable("text.magicaland.customize.body.tools")), SettingsList.Alignment.RIGHT);
-        addLightingSetting(list, buttonX, buttonWidth, buttonHeight);
-        addTransferActions(context, list, buttonX, buttonWidth);
     }
 
     private void addPartColors(SettingsList list, ModelConfig config, int buttonX, int buttonWidth, int buttonHeight) {
@@ -162,38 +155,6 @@ public class BodyPage implements PonyCustomPage {
             satchelItem = ItemStack.EMPTY;
         }
         return satchelItem;
-    }
-
-    private void addTransferActions(PonyCustomPageContext context, SettingsList list, int x, int width) {
-        ActionRowWidget transfer = new ActionRowWidget(x, width,
-                ActionRowWidget.action(Component.translatable("text.magicaland.customize.body.export"), () -> {
-                    Minecraft.getInstance().keyboardHandler.setClipboard(ModelManager.exportActiveModel());
-                }),
-                ActionRowWidget.action(Component.translatable("text.magicaland.customize.body.import"), () -> {
-                    if (ModelManager.importActiveModel(Minecraft.getInstance().keyboardHandler.getClipboard())) {
-                        onLeave();
-                        onEnter();
-                        context.refreshKeepingScroll();
-                    }
-                }));
-        transfer.setTooltip(Tooltip.create(Component.translatable("text.magicaland.customize.body.export_import.tooltip")));
-        list.addWidget(transfer, SettingsList.Alignment.RIGHT);
-    }
-
-    private void addLightingSetting(SettingsList list, int x, int width, int height) {
-        String mode = PreviewLightingRig.mode();
-        CustomButton lighting = new CustomButton(x, 0, width, height,
-                Component.translatable("text.magicaland.customize.body.lighting"),
-                Component.translatable("text.magicaland.customize.body.lighting." + mode).getString(), false, button -> {
-                    String next = PreviewLightingRig.nextMode();
-                    Config.save();
-                    ((CustomButton) button).setValue(
-                            Component.translatable("text.magicaland.customize.body.lighting." + next).getString());
-                    ((CustomButton) button).setSegments(PreviewLightingRig.modeCount(), PreviewLightingRig.modeIndex());
-                });
-        lighting.setTooltip(Tooltip.create(Component.translatable("text.magicaland.customize.body.lighting.tooltip")));
-        lighting.setSegments(PreviewLightingRig.modeCount(), PreviewLightingRig.modeIndex());
-        list.addWidget(lighting, SettingsList.Alignment.RIGHT);
     }
 
     private ColorPicker addColorPicker(SettingsList list, int x, int width, int height, String labelKey,

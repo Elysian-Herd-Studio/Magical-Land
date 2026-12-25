@@ -19,21 +19,25 @@ public final class PreviewLandscape {
         SNOW.close();
     }
 
+    public static void drawFrame(GuiGraphics context, Rect area) {
+        int border = CustomizationLayout.PREVIEW_BORDER;
+        context.fill(area.x() - border, area.y() - border, area.right() + border, area.bottom() + border, 0xFF1C191F);
+    }
+
     public static void draw(GuiGraphics context, Rect area, PreviewCamera.Pose pose,
             boolean perspective, String scene, String time) {
-        boolean night = "night".equals(time), dusk = "dusk".equals(time);
+        drawFrame(context, area);
+        boolean night = "night".equals(time);
         boolean snow = "snow".equals(scene), outdoors = snow || "plains".equals(scene);
-        if (outdoors) sky(context, area, night, dusk, snow);
+        if (outdoors) sky(context, area, night, snow);
         else if ("dark".equals(scene)) context.fill(area.x(), area.y(), area.right(), area.bottom(), 0xFF19191D);
         else context.fillGradient(area.x(), area.y(), area.right(), area.bottom(),
-                    night ? 0xFF141A28 : dusk ? 0xFF44363A : 0xFF292D35,
-                    night ? 0xFF303A51 : dusk ? 0xFF766062 : 0xFF48525E);
+                night ? 0xFF141A28 : 0xFF292D35, night ? 0xFF303A51 : 0xFF48525E);
         try (var ignored = PreviewProjection.begin(context, area, pose, perspective, true)) {
             var view = context.pose().last().pose();
             float elevation = view.m12() + (perspective ? pose.y() / PreviewCamera.DISTANCE : 0);
             if (outdoors) {
-                if (dusk) RenderSystem.setShaderColor(1, .74f, .61f, 1);
-                else if (night) RenderSystem.setShaderColor(.29f, .37f, .56f, 1);
+                if (night) RenderSystem.setShaderColor(.29f, .37f, .56f, 1);
                 var terrain = snow ? SNOW : PLAINS;
                 try {
                     terrain.draw(view);
@@ -54,10 +58,10 @@ public final class PreviewLandscape {
         }
     }
 
-    private static void sky(GuiGraphics context, Rect area, boolean night, boolean dusk, boolean snow) {
+    private static void sky(GuiGraphics context, Rect area, boolean night, boolean snow) {
         int x = area.x(), y = area.y(), w = area.width(), h = area.height();
-        int top = night ? 0xFF0D1534 : dusk ? 0xFF6F628F : snow ? 0xFF6C98CA : 0xFF629EE8;
-        int low = night ? 0xFF485E87 : dusk ? 0xFFFFAF79 : snow ? 0xFFE2F0FC : 0xFFC0E2FF;
+        int top = night ? 0xFF0D1534 : snow ? 0xFF6C98CA : 0xFF629EE8;
+        int low = night ? 0xFF485E87 : snow ? 0xFFE2F0FC : 0xFFC0E2FF;
         context.fillGradient(x, y, area.right(), area.bottom(), top, low);
         var layer = RenderType.gui();
         var vertices = context.bufferSource().getBuffer(layer);
@@ -70,11 +74,11 @@ public final class PreviewLandscape {
                 skyQuad(vertices, matrix, sx, sy, 1, 1, i % 3 == 0 ? 0xF0F2EBFF : 0x88E0EFFF);
             }
         }
-        int sx = x + w * 3 / 4, sy = y + h * (dusk ? 3 : 1) / 8;
+        int sx = x + w * 3 / 4, sy = y + h / 8;
         skyQuad(vertices, matrix, sx - unit, sy - unit, 6 * unit, 6 * unit, 0x26FFF5D1);
         skyQuad(vertices, matrix, sx, sy, 4 * unit, 4 * unit, night ? 0xFFD6E5FF : 0xFFFFFBE1);
         if (night) skyQuad(vertices, matrix, sx + unit, sy + unit, unit, unit, 0xFFAEC9E8);
-        int cloud = night ? 0x403A4A68 : dusk ? 0x70FFDDC3 : 0x9EFFFFFF;
+        int cloud = night ? 0x403A4A68 : 0x9EFFFFFF;
         skyQuad(vertices, matrix, x + w / 12, y + h / 6, 9 * unit, unit, cloud);
         skyQuad(vertices, matrix, x + w / 12 + unit * 2, y + h / 6 - unit, 4 * unit, unit, cloud);
         skyQuad(vertices, matrix, x + w * 2 / 3, y + h / 4, 12 * unit, unit, cloud);

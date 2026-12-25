@@ -6,6 +6,7 @@ import com.mojang.math.Axis;
 public final class EditorStyle {
     public static final int PANEL_COLOR = 0xFFC6C6C6;
     public static final int BUTTON_HOVER_COLOR = 0xFF717A9B;
+    public static final int PRESET_HIGHLIGHT_COLOR = 0xFFFFE28B;
     private static final int OUTLINE = 0xFF161616;
     private static final int FOCUS_OUTLINE = 0xFFFFE397;
     private static final int SHADOW = 0xFF555555;
@@ -69,6 +70,16 @@ public final class EditorStyle {
         draw.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xDD0D0C0D);
         draw.fill(x, y, x + w, y + h, 0xF21D1A1C);
         draw.renderOutline(x, y, w, h, 0xFF665E58);
+    }
+
+    public static void presetCard(GuiGraphics draw, int x, int y, int w, int h, boolean selected, boolean hover) {
+        int right = x + w, bottom = y + h;
+        draw.fill(x, y, right, bottom, 0xFF322F33);
+        draw.fill(x + 1, y + 1, right - 2, bottom - 2, 0xFF817F81);
+        draw.fill(x + 2, y + 2, right - 2, bottom - 2,
+                selected ? 0xFF464345 : hover ? 0xFF6D6765 : 0xFF595659);
+        if (selected || hover) draw.renderOutline(x + 1, y + 1, w - 2, h - 2, PRESET_HIGHLIGHT_COLOR);
+        if (selected) draw.renderOutline(x + 2, y + 2, w - 4, h - 4, PRESET_HIGHLIGHT_COLOR);
     }
 
     public static void button(GuiGraphics draw, int x, int y, int w, int h, boolean active, boolean hover, boolean selected) {

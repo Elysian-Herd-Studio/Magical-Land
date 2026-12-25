@@ -14,6 +14,7 @@ import top.elysianherd.magicaland.client.config.style.PonyStyleDefinition;
 import top.elysianherd.magicaland.client.config.style.PonyStylePart;
 import top.elysianherd.magicaland.client.config.style.PonyStyleRegistry;
 import top.elysianherd.magicaland.client.gui.widget.SettingsList;
+import top.elysianherd.magicaland.client.gui.widget.EditorStyle;
 import top.elysianherd.magicaland.client.gui.widget.PixelCheckIcon;
 
 public final class StyleGridWidget extends AbstractWidget {
@@ -73,16 +74,11 @@ public final class StyleGridWidget extends AbstractWidget {
             if (!layout.visible(i, getY(), viewportTop, viewportBottom)) continue;
             int x = getX() + layout.x(i), y = getY() + layout.y(i);
             int w = layout.cardWidth(), h = StyleGridLayout.CARD_HEIGHT;
-            boolean over = i == hovered || isFocused() && i == cursor;
-            draw.fill(x, y, x + w, y + h, 0xFFFFFFFF);
-            draw.fill(x, y, x + w - 1, y + h - 1, 0xFF37343D);
-            draw.fill(x + 2, y + 2, x + w - 1, y + h - 1,
-                    i == selected ? 0xFF70634D : over ? 0xFF787D90 : 0xFF939298);
-            if (i == selected || over)
-                draw.renderOutline(x, y, w, h, i == selected ? 0xFFFFE89C : 0xFFFFFFFF);
-            PonyStyleThumbnails.render(draw, config, part, styles.get(i).id, x + 2, y + 2, w - 4, h - 4);
-            if (i == selected) PixelCheckIcon.draw(draw, x + w - 11, y + h - 10, 0xFFA5FF67);
-            if (over) draw.drawString(font, styles.get(i).id, x + 3, y + 3, 0xFFFFFFFF);
+            boolean over = active && (i == hovered || isFocused() && i == cursor);
+            EditorStyle.presetCard(draw, x, y, w, h, i == selected, over);
+            PonyStyleThumbnails.render(draw, config, part, styles.get(i).id, x + 3, y + 3, w - 6, h - 6);
+            if (i == selected) PixelCheckIcon.draw(draw, x + w - 13, y + h - 12, 0xFFA5FF67);
+            if (over) draw.drawString(font, styles.get(i).id, x + 4, y + 4, EditorStyle.PRESET_HIGHLIGHT_COLOR);
         }
     }
 

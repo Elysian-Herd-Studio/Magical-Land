@@ -214,11 +214,8 @@ public class PonyCustom implements ViewCube.RotationTarget {
     }
 
     private void buildPreviewControls(PonyCustomScreen screen) {
-        Rect panel = layout.preview();
-        int x = panel.x() + 5;
-        int y = panel.y() + 5;
-        int width = panel.width() - 10;
-        Toggle focus = new Toggle(x, y, width, 20, tr("preview.auto_focus"),
+        Rect panel = layout.preview().inset(CustomizationLayout.PREVIEW_PADDING);
+        Toggle focus = new Toggle(panel.x(), panel.y(), panel.width(), 20, tr("preview.auto_focus"),
                 automaticFocus, button -> {
                     automaticFocus = button.getState();
                     resetCameraAngle();
