@@ -322,11 +322,13 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 currentFace = face;
                 if (config == null || carry == null || !carry.scope(face, style)) {
                     var player = animatable.getPlayer();
+                    var seat = animatable.seatFrame();
                     boolean automatic = config != null && player != null && !emote && worldFlightRender();
                     boolean reacting = automatic && (animatable.minecartFrame() != null
                             ? face.minecartEyes(style, animatable.minecartFrame(), "auto".equals(EmoteClient.expression(player)))
                             : face.sleepEyes(style, ClientSleep.face(player, partialTick))
-                            || face.reactionEyes(style, ClientReactions.frame(player, partialTick)));
+                            || face.reactionEyes(style, ClientReactions.frame(player, partialTick))
+                            || (seat != null && seat.halfClosed() && face.weather(style, new ClientWeather.Face("half", false, 0), PonyWeatherEyes.model())));
                     boolean environment = automatic && !reacting && guard == null;
                     var weather = environment ? ClientWeather.face(player, partialTick) : null;
                     if (environment && weather == null) weather = ClientAirMotion.face(player, partialTick);
@@ -573,6 +575,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 * ClientBrake.viewWeight(player, gazePartialTick) * ClientWeather.viewWeight(player, gazePartialTick);
         if (worldFlightRender()) weight *= ClientReactions.viewWeight(player, gazePartialTick)
                 * ClientSleep.viewWeight(player, gazePartialTick);
+        if (animatable.seatFrame() != null) weight *= animatable.seatFrame().viewWeight();
         if (weight < 1) rotation = new PonyHeadLookMath.Rotation(rotation.pitch() * weight, rotation.yaw() * weight);
         if (neck) {
             GeoBone head = bone.getChildBones().stream().filter(child -> "Head".equals(child.getName())).findFirst().orElse(null);

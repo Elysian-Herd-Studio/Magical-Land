@@ -194,17 +194,8 @@ public abstract class PlayerEntityRendererMixin
         }
 
         double yOffset = -0.5;
-        if (!sleeping && cart == null && player.isPassenger()) {
-            net.minecraft.world.entity.Entity vehicle = player.getVehicle();
-            if (vehicle instanceof net.minecraft.world.entity.animal.Pig) {
-                yOffset -= 0.08;
-            } else if (vehicle instanceof net.minecraft.world.entity.animal.horse.AbstractHorse) {
-                yOffset -= 0.06;
-            } else if (vehicle instanceof net.minecraft.world.entity.vehicle.Boat
-                    || vehicle instanceof net.minecraft.world.entity.vehicle.AbstractMinecart) {
-                yOffset += 0.4;
-            }
-        }
+        if (!sleeping && cart == null && player.isPassenger())
+            yOffset += PonySeat.modelOffset(player, worldPose);
 
         matrixStack.translate(-0.5, yOffset, -0.5 + (cart == null ? view.bodyOffsetZ() : 0));
 

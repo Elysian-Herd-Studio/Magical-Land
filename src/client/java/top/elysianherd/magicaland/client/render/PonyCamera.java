@@ -14,7 +14,7 @@ public final class PonyCamera {
         var client = Minecraft.getInstance();
         if (focus != client.player || focus != client.getCameraEntity()
                 || !client.options.getCameraType().isFirstPerson()) return 0;
-        if (PonyHeldItems.seatedVehicle(player)) return 0;
+        if (PonySeat.usesSeatedPose(player.getVehicle())) return 0;
         return Config.getInstance().replacePlayerModel && ModelManager.getAppliedModel() != null ? -0.3 : 0;
     }
 }
