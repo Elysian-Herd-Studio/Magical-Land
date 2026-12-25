@@ -46,7 +46,9 @@ Magical Land 仓库：
 
 首次构建谐律前，先发布其 `appearance_version` 指定的主模组及 API。也可在主仓库执行 `publishToMavenLocal`，通过 Maven Local 提供依赖。
 
-两个仓库可分开或在同一个编辑器工作区打开。各自 `runClient`/`runServer` 使用独立 `run/client`/`run/server`；谐律通过发布物加载主模组，主仓库的运行配置单独启动 Magical Land。避免跨仓共享 `sourceSets`、复制美术资源或共用正在运行的存档。
+本分支的 `runClient` 使用 `run/client-fabric-1.21.1`，`runServer` 使用 `run/server-fabric-1.21.1`。存档、配置和模组按加载器和 Minecraft 版本分开保存。
+
+两个仓库可分开或在同一个编辑器工作区打开。主仓库单独启动 Magical Land，谐律通过发布物加载主模组，两个仓库各自使用独立的运行目录。避免跨仓共享 `sourceSets`、复制美术资源或共用正在运行的存档。
 
 ## 验证与后续
 

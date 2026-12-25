@@ -22,8 +22,8 @@ loom {
     }
     accessWidenerPath = file('src/main/resources/magicaland.accesswidener')
     runs {
-        client { runDir 'run/client' }
-        server { runDir 'run/server' }
+        client { runDir "run/client-fabric-${project.minecraft_version}" }
+        server { runDir "run/server-fabric-${project.minecraft_version}" }
     }
 }
 
