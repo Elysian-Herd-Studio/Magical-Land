@@ -11,6 +11,7 @@ import net.minecraft.world.item.ItemDisplayContext;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.InteractionHand;
 import com.mojang.math.Axis;
@@ -193,8 +194,9 @@ public class HeldItemRendererMixin {
                 matrices.pushPose();
                 LevitationTrail trail = LevitationTrail.EMPTY;
                 if (isFirstPerson) {
-                    double xOffset = leftHanded ? -0.15 : 0.15;
-                    matrices.translate(xOffset, 0.2, -0.4);
+                    boolean shield = item.getItem() instanceof ShieldItem;
+                    double offset = shield ? .36 : .15;
+                    matrices.translate(leftHanded ? -offset : offset, shield ? 0 : .2, -.4);
                     trail = ItemLevitation.applyFirstPerson(entity, item, magicaland$isMainHand(entity, leftHanded),
                             leftHanded, matrices, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true));
                 }
