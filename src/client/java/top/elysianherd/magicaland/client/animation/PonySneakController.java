@@ -150,8 +150,9 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
             processingSnapshots = previousSnapshots;
         }
         if (previous != null && currentAnimation != null && previous != currentAnimation.animation()
-                && ("minecart".equals(previous.name()) || previous.name().startsWith("sleep")
-                && !currentAnimation.animation().name().startsWith("sleep")))
+                && ("minecart".equals(previous.name())
+                || (SeatMotion.isSeat(previous.name()) && !SeatMotion.isSeat(currentAnimation.animation().name()))
+                || (previous.name().startsWith("sleep") && !currentAnimation.animation().name().startsWith("sleep"))))
             PonyGaitTurn.releaseUnused(previous, boneAnimationQueues);
         if (motion != null && animationState == State.RUNNING && currentAnimation != null
                 && motion.action.equals(currentAnimation.animation().name()) && Double.isFinite(motion.phase(state.getPartialTick()))) {

@@ -316,11 +316,13 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 currentFace = face;
                 if (config == null || carry == null || !carry.scope(face, style)) {
                     var player = animatable.getPlayer();
+                    var seat = animatable.seatFrame();
                     if (config != null && player != null && !emote && worldFlightRender()
                             && (animatable.minecartFrame() != null
                             ? face.minecartEyes(style, animatable.minecartFrame(), "auto".equals(EmoteClient.expression(player)))
                             : face.sleepEyes(style, ClientSleep.face(player, partialTick))
                             || face.reactionEyes(style, ClientReactions.frame(player, partialTick))
+                            || (seat != null && seat.halfClosed() && face.jumpEyes(style, "half"))
                             || guard == null && face.jumpEyes(style, ClientAirMotion.face(player, partialTick)))) {
                         gazeSmoother.reset();
                         turnGaze.reset();
@@ -546,6 +548,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         float weight = EmoteClient.viewWeight(player, gazePartialTick) * ClientBrake.viewWeight(player, gazePartialTick);
         if (worldFlightRender()) weight *= ClientReactions.viewWeight(player, gazePartialTick)
                 * ClientSleep.viewWeight(player, gazePartialTick);
+        if (animatable.seatFrame() != null) weight *= animatable.seatFrame().viewWeight();
         if (weight < 1) rotation = new PonyHeadLookMath.Rotation(rotation.pitch() * weight, rotation.yaw() * weight);
         if (neck) {
             GeoBone head = bone.getChildBones().stream().filter(child -> "Head".equals(child.getName())).findFirst().orElse(null);

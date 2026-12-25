@@ -25,6 +25,7 @@ import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientReactions;
 import top.elysianherd.magicaland.client.animation.ClientSleep;
 import top.elysianherd.magicaland.client.animation.ClientMinecart;
+import top.elysianherd.magicaland.client.animation.ClientSeat;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
@@ -66,6 +67,7 @@ public class Client implements ClientModInitializer {
         ClientReactions.register();
         ClientSleep.register();
         ClientMinecart.register();
+        ClientSeat.register();
         ClientAirMotion.register();
         ClientBrake.register();
         PonyHeldItems.register();

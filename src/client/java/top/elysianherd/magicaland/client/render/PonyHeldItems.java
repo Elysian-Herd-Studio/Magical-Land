@@ -3,8 +3,6 @@ package top.elysianherd.magicaland.client.render;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
-import net.minecraft.entity.vehicle.AbstractMinecartEntity;
-import net.minecraft.entity.vehicle.BoatEntity;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.model.json.ModelTransformationMode;
 import net.minecraft.client.util.math.MatrixStack;
@@ -251,13 +249,13 @@ public final class PonyHeldItems {
     }
 
     static boolean usesSeatedGrip(AbstractClientPlayerEntity player) {
-        return seatedVehicle(player) && PonyBodyYaw.worldPose();
+        if (!seatedVehicle(player)) return false;
+        var gui = PonyGuiGaze.current();
+        return gui == null ? PonyBodyYaw.worldPose() : gui.entity() == player;
     }
 
     static boolean seatedVehicle(AbstractClientPlayerEntity player) {
-        if (player == null) return false;
-        var vehicle = player.getVehicle();
-        return vehicle instanceof AbstractMinecartEntity || vehicle instanceof BoatEntity;
+        return player != null && PonySeat.usesSeatedPose(player.getVehicle());
     }
 
     private static Grip seatedGrip(AbstractClientPlayerEntity player, ItemStack stack, Hand hand,
