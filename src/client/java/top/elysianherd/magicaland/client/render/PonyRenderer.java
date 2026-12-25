@@ -1,5 +1,6 @@
 package top.elysianherd.magicaland.client.render;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
@@ -428,6 +429,28 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
             carry = previousCarry;
             currentFace = previousFace;
         }
+    }
+
+    void frameShield(MatrixStack matrices, ShieldMotion.Frame frame) {
+        if (view != PonyRenderView.FIRST_PERSON || frame.open() <= 0) return;
+        float side = frame.left() ? -1 : 1;
+        float depth = .62f;
+        float unit = depth / Math.abs(RenderSystem.getProjectionMatrix().m11());
+        // 以盾面或铁羽的中心为支点，沿举盾进度移到准星侧下方。
+        var target = new Matrix4f().translation(side * .91f * unit, -.78f * unit, -depth);
+        if (frame.wings()) {
+            target.rotateY(side * .32f).scale(1.68f * unit).translate(-side * 5 / 16, -19f / 16, 13f / 16);
+        } else {
+            target.rotateZ(-side * .14f).rotateY(side * 1.19f).scale(1.38f * unit)
+                    .translate(-side * 5.88f / 16, -13.43f / 16, -1.31f / 16);
+        }
+        var camera = RenderSystem.getModelViewMatrix();
+        var body = new Matrix4f(camera).mul(matrices.peek().getPositionMatrix());
+        var pose = PonyCarryPose.blend(body, target, (float) frame.open());
+        var entry = matrices.peek();
+        var position = entry.getPositionMatrix().set(camera).invert().mul(pose);
+        float determinant = Math.abs(position.determinant3x3());
+        if (determinant > 1e-12f) position.normal(entry.getNormalMatrix()).scale((float) Math.cbrt(determinant));
     }
 
     private void drawShield(MatrixStack matrices, GeoBone body, VertexConsumerProvider buffers,

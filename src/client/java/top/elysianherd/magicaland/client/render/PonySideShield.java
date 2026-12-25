@@ -59,6 +59,7 @@ final class PonySideShield {
             // 坐进矿车时沿背部上移两像素，避开车底。
             if (player != null && player.getVehicle() instanceof AbstractMinecartEntity)
                 matrices.translate(0, 0, -2f / 16);
+            renderer.frameShield(matrices, frame);
             PonyCarryPose.multiply(matrices, itemPose(frame.left()));
             // 收起时使用资源包的未格挡模型。
             client.getItemRenderer().renderItem(canGuard ? player : null, frame.stack(), ModelTransformationMode.NONE, frame.left(),
