@@ -232,9 +232,9 @@ final class PonyCarryPose {
         if (determinant > 1e-12f) position.normal(entry.getNormalMatrix()).scale((float) Math.cbrt(determinant));
     }
 
-    void render(MatrixStack stack, VertexConsumerProvider buffers, PonyHeldItems.Frame frame, int light, int overlay) {
-        if (main != null) render(stack, buffers, frame, main, true, light, overlay);
-        if (off != null) render(stack, buffers, frame, off, false, light, overlay);
+    void render(MatrixStack stack, VertexConsumerProvider buffers, PonyHeldItems.Frame frame, Hand inView, int light, int overlay) {
+        if (main != null && inView != Hand.MAIN_HAND) render(stack, buffers, frame, main, true, light, overlay);
+        if (off != null && inView != Hand.OFF_HAND) render(stack, buffers, frame, off, false, light, overlay);
     }
 
     private void render(MatrixStack stack, VertexConsumerProvider buffers, PonyHeldItems.Frame frame,
