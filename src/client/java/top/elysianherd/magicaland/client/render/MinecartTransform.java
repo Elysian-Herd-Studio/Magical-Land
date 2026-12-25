@@ -47,6 +47,17 @@ public record MinecartTransform(double x, double y, double z, float yaw, float p
         return ((seed >> shift & 7L) - 3.5f) * .0005f;
     }
 
+    // 坡顶车体和视点的插值不同。第一人称以视点为基准，绕车沿放低坐姿。
+    public void applyFirstPerson(MatrixStack matrices, AbstractClientPlayerEntity player, boolean reversed) {
+        matrices.translate(0, player.getStandingEyeHeight() - .84, 0);
+        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees((reversed ? 0 : 180) - yaw));
+        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees((reversed ? -pitch : pitch) * .18f));
+        matrices.translate(0, 5 / 16.0 - .01, -9 / 16.0);
+        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(14));
+        matrices.scale(.77f, .77f, .77f);
+        matrices.translate(0, -.5, 9 / 16.0);
+    }
+
     public void apply(MatrixStack matrices, AbstractClientPlayerEntity player, float partial, boolean reversed) {
         matrices.translate(x - MathHelper.lerp(partial, player.lastRenderX, player.getX()),
                 y - MathHelper.lerp(partial, player.lastRenderY, player.getY()) + (player.isInSneakingPose() ? .125 : 0),

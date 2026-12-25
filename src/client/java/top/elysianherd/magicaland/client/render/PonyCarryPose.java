@@ -212,14 +212,14 @@ final class PonyCarryPose {
         };
     }
 
-    PonyHeldItemPose apply(MatrixStack stack, GeoBone bone) {
+    PonyHeldItemPose apply(MatrixStack stack, GeoBone bone, boolean firstPerson) {
         String name = bone.getName();
         PonyCarryWing wing = wing(name);
         Matrix4f pose = switch (name) {
             case "Neck" -> neck;
             case "Head" -> head;
-            default -> wing != null ? wing.transform(name) : air != null ? air.transform(name)
-                    : leg != null ? leg.transform(name) : null;
+            default -> wing != null ? wing.transform(name) : air != null ? air.transform(name, firstPerson)
+                    : leg != null ? leg.transform(name, firstPerson) : null;
         };
         return pose == null ? null : PonyHeldItemPose.place(stack, bone, body, pose);
     }
@@ -246,15 +246,17 @@ final class PonyCarryPose {
     }
 
     private Matrix4f firstPersonHoof(PonyHeldItems.Frame frame) {
+        boolean boots = frame.player().getEquippedStack(EquipmentSlot.FEET).getItem() instanceof ArmorItem;
+        var surface = leg.sole(boots);
+        float side = frame.mainLeft() ? -1 : 1;
         if (PonyHeldItems.flat(frame.main(), frame.player())) {
-            // 托物时前臂在蹄面上方凸起，给平面物品留出余量。
             float size = .22f;
-            return new Matrix4f().translation(leg.item()).translate(0, -1.35f + .5f * size, 0)
-                    .rotateY((frame.mainLeft() ? 9 : -9) * DEG)
-                    .rotateX(PonyMouthItem.flatPitch(frame.main())).scale(size);
+            return new Matrix4f().translation(surface).translate(0, .5f * size + .015f, 0)
+                    .rotateY(-side * 9 * DEG).rotateX(PonyMouthItem.flatPitch(frame.main())).scale(size);
         }
-        float size = frame.main().getItem() instanceof BlockItem ? .64f : .54f;
-        return new Matrix4f(main).translateLocal(0, -2 * (1 - size), 0).scale(size);
+        float size = .26f * (frame.main().getItem() instanceof BlockItem ? .64f : .54f);
+        return new Matrix4f().translation(surface).translate(0, 8 * size - .02f, 0)
+                .rotateY(-side * 7 * DEG).scale(size);
     }
 
     private void render(MatrixStack stack, VertexConsumerProvider buffers, PonyHeldItems.Frame frame,

@@ -10,10 +10,11 @@ public final class PonyCamera {
     private PonyCamera() {}
 
     public static double heightOffset(Entity focus) {
-        if (!(focus instanceof ClientPlayerEntity)) return 0;
+        if (!(focus instanceof ClientPlayerEntity player)) return 0;
         var client = MinecraftClient.getInstance();
         if (focus != client.player || focus != client.getCameraEntity()
                 || !client.options.getPerspective().isFirstPerson()) return 0;
+        if (PonyHeldItems.seatedVehicle(player)) return 0;
         return Config.getInstance().replacePlayerModel && ModelManager.getAppliedModel() != null ? -0.3 : 0;
     }
 }

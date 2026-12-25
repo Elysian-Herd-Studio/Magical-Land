@@ -195,9 +195,9 @@ final class PonyFlightCarry {
         return new Matrix4f().translation(center).scale(BLOCK);
     }
 
-    Matrix4f transform(String name) {
+    Matrix4f transform(String name, boolean firstPerson) {
         if (spareOccupied && name.startsWith(left ? "R" : "L")) return null;
-        Matrix4f release = releasing == null ? null : releasing.transform(name);
+        Matrix4f release = releasing == null ? null : releasing.transform(name, firstPerson);
         return release == null ? legs.transform(name) : release;
     }
 }

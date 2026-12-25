@@ -148,9 +148,12 @@ public abstract class PlayerEntityRendererMixin
 
         var wingPose = sleeping || cart != null || ponyAnimatable.isPlayingEmote() ? null : PonyRenderer.wingFlightPoseFor(player);
 
+        var view = worldPose ? PonyRenderView.world(client, player) : PonyRenderView.NORMAL;
         if (cart != null) {
             flightRolls.remove(player.getUuid());
-            cart.apply(matrixStack, player, g, cartFrame.reversed(cart.yaw()));
+            boolean reversed = cartFrame.reversed(cart.yaw());
+            if (view == PonyRenderView.NORMAL) cart.apply(matrixStack, player, g, reversed);
+            else cart.applyFirstPerson(matrixStack, player, reversed);
         } else if (wingPose != null) {
             flightRolls.remove(player.getUuid());
             matrixStack.translate(0, .8, 0);
@@ -201,8 +204,7 @@ public abstract class PlayerEntityRendererMixin
             }
         }
 
-        var view = worldPose ? PonyRenderView.world(client, player) : PonyRenderView.NORMAL;
-        matrixStack.translate(-0.5, yOffset, -0.5 + view.bodyOffsetZ());
+        matrixStack.translate(-0.5, yOffset, -0.5 + (cart == null ? view.bodyOffsetZ() : 0));
 
         ponyRenderer.setBodyVisibility(visibility);
         ponyRenderer.setGazeFrame(gazeFrame, g);
