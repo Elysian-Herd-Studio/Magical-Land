@@ -248,9 +248,13 @@ public final class PonyHeldItems {
     }
 
     static boolean usesSeatedGrip(AbstractClientPlayer player) {
+        return seatedVehicle(player) && PonyBodyYaw.worldPose();
+    }
+
+    static boolean seatedVehicle(AbstractClientPlayer player) {
         if (player == null) return false;
         var vehicle = player.getVehicle();
-        return (vehicle instanceof AbstractMinecart || vehicle instanceof Boat) && PonyBodyYaw.worldPose();
+        return vehicle instanceof AbstractMinecart || vehicle instanceof Boat;
     }
 
     private static Grip seatedGrip(AbstractClientPlayer player, ItemStack stack, InteractionHand hand,
@@ -285,6 +289,10 @@ public final class PonyHeldItems {
     }
 
     public static Frame frame(AbstractClientPlayer player, ModelConfig config, float partialTick) {
+        return frame(player, config, partialTick, usesSeatedGrip(player));
+    }
+
+    static Frame frame(AbstractClientPlayer player, ModelConfig config, float partialTick, boolean seated) {
         if (config == null || config.showHorn || player == null || !player.isAlive()
                 || player.isInvisible() || player.isSpectator() || hideForSleep(player)) return Frame.NONE;
         var main = player.getMainHandItem();
@@ -302,7 +310,6 @@ public final class PonyHeldItems {
         boolean shield = primary.shield() || secondary.shield();
         boolean wings = config.showWings && (ground || air || shield);
         boolean usingOff = player.isUsingItem() && player.getUsedItemHand() == InteractionHand.OFF_HAND;
-        boolean seated = usesSeatedGrip(player);
         if (seated) {
             // 乘坐时前蹄保持坐姿，使用副手时优先让出嘴部。
             wings = config.showWings;

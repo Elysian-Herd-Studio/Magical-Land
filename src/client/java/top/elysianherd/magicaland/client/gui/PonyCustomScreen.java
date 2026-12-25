@@ -91,23 +91,20 @@ public final class PonyCustomScreen extends Screen {
             ColorPicker.openPicker.open = false;
             ColorPicker.openPicker = null;
         }
-        int actions = width >= 420 ? 166 : 132;
-        int closeWidth = actions == 166 ? 54 : 44;
         backButton = addRenderableWidget(new CustomButton(8, 6, 54, 20,
                 Component.translatable("text.magicaland.config.button.back"), false, button -> {
                     if (painting) backToBody();
                     else onClose();
                 }));
-        saveButton = addRenderableWidget(new CustomButton(width - actions, 6, actions - closeWidth - 12, 20,
+        int saveWidth = width >= 420 ? 100 : 84;
+        saveButton = addRenderableWidget(new CustomButton(width - saveWidth - 8, 6, saveWidth, 20,
                 editText("save"), false, button -> saveAndApply()));
         saveButton.setPrimary(true);
-        addRenderableWidget(new CustomButton(width - closeWidth - 8, 6, closeWidth, 20,
-                editText("close"), false, button -> onClose()));
         if (!editingAvailable) {
             ponyCustom.finishTransition();
             return;
         }
-        controls.init(this, width - actions - 4, backButton.getWidth());
+        controls.init(this, saveButton.getX() - 4, backButton.getWidth());
         if (painting) {
             painter.resize(width, height);
         } else {
@@ -226,7 +223,10 @@ public final class PonyCustomScreen extends Screen {
             ColorPicker.openPicker.renderOverlay(context, mouseX, mouseY);
             clearTooltipForNextRenderPass();
         }
-        controls.render(context, mouseX, mouseY);
+        if (controls.isOpen()) {
+            clearTooltipForNextRenderPass();
+            controls.render(context, mouseX, mouseY, delta);
+        }
         renderSaveError(context);
     }
 

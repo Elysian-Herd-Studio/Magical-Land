@@ -165,9 +165,8 @@ public class ManePage implements PonyCustomPage {
             int labelX = right - font.width(getMessage()) - 3;
             draw.drawString(font, title, getX() + 2, y, 0xFF343138, false);
             draw.drawString(font, getMessage(), labelX, y, isHoveredOrFocused() ? 0xFF263D80 : 0xFF343138, false);
-            draw.fill(labelX - 15, y - 1, labelX - 4, y + 10, 0xFFFFFFFF);
-            draw.fill(labelX - 15, y - 1, labelX - 5, y + 9, 0xFF35343B);
-            draw.fill(labelX - 13, y + 1, labelX - 5, y + 9, 0xFF6E6D76);
+            draw.fill(labelX - 15, y - 1, labelX - 4, y + 10, 0xFF35343B);
+            draw.fill(labelX - 14, y, labelX - 5, y + 9, 0xFF6E6D76);
             if (ManeMirror.enabled(config, part)) PixelCheckIcon.draw(draw, labelX - 14, y + 1, 0xFFC5FF8C);
         }
 
