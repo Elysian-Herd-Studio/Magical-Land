@@ -261,6 +261,10 @@ public final class PonyHeldItems {
     }
 
     public static Frame frame(AbstractClientPlayerEntity player, ModelConfig config, float partialTick) {
+        return frame(player, config, partialTick, usesSeatedGrip(player));
+    }
+
+    static Frame frame(AbstractClientPlayerEntity player, ModelConfig config, float partialTick, boolean seated) {
         if (config == null || config.showHorn || player == null || !player.isAlive()
                 || player.isInvisible() || player.isSpectator() || player.isSleeping()) return Frame.NONE;
         var main = player.getMainHandStack();
@@ -273,7 +277,6 @@ public final class PonyHeldItems {
         boolean wings = (ground || air) && config.showWings;
         boolean usingOff = player.isUsingItem() && player.getActiveHand() == Hand.OFF_HAND;
         boolean offTool = mouthItem(off);
-        boolean seated = usesSeatedGrip(player);
         var state = seated ? null : MOTION.get(player);
         double tick = player.age + (double) partialTick;
         if (!seated && usingOff && offTool) {

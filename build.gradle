@@ -33,11 +33,19 @@ fabricApi {
 
 apply from: 'gradle/mare-animations.gradle'
 
+repositories {
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeModule 'maven.modrinth', 'first-person-model' }
+    }
+}
+
 dependencies {
     modImplementation("software.bernie.geckolib:geckolib-fabric-${project.minecraft_version}:${project.geckolib_version}") {
         exclude group: 'net.fabricmc', module: 'fabric-loader'
     }
     modImplementation "com.terraformersmc:modmenu:${project.modmenu_version}"
+    modClientCompileOnly "maven.modrinth:first-person-model:${project.firstperson_version_id}"
 }
 
 // Compile-only API artifacts reuse the exact remapped classes shipped by the mod.

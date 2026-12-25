@@ -23,7 +23,7 @@ final class PonySatchel {
 
     static void render(PonyRenderer renderer, MatrixStack matrices, GeoBone body, VertexConsumerProvider buffers,
                        ModelConfig config, PonyHeldItems.Frame frame, EquipmentSlot mount,
-                       int light, int overlay) {
+                       boolean renderItem, int light, int overlay) {
         if (config == null || config.showHorn || config.showWings) return;
         var model = GeckoLibCache.getBakedModels().get(MODEL);
         if (model == null) return;
@@ -50,6 +50,7 @@ final class PonySatchel {
                 PonyArmorRenderer.renderPart(renderer, matrices, clasp, buffers, LEATHER, 0xFFFFFF, false, light, overlay, null);
             } finally { matrices.pop(); }
 
+            if (!renderItem) return;
             var item = frame.stowedItem();
             if (item.isEmpty()) return;
             var client = MinecraftClient.getInstance();

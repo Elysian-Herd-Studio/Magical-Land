@@ -110,7 +110,7 @@ final class PonyFlightCarry {
         Matrix4f heldItem;
         if (v < 1.28f) {
             Vector3f mouth = head.transformPosition(new Vector3f(0, 21.23f, flat ? -12.43f : -11.79f));
-            var center = mouth.lerp(gripCenter(flat, u), smooth(v, .764f, .873f));
+            var center = mouth.lerp(gripCenter(flat, u), hoofProgress(v));
             var held = flat ? sprite(stack, center, 10 * u, FLAT) : block(center);
             float sign = left ? -1 : 1;
             boolean wing = (flat && frame.wings()) || frame.wingBlock(flat);
@@ -142,6 +142,7 @@ final class PonyFlightCarry {
     }
 
     static float wingProgress(float pass) { return smooth(pass, .34f, .61f); }
+    static float hoofProgress(float pass) { return smooth(pass, .764f, .873f); }
 
     private Vector3f gripCenter(boolean flat, float u) {
         return new Vector3f(legs.center()).add(0, flat ? -1.95f + 4.995f * u : -1.42f + 3.67f * u,
