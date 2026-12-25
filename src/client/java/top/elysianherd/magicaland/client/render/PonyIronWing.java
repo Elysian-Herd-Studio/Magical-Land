@@ -72,6 +72,7 @@ final class PonyIronWing {
         matrices.pushPose();
         try {
             RenderUtil.prepMatrixForBone(matrices, body);
+            renderer.frameShield(matrices, frame);
             Matrix4f root = new Matrix4f(matrices.last().pose()).scale(1f / 16);
             if (!frame.left()) root.scale(-1, 1, 1);
             root.mul(shoulder(frame, armored));

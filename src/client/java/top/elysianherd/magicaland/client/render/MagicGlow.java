@@ -92,6 +92,7 @@ public abstract class MagicGlow extends RenderStateShard {
         Stage stage = event.getStage();
         if (stage == Stage.AFTER_SKY) {
             worldPass = true;
+            PonyMouthItem.beginWorld();
             HornAuraPass.beginWorld();
             BodyFlightAura.beginWorld();
             ItemLevitation.beginWorld(event);

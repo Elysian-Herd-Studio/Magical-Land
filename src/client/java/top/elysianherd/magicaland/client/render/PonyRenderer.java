@@ -1,5 +1,6 @@
 package top.elysianherd.magicaland.client.render;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.util.FastColor;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -389,8 +390,9 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                 }
                 if (!isReRender && view.rendersItems()) {
                     if (body && carry != null && !bone.isHidden()) {
-                        var inView = view == PonyRenderView.FIRST_PERSON ? PonyMouthItem.hand(heldItems, partialTick) : null;
-                        carry.render(poseStack, bufferSource, heldItems, inView, packedLight, packedOverlay);
+                        boolean firstPerson = view == PonyRenderView.FIRST_PERSON;
+                        var inView = firstPerson ? PonyMouthItem.hand(heldItems, partialTick) : null;
+                        carry.render(poseStack, bufferSource, heldItems, inView, firstPerson, packedLight, packedOverlay);
                     }
                     if (!view.hidesGeometry(bone.getName()))
                         PonyHeldItems.renderAtBone(poseStack, bone, bufferSource, heldItems, packedLight, packedOverlay);
@@ -437,6 +439,26 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
             carry = previousCarry;
             currentFace = previousFace;
         }
+    }
+
+    void frameShield(PoseStack matrices, ShieldMotion.Frame frame) {
+        if (view != PonyRenderView.FIRST_PERSON || frame.open() <= 0) return;
+        float side = frame.left() ? -1 : 1;
+        float depth = .62f;
+        float unit = depth / Math.abs(RenderSystem.getProjectionMatrix().m11());
+        // 以盾面或铁羽的中心为支点，沿举盾进度移到准星侧下方。
+        var target = new Matrix4f().translation(side * .91f * unit, -.78f * unit, -depth);
+        if (frame.wings()) {
+            target.rotateY(side * .32f).scale(1.68f * unit).translate(-side * 5 / 16, -19f / 16, 13f / 16);
+        } else {
+            target.rotateZ(-side * .14f).rotateY(side * 1.19f).scale(1.38f * unit)
+                    .translate(-side * 5.88f / 16, -13.43f / 16, -1.31f / 16);
+        }
+        var camera = RenderSystem.getModelViewMatrix();
+        var body = new Matrix4f(camera).mul(matrices.last().pose());
+        var pose = PonyCarryPose.blend(body, target, (float) frame.open());
+        matrices.setIdentity();
+        matrices.mulPose(new Matrix4f(camera).invert().mul(pose));
     }
 
     private void drawShield(PoseStack matrices, GeoBone body, MultiBufferSource buffers,
@@ -719,8 +741,8 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                     (left.getPivotY() + right.getPivotY() + left.getPosY() + right.getPosY()) / 32f,
                     (left.getPivotZ() + right.getPivotZ() + left.getPosZ() + right.getPosZ()) / 32f);
             var desired = PonyGuiGaze.project(gui, stack.last().pose(),
-                    com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix(),
-                    com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix(), center);
+                    RenderSystem.getModelViewMatrix(),
+                    RenderSystem.getProjectionMatrix(), center);
             var offset = guiGaze.step(gui, desired);
             face.gaze(style, offset.x(), offset.y());
         } finally {
@@ -790,7 +812,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
             Vector3f[] bounds = HornGlowGeometry.bounds(cube);
             Vector3f center = bounds[0].lerp(bounds[1], 0.5f, new Vector3f());
             center.y = bounds[0].y * 0.25f + bounds[1].y * 0.75f;
-            Matrix4f inverseView = new Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix()).invert();
+            Matrix4f inverseView = new Matrix4f(RenderSystem.getModelViewMatrix()).invert();
             Vector3f right = inverseView.transformDirection(new Vector3f(1, 0, 0)).normalize();
             Vector3f up = inverseView.transformDirection(new Vector3f(0, 1, 0)).normalize();
             Vector3f normal = inverseView.transformDirection(new Vector3f(0, 0, 1)).normalize();

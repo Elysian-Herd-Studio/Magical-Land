@@ -4,13 +4,15 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import net.neoforged.neoforge.common.Tags;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.player.LocalPlayer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MaceItem;
 import net.minecraft.world.InteractionHand;
-import com.mojang.math.Axis;
+import net.minecraft.util.Mth;
+import net.minecraft.world.item.UseAnim;
 import org.joml.Matrix4f;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.api.FirstPersonItemView;
@@ -18,6 +20,22 @@ import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.render.PonyHeldItems.Grip;
 
 public record PonyMouthItem(PonyHeldItems.Frame frame, InteractionHand hand) {
+    private static final float DEG = (float) (Math.PI / 180);
+    private static Matrix4f hoofClip;
+
+    static void beginWorld() { hoofClip = null; }
+
+    static void capture(Matrix4f itemPose) {
+        // 保存这一帧前蹄上物品的投影，手部绘制时换算到同一视角。
+        hoofClip = new Matrix4f(RenderSystem.getProjectionMatrix())
+                .mul(RenderSystem.getModelViewMatrix()).mul(itemPose);
+    }
+
+    static boolean passesToHoof(PonyHeldItems.Frame frame) {
+        return frame.ground() && (frame.mainGrip() == Grip.CARRY || frame.mainGrip() == Grip.FOOD)
+                && !frame.main().is(Items.FILLED_MAP) && frame.transfer().lock() > 0;
+    }
+
     public static PonyMouthItem firstPerson(AbstractClientPlayer player, float delta) {
         if (!Config.getInstance().replacePlayerModel || !PonyRenderView.firstPersonModelEnabled()
                 || !PonyRenderView.isFirstPerson(Minecraft.getInstance(), player)
@@ -35,7 +53,7 @@ public record PonyMouthItem(PonyHeldItems.Frame frame, InteractionHand hand) {
                 || frame.offGrip() == Grip.FOOD || frame.offGrip() == Grip.CARRY)
             return InteractionHand.OFF_HAND;
         if (frame.mainGrip() == Grip.MOUTH || frame.mainGrip() == Grip.BITE) return InteractionHand.MAIN_HAND;
-        if (frame.transfer().weight() >= .5f) return null;
+        if (frame.transfer().weight() >= (passesToHoof(frame) ? 1 : .5f)) return null;
 
         var motion = PonyHeldItems.seatedVehicle(frame.player()) ? null : PonyHeldItems.motion(frame);
         var item = frame.transferItem();
@@ -59,45 +77,87 @@ public record PonyMouthItem(PonyHeldItems.Frame frame, InteractionHand hand) {
     public boolean left() { return (hand == InteractionHand.MAIN_HAND) == frame.mainLeft(); }
 
     public void apply(PoseStack matrices, float delta) {
-        // 抵消视角旋转和行走晃动，以画面半高为单位定位。
+        float depth = 1.15f;
+        var projection = RenderSystem.getProjectionMatrix();
+        float unit = depth / Math.abs(projection.m11());
+        Matrix4f item = mouthPose(delta, depth, unit);
+        if (hand == InteractionHand.MAIN_HAND && hoofClip != null && passesToHoof(frame)) {
+            var transfer = frame.transfer();
+            float u = Mth.lerp(transfer.weight(), transfer.dip() * .78f, 1);
+            var target = new Matrix4f(projection).invert().mul(hoofClip);
+            float distance = -target.m32();
+            if (target.isFinite() && distance > .06f) {
+                // 按屏幕上的距离插值，避免物品靠近相机时骤然加速。
+                float mouthDepth = -item.m32();
+                float v = u * mouthDepth / Mth.lerp(u, distance, mouthDepth);
+                item = PonyCarryPose.blend(item, target, v);
+            } else {
+                item.translateLocal(0, -unit * u, 0);
+            }
+        }
         matrices.setIdentity();
-        matrices.mulPose(new Matrix4f(RenderSystem.getModelViewMatrix()).invert());
-        float depth = 1.4f;
-        float unit = depth / Math.abs(RenderSystem.getProjectionMatrix().m11());
+        matrices.mulPose(new Matrix4f(RenderSystem.getModelViewMatrix()).invert().mul(item));
+    }
+
+    static float flatPitch(ItemStack item) {
+        return item.getUseAnimation() == UseAnim.DRINK || item.is(Items.GLASS_BOTTLE) ? Mth.HALF_PI : -Mth.HALF_PI;
+    }
+
+    private Matrix4f mouthPose(float delta, float depth, float unit) {
         var stack = stack();
-        boolean map = stack.is(Items.FILLED_MAP);
-        boolean tool = PonyHeldItems.mouthItem(stack);
-        boolean flat = map || tool || PonyHeldItems.flat(stack, frame.player());
-        boolean block = stack.getItem() instanceof BlockItem;
-        boolean weaponOrTool = tool || stack.getItem() instanceof MaceItem || stack.is(Tags.Items.TOOLS);
-        float drop = tool ? .62f : flat ? .55f : .51f;
-        if (block) drop += .36f;
-        drop *= weaponOrTool ? 1.2f : block ? .96f : .8f;
-        matrices.translate(0, -unit * drop, -depth);
-        float scale = unit * (tool ? .9f : flat ? .76f : .46f);
-        if (block) {
-            scale *= 1.5f;
-            matrices.scale(scale, scale, scale);
-            return;
+        if (stack.is(Items.FILLED_MAP))
+            return new Matrix4f().translation(0, -.44f * unit, -depth).scale(unit * 2);
+
+        var player = frame.player();
+        boolean flat = !stack.is(Items.TRIDENT) && PonyHeldItems.flat(stack, player);
+        boolean block = stack.getItem() instanceof BlockItem && !flat;
+        boolean tool = !block && (PonyHeldItems.mouthItem(stack) || stack.getItem() instanceof MaceItem || stack.is(Tags.Items.TOOLS));
+        float side = left() ? -1 : 1;
+        float swing = hand == frame.swingingHand() ? Mth.sin(frame.swing() * Mth.PI) : 0;
+        float speed = Minecraft.getInstance().options.bobView().get() && player.onGround()
+                ? Math.min(1, player.walkAnimation.speed(delta)) : 0;
+        float step = player.walkAnimation.position(delta) * .8f;
+        float yaw = 0, pitch = 0;
+        if (player instanceof LocalPlayer local) {
+            float lag = Mth.rotLerp(delta, local.yBobO, local.yBob);
+            yaw = Mth.clamp(Mth.wrapDegrees(local.getViewYRot(delta) - lag), -16, 16);
+            pitch = Mth.clamp(local.getViewXRot(delta) - Mth.lerp(delta, local.xBobO, local.xBob), -14, 14);
         }
-        if (map) {
-            matrices.scale(unit * 2, unit * 2, unit * 2);
-            return;
+        float sway = speed * Mth.sin(step);
+        float x = .020f * sway - .0028f * yaw;
+        float drop = .017f * speed * Mth.cos(2 * step) - .0022f * pitch;
+        float roll = DEG * (1.3f * sway + .10f * yaw);
+        if (flat) {
+            boolean handle = tool && !stack.is(Items.FLINT_AND_STEEL);
+            float basePitch = flatPitch(stack);
+            var meal = frame.consumption().hand() == hand ? new PonyMealPose(frame.activeMeal(), left(), false) : null;
+            float lift = meal == null ? 0 : 24 * meal.tilt + 2 * meal.shake - 4 * meal.bite;
+            float tilt = basePitch > 0 ? 0 : handle ? 5 : 8;
+            // 锚定靠近嘴的边，让远端沿视线向前伸。
+            var pose = new Matrix4f().translation(unit * (x + side * (handle ? .14f : .055f)),
+                    -unit * (.985f + drop), -depth).rotateZ(roll)
+                    .rotateY(-side * (handle ? 27 - 23 * swing : 9) * DEG)
+                    .rotateX(basePitch + (tilt + lift - 8 * swing) * DEG);
+            if (handle) {
+                if (left()) pose.rotateY(Mth.PI);
+                return pose.rotateZ(45 * DEG).scale(unit * 1.44f).translate(.25f, .25f, 0);
+            }
+            return pose.scale(unit * 1.10f).translate(0, basePitch > 0 ? -.38f : .335f, 0);
         }
-        float swing = hand == frame.swingingHand() ? (float) Math.sin(frame.swing() * Math.PI) : 0;
-        if (tool && left()) matrices.mulPose(Axis.YP.rotationDegrees(180));
+
+        x += side * (tool ? .46f : block ? .175f : .125f);
+        drop += tool ? .80f : block ? .91f : .755f;
+        var pose = new Matrix4f().translation(unit * x, -unit * drop, -depth).rotateZ(roll);
+        if (block) return pose.rotateY(side * 19 * DEG).rotateX(-4 * DEG).scale(unit * .55f);
+        if (tool && left()) pose.rotateY(Mth.PI);
         if (stack.is(Items.TRIDENT)) {
-            float windup = PonyTridentVisuals.sample(frame.player(), frame.player().tickCount + (double) delta).windup();
-            matrices.mulPose(Axis.ZP.rotationDegrees(-78 + 10 * windup - 8 * swing));
-            matrices.scale(unit * .76f, unit * .76f, unit * .76f);
-            // 三叉戟模型从 -4 延伸到 27 像素，取整支的中心。
-            matrices.translate(.5, .5 + 11.5 / 16, .5);
-            return;
+            float windup = PonyTridentVisuals.sample(player, player.tickCount + (double) delta).windup();
+            return pose.rotateZ((-53 + 10 * windup - 8 * swing) * DEG).scale(unit * .67f)
+                    .translate(.5f, .5f + 11.5f / 16, .5f);
         }
-        if (tool) matrices.mulPose(Axis.ZP.rotationDegrees(-27 + 14 * swing));
-        else if (!flat) matrices.mulPose(Axis.YP.rotationDegrees(30));
-        if (frame.consumption().hand() == hand)
-            matrices.mulPose(Axis.XP.rotation(frame.consumption().pitch()));
-        matrices.scale(scale, scale, scale);
+        if (tool) pose.rotateZ((-10 + 19 * swing) * DEG);
+        else pose.rotateZ(-side * 9 * DEG).rotateY(side * 14 * DEG);
+        if (frame.consumption().hand() == hand) pose.rotateX(frame.consumption().pitch());
+        return pose.scale(unit * (tool ? .78f : .68f));
     }
 }

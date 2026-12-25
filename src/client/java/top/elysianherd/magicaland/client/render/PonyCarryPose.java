@@ -218,9 +218,29 @@ final class PonyCarryPose {
         if (determinant > 1e-12f) position.normal(entry.normal()).scale((float) Math.cbrt(determinant));
     }
 
-    void render(PoseStack stack, MultiBufferSource buffers, PonyHeldItems.Frame frame, InteractionHand inView, int light, int overlay) {
-        if (main != null && inView != InteractionHand.MAIN_HAND) render(stack, buffers, frame, main, true, light, overlay);
+    void render(PoseStack stack, MultiBufferSource buffers, PonyHeldItems.Frame frame, InteractionHand inView, boolean firstPerson, int light, int overlay) {
+        if (main != null && firstPerson && leg != null && PonyMouthItem.passesToHoof(frame)) {
+            var held = firstPersonHoof(frame);
+            if (inView == InteractionHand.MAIN_HAND) {
+                if (frame.transfer().dip() > 0 || frame.transfer().weight() > 0)
+                    PonyMouthItem.capture(new Matrix4f(body).scale(1f / 16).mul(held).scale(16));
+            } else render(stack, buffers, frame, held, true, light, overlay);
+        } else if (main != null && inView != InteractionHand.MAIN_HAND) {
+            render(stack, buffers, frame, main, true, light, overlay);
+        }
         if (off != null && inView != InteractionHand.OFF_HAND) render(stack, buffers, frame, off, false, light, overlay);
+    }
+
+    private Matrix4f firstPersonHoof(PonyHeldItems.Frame frame) {
+        if (PonyHeldItems.flat(frame.main(), frame.player())) {
+            // 托物时前臂在蹄面上方凸起，给平面物品留出余量。
+            float size = .22f;
+            return new Matrix4f().translation(leg.item()).translate(0, -1.35f + .5f * size, 0)
+                    .rotateY((frame.mainLeft() ? 9 : -9) * DEG)
+                    .rotateX(PonyMouthItem.flatPitch(frame.main())).scale(size);
+        }
+        float size = frame.main().getItem() instanceof BlockItem ? .64f : .54f;
+        return new Matrix4f(main).translateLocal(0, -2 * (1 - size), 0).scale(size);
     }
 
     private void render(PoseStack stack, MultiBufferSource buffers, PonyHeldItems.Frame frame,
