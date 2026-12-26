@@ -35,7 +35,7 @@
 
 ## 安装与使用
 
-本分支适用于 **Minecraft Java 1.21.1**。使用 **Java 21** 和 **NeoForge 21.1.268**。客户端还需要 **GeckoLib 4.9.6 的 NeoForge 1.21.1 版**。
+本分支适用于 **Minecraft Java 1.21.1**。使用 **Java 21** 和 **NeoForge 21.1.248**。客户端还需要 **GeckoLib 4.9.2 的 NeoForge 1.21.1 版**。
 
 将主模组的普通 JAR 和 GeckoLib 放进客户端实例的 `mods` 文件夹。Fabric 和 NeoForge 请使用独立游戏目录。沿用旧预设时，关闭游戏后将 `config/magicaland/ponies` 复制到新实例对应位置。
 
@@ -48,7 +48,7 @@
 | 客户端安装主包和 GeckoLib | 本地小马造型与捏马。 |
 | 客户端安装主包和 GeckoLib，独立服务器安装主包 | 同步玩家造型、动画与注视。 |
 
-独立服务器使用同一个 Magical Land JAR。主包只在客户端需要 GeckoLib。服务器装有 GeckoLib 4.9.6 时，缺少它的 NeoForge 客户端可能因注册表不匹配而无法加入。
+独立服务器使用同一个 Magical Land JAR。主包只在客户端需要 GeckoLib。服务器装有 GeckoLib 4.9.2 时，缺少它的 NeoForge 客户端可能因注册表不匹配而无法加入。
 
 ## 开发进度与反馈
 

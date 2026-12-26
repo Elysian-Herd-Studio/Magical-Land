@@ -16,7 +16,7 @@
 
 主预览、静态取景和世界玩家分别维护骨骼姿势，共享烘焙后的方块。切换款式只替换对应的前发、后发或尾巴，身体继续播放当前动作。资源重载后，动画处理器会重新绑定到新的骨骼树。
 
-运行 [PonyPreviewClockTest](../tests/gui/PonyPreviewClockTest.java) 时，传入仓库根目录，并将客户端类、GeckoLib 4.9.6 和 `src/main/resources` 加入类路径。测试覆盖预览计时、耳动和控制器隔离。
+运行 [PonyPreviewClockTest](../tests/gui/PonyPreviewClockTest.java) 时，传入仓库根目录，并将客户端类、GeckoLib 4.9.2 和 `src/main/resources` 加入类路径。测试覆盖预览计时、耳动和控制器隔离。
 
 取景和发型镜像的离线回归见 [PreviewGeometryBoundsTest](../tests/gui/PreviewGeometryBoundsTest.java) 和 [ManeMirrorPreviewTest](../tests/gui/ManeMirrorPreviewTest.java)。
 

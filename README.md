@@ -35,7 +35,7 @@ During flight, winged characters flap their wings while wingless characters hove
 
 ## Installation and use
 
-This branch targets **Minecraft Java 1.21.1**. Use **Java 21** and **NeoForge 21.1.268**. Clients also need **GeckoLib 4.9.6 for NeoForge 1.21.1**.
+This branch targets **Minecraft Java 1.21.1**. Use **Java 21** and **NeoForge 21.1.248**. Clients also need **GeckoLib 4.9.2 for NeoForge 1.21.1**.
 
 Place the regular Magical Land JAR and GeckoLib in the client’s `mods` folder. Keep the Fabric and NeoForge installations in separate game directories. To reuse presets, copy `config/magicaland/ponies` into the new instance with the game closed.
 
@@ -48,7 +48,7 @@ Open **Preset Library** at the bottom right of the main menu. Select a local pre
 | Magical Land and GeckoLib on the client | Local pony appearance and customization. |
 | Magical Land and GeckoLib on the client, Magical Land on the dedicated server | Synchronized pony appearances, animations, and gaze. |
 
-Dedicated servers use the same Magical Land JAR. Magical Land requires GeckoLib only on the client. Servers running GeckoLib 4.9.6 may reject NeoForge clients that lack its data component registry entry.
+Dedicated servers use the same Magical Land JAR. Magical Land requires GeckoLib only on the client. Servers running GeckoLib 4.9.2 may reject NeoForge clients that lack its data component registry entry.
 
 ## Development and feedback
 
