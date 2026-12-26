@@ -32,7 +32,7 @@ abstract class GenerateMareAnimations extends DefaultTask {
         def poses = [:]
         def sources = [:]
         def folder = clips.get().asFile
-        def required = ['common', 'emotes', 'flight_wing', 'idle', 'jump', 'locomotion', 'minecart', 'reactions', 'sit', 'sleep', 'swim']
+        def required = ['boat', 'common', 'emotes', 'flight_wing', 'idle', 'jump', 'locomotion', 'minecart', 'reactions', 'sit', 'sleep', 'swim']
         for (category in required) {
             def file = new File(folder, "${category}.animation.json")
             if (!file.isFile()) throw new GradleException("缺少小马动画分类 $file")

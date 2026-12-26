@@ -9,12 +9,13 @@
 | [idle](idle.animation.json) | 15 秒站立循环、眨眼、左右抖耳和甩尾 |
 | [sleep](sleep.animation.json) | 上床轻弹、侧卧呼吸、梦里奔跑、抽动和伸懒腰。起床时打哈欠，留在原地会抬蹄揉眼 |
 | [sit](sit.animation.json) | 坐垫和椅子上的呼吸、低头晃后蹄、闭眼点头和惊醒，含配套表情及尾巴避让 |
+| [boat](boat.animation.json) | 单人和双人乘船的坐姿、探水、对视和打盹。行船时根据起步、转向、倒船、减速和碰撞切换动作与表情 |
 | [minecart](minecart.animation.json) | 12 秒矿车待机循环和各款尾巴的避让姿势。客户端根据车速、轨道方向和头顶空间实时调整行驶姿势、俯身幅度和前蹄支撑位置 |
 | [flight_wing](flight_wing.animation.json) | 飞行、鞘翅和悬浮基础姿势 |
 | [swim](swim.animation.json) | 踩水和游泳 |
 | [emotes](emotes.animation.json) | 招手、芭蕾、点头、摇头、疑惑和惊讶 |
 | [reactions](reactions.animation.json) | 四向普通和强力击退、河豚或腐肉引起的晃头、河豚中毒掉血时的打嗝，以及食物效果结束时的甩头 |
-| [common](common.animation.json) | 基础受击、乘船、骑乘和基础表情 |
+| [common](common.animation.json) | 基础受击、骑乘和基础表情 |
 
 ## 在 Blockbench 里修改
 
