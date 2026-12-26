@@ -40,7 +40,7 @@ This branch targets **Minecraft Java Edition 1.21.1** on **Fabric**. The develop
 - **Java 21** or later
 - **Fabric Loader 0.19.1** or later
 - **Fabric API** for Minecraft 1.21.1
-- **GeckoLib 4.x** for Fabric on Minecraft 1.21.1, starting with **4.9.6**
+- **GeckoLib 4.x** for Fabric on Minecraft 1.21.1, starting with **4.9.2**
 
 Get the installation files from [Releases](https://github.com/Elysian-Herd-Studio/Magical-Land/releases) and place the mod and its dependencies in your game's `mods` folder. When upgrading from the old all-in-one mod, remove it before installing the new version.
 
