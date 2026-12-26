@@ -4,6 +4,7 @@
   "package": "top.elysianherd.magicaland.mixin.client",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "BoatEntityRendererMixin",
     "EntityRenderDispatcherMixin",
     "FirstPersonShieldMixin",
     "HeldItemRendererMixin",

@@ -6,6 +6,7 @@ import software.bernie.geckolib.cache.object.GeoCube;
 import top.elysianherd.magicaland.client.animation.ClientReactions;
 import top.elysianherd.magicaland.client.animation.ClientWeather;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
+import top.elysianherd.magicaland.client.animation.BoatPose;
 import top.elysianherd.magicaland.client.animation.MinecartMotion;
 import top.elysianherd.magicaland.client.animation.SleepMotion;
 
@@ -84,6 +85,23 @@ final class PonyFacePose implements AutoCloseable {
     private static PonyExpressions.EyeStyle eyeStyle(String styleId) {
         var styles = PonyExpressions.eyeStyles();
         return styleId == null ? styles.get("01") : styles.getOrDefault(styleId, styles.get("01"));
+    }
+
+    boolean boatEyes(String styleId, BoatPose.Details pose, boolean automatic) {
+        if (pose == null) return false;
+        if (!automatic) return true;
+        if ("half".equals(pose.eyes())) return weather(styleId, new ClientWeather.Face("half", false, 0), PonyWeatherEyes.model());
+        var style = eyeStyle(styleId);
+        expression(style, pose.eyes());
+        if ("normal".equals(pose.eyes())) {
+            var left = bones.get(style.bones().get("left_pupil"));
+            var right = bones.get(style.bones().get("right_pupil"));
+            if (left != null && right != null) {
+                movePupil(left, pose.leftX(), pose.leftY(), 1);
+                movePupil(right, pose.rightX(), pose.rightY(), 1);
+            }
+        }
+        return true;
     }
 
     boolean minecartEyes(String styleId, MinecartMotion.Frame frame, boolean automatic) {

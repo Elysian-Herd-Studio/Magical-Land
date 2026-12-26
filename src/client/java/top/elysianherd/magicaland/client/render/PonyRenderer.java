@@ -325,7 +325,8 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                     boolean automatic = config != null && player != null && !emote && worldFlightRender();
                     boolean reacting = automatic && (animatable.minecartFrame() != null
                             ? face.minecartEyes(style, animatable.minecartFrame(), "auto".equals(EmoteClient.expression(player)))
-                            : face.sleepEyes(style, ClientSleep.face(player, partialTick))
+                            : face.boatEyes(style, animatable.boatDetails(), "auto".equals(EmoteClient.expression(player)))
+                            || face.sleepEyes(style, ClientSleep.face(player, partialTick))
                             || face.reactionEyes(style, ClientReactions.frame(player, partialTick))
                             || (seat != null && seat.halfClosed() && face.weather(style, new ClientWeather.Face("half", false, 0), PonyWeatherEyes.model())));
                     boolean environment = automatic && !reacting && guard == null;
@@ -512,7 +513,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
     }
 
     private SavedBone applyHeadDetail(GeoBone bone, GeckoPlayerAnimatable animatable, float partialTick) {
-        if (animatable.minecartFrame() != null) return null;
+        if (animatable.minecartFrame() != null || animatable.boatFrame() != null) return null;
         String name = bone.getName();
         boolean ear = "LeftEar".equals(name) || "RightEar".equals(name);
         if (!ear && !"FrontMane".equals(name) && !"BackMane".equals(name)) return null;
@@ -527,7 +528,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
     }
 
     private HeadPose applyHeadLook(GeoBone bone, GeckoPlayerAnimatable animatable) {
-        if (animatable.minecartFrame() != null) return null;
+        if (animatable.minecartFrame() != null || animatable.boatFrame() != null) return null;
         // 仅世界渲染注入设置此frame，主预览和静态缩略图都不跟随玩家视角。
         if (gazeFrame == null || headLookActive || animatable.isPlayingEmote()) return null;
         boolean neck = "Neck".equals(bone.getName());
@@ -844,11 +845,22 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
             VertexConsumer buffer, int packedLight, int packedOverlay,
             int packedColor) {
         if (view.hidesGeometry(bone.getName())) return;
+        var boat = animatable == null ? null : animatable.boatDetails();
+        float width = boat == null ? 1 : boat.width(bone.getName());
+        float length = boat == null ? 1 : boat.length(bone.getName());
+        boolean resize = width != 1 || length != 1;
         if (paintLayout != null && (paintObserver != null || paintTexture != null)) paintBone = bone.getName();
         try {
+            if (resize) {
+                poseStack.pushPose();
+                RenderUtil.translateToPivotPoint(poseStack, bone);
+                poseStack.scale(width, length, 1);
+                RenderUtil.translateAwayFromPivotPoint(poseStack, bone);
+            }
             int overlay = reactionFlash ? OverlayTexture.pack(0, true) : packedOverlay;
             renderPart(poseStack, bone, buffer, packedLight, overlay, packedColor);
         } finally {
+            if (resize) poseStack.popPose();
             paintBone = null;
         }
     }

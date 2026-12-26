@@ -18,6 +18,7 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 import top.elysianherd.magicaland.client.render.*;
+import top.elysianherd.magicaland.client.animation.ClientBoat;
 import top.elysianherd.magicaland.client.animation.ClientMinecart;
 import top.elysianherd.magicaland.client.render.MinecartTransform;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
@@ -139,16 +140,19 @@ public abstract class PlayerEntityRendererMixin
         var cart = worldPose && !sleeping && player.isAlive() && player.getVehicle() instanceof net.minecraft.world.entity.vehicle.AbstractMinecart vehicleCart
                 ? MinecartTransform.sample(vehicleCart, g) : null;
         var cartFrame = cart == null ? null : ClientMinecart.frame(player, g, cart);
+        var boatFrame = worldPose && !sleeping && player.isAlive() && player.getVehicle() instanceof net.minecraft.world.entity.vehicle.Boat
+                ? ClientBoat.frame(player, g) : null;
+        boolean onBoard = cart != null || boatFrame != null;
         // 原版玩家渲染先下移两像素，小马的蹲姿已在动作中完成。
-        if (worldPose && !sleeping && cart == null && player.isCrouching()) matrixStack.translate(0, .125, 0);
+        if (worldPose && !sleeping && !onBoard && player.isCrouching()) matrixStack.translate(0, .125, 0);
 
-        if (worldPose && !sleeping && cart == null && !ponyAnimatable.isPlayingEmote()) {
+        if (worldPose && !sleeping && !onBoard && !ponyAnimatable.isPlayingEmote()) {
             if (configToUse.showWings) ClientWingFlight.translate(matrixStack, player, g);
             else ClientAetherFlight.translate(matrixStack, player, g);
         }
         org.joml.Matrix4f gazeFrame = new org.joml.Matrix4f(matrixStack.last().pose());
 
-        var wingPose = sleeping || cart != null || ponyAnimatable.isPlayingEmote() ? null : PonyRenderer.wingFlightPoseFor(player);
+        var wingPose = sleeping || onBoard || ponyAnimatable.isPlayingEmote() ? null : PonyRenderer.wingFlightPoseFor(player);
 
         var view = worldPose ? PonyRenderView.world(client, player) : PonyRenderView.NORMAL;
         if (cart != null) {
@@ -156,6 +160,9 @@ public abstract class PlayerEntityRendererMixin
             boolean reversed = cartFrame.reversed(cart.yaw());
             if (view == PonyRenderView.NORMAL) cart.apply(matrixStack, player, g, reversed);
             else cart.applyFirstPerson(matrixStack, player, reversed);
+        } else if (boatFrame != null) {
+            flightRolls.remove(player.getUUID());
+            BoatTransform.apply(matrixStack, player, g, boatFrame, view);
         } else if (wingPose != null) {
             flightRolls.remove(player.getUUID());
             matrixStack.translate(0, .8, 0);
@@ -194,17 +201,18 @@ public abstract class PlayerEntityRendererMixin
         }
 
         double yOffset = -0.5;
-        if (!sleeping && cart == null && player.isPassenger())
+        if (!sleeping && !onBoard && player.isPassenger())
             yOffset += PonySeat.modelOffset(player, worldPose);
 
-        matrixStack.translate(-0.5, yOffset, -0.5 + (cart == null ? view.bodyOffsetZ() : 0));
+        matrixStack.translate(-0.5, yOffset, -0.5 + (onBoard ? 0 : view.bodyOffsetZ()));
 
         ponyRenderer.setBodyVisibility(visibility);
         ponyRenderer.setGazeFrame(gazeFrame, g);
-        ponyRenderer.setFlightFrame(sleeping || cart != null ? PonyFlightVisuals.Frame.NONE
+        ponyRenderer.setFlightFrame(sleeping || onBoard ? PonyFlightVisuals.Frame.NONE
                 : PonyFlightVisuals.sample(player, configToUse, g));
         ponyRenderer.setWingFlightPose(wingPose);
         ponyAnimatable.setMinecartFrame(cartFrame);
+        ponyAnimatable.setBoatFrame(boatFrame);
         ponyRenderer.setView(view);
         try {
             RenderType renderLayer = ponyRenderer.getRenderType(ponyAnimatable,
@@ -219,6 +227,7 @@ public abstract class PlayerEntityRendererMixin
             ponyRenderer.setFlightFrame(PonyFlightVisuals.Frame.NONE);
             ponyRenderer.setWingFlightPose(null);
             ponyAnimatable.setMinecartFrame(null);
+            ponyAnimatable.setBoatFrame(null);
         }
 
         if (visibility == PonyVisibility.VISIBLE && !PonyHeldItems.hideForSleep(player) && view.rendersItems())

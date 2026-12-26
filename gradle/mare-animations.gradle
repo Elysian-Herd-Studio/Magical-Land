@@ -32,7 +32,7 @@ abstract class GenerateMareAnimations extends DefaultTask {
         def poses = [:]
         def sources = [:]
         def folder = clips.get().asFile
-        def required = ['common', 'emotes', 'flight_aether', 'flight_hoist', 'flight_wing',
+        def required = ['boat', 'common', 'emotes', 'flight_aether', 'flight_hoist', 'flight_wing',
                         'idle', 'jump', 'locomotion', 'minecart', 'reactions', 'sit', 'sleep', 'swim', 'weather']
         for (category in required) {
             def file = new File(folder, "${category}.animation.json")
