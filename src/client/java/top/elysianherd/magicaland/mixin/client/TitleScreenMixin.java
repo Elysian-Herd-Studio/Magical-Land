@@ -26,72 +26,57 @@ public class TitleScreenMixin {
     @Unique
     private static PonyPreviewRenderer titlePonyRenderer;
 
+    @Unique
+    private Button magicaland$presetButton;
+
     @Inject(method = "init", at = @At("TAIL"))
     private void magicaland$onInit(CallbackInfo ci) {
-        String mode = Config.getInstance().mainMenuPonyButton;
-        if ("hidden".equals(mode)) return;
+        if ("hidden".equals(Config.getInstance().mainMenuPonyButton)) {
+            magicaland$presetButton = null;
+            return;
+        }
 
         Minecraft client = Minecraft.getInstance();
-        int screenWidth = client.getWindow().getGuiScaledWidth();
-        int screenHeight = client.getWindow().getGuiScaledHeight();
-
+        Screen screen = (Screen) (Object) this;
         int buttonWidth = 80;
         int buttonHeight = 20;
-        int padding = 15;
+        int x = screen.width - buttonWidth - 15;
+        // Fabric 的 Mod Menu 经典布局会把按钮下移 12 像素，预览位置不变。
+        int y = screen.height - buttonHeight - 23;
 
-        int x = screenWidth - buttonWidth - padding;
-        int y = screenHeight - buttonHeight - padding - 20;
-
-        Button ponyButton = Button.builder(
+        magicaland$presetButton = Button.builder(
                 Component.translatable("text.magicaland.pony_manager.title"),
-                button -> client.setScreen(
-                        new PonyManagerScreen((Screen) (Object) this)))
+                button -> client.setScreen(new PonyManagerScreen(screen)))
                 .bounds(x, y, buttonWidth, buttonHeight)
                 .build();
 
-        ((ScreenAccessor) this).invokeAddDrawableChild(ponyButton);
+        ((ScreenAccessor) this).invokeAddDrawableChild(magicaland$presetButton);
     }
 
     @Inject(method = "render", at = @At("TAIL"))
     private void magicaland$onRender(GuiGraphics context, int mouseX, int mouseY, float delta,
             CallbackInfo ci) {
-        String mode = Config.getInstance().mainMenuPonyButton;
-        if (!"all".equals(mode)) return;
+        Button button = magicaland$presetButton;
+        if (button == null || !button.visible || !"all".equals(Config.getInstance().mainMenuPonyButton)) return;
 
         if (titlePonyRenderer == null) titlePonyRenderer = new PonyPreviewRenderer();
 
-        Minecraft client = Minecraft.getInstance();
-        int screenWidth = client.getWindow().getGuiScaledWidth();
-        int screenHeight = client.getWindow().getGuiScaledHeight();
-
-        int btnHeight = 20;
-        int padding = 15;
-        int btnX = screenWidth - 80 - padding;
-        int btnCenterX = btnX + 40;
-        int btnTopY = screenHeight - btnHeight - padding;
-
-        int modelX = btnCenterX;
-        int modelY = btnTopY - 60;
-
+        int modelX = button.getX() + button.getWidth() / 2;
+        int modelY = button.getY() - 52;
         float modelScale = 35.0f;
 
-        context.pose().pushPose();
-
-        context.pose().translate(modelX, modelY, 200);
-        context.pose().scale(modelScale, modelScale, modelScale);
-        PreviewProjection.screenAxes(context.pose());
-        context.pose().mulPose(Axis.YP.rotationDegrees(155.0f));
-        context.pose().mulPose(Axis.XP.rotationDegrees(-10.0f));
-
-        // 与捏马页面相同的轴心偏移
-        context.pose().pushPose();
-        context.pose().translate(-0.5f, -1.5f, -0.7f);
-
+        var matrices = context.pose();
+        matrices.pushPose();
         try {
+            matrices.translate(modelX, modelY, 200);
+            matrices.scale(modelScale, modelScale, modelScale);
+            PreviewProjection.screenAxes(matrices);
+            matrices.mulPose(Axis.YP.rotationDegrees(155.0f));
+            matrices.mulPose(Axis.XP.rotationDegrees(-10.0f));
+            matrices.translate(-0.5f, -1.5f, -0.7f);
             titlePonyRenderer.renderTitle(context, delta);
         } finally {
-            context.pose().popPose();
-            context.pose().popPose();
+            matrices.popPose();
         }
     }
 }
