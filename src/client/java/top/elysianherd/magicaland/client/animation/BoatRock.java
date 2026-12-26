@@ -16,6 +16,12 @@ record BoatRock(double roll, double pitch, double bob) {
         double roll = 0, pitch = 0, bob = 0;
         for (var layer : layers) {
             String clip = switch (layer.clip()) {
+                case "raft_solo_sail", "raft_front_sail", "raft_back_sail" -> "raft_sail";
+                case "raft_solo_cruise", "raft_front_cruise", "raft_back_cruise" -> "raft_cruise";
+                case "raft_solo_pivot", "raft_front_pivot", "raft_back_pivot" -> "raft_pivot";
+                case "raft_solo_rest", "raft_front_rest", "raft_back_rest",
+                        "raft_solo_peek", "raft_front_peek", "raft_back_peek",
+                        "raft_solo_nap", "raft_front_nap", "raft_back_nap" -> "raft_idle";
                 case "boat_front_sail", "boat_back_sail" -> "boat_sail";
                 case "boat_back" -> "boat_front";
                 case "boat_back_peek" -> "boat_front_peek";

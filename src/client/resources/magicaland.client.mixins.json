@@ -19,6 +19,7 @@
     "PonyHoofLocalSoundMixin",
     "PonyPlacementSoundMixin",
     "PonyReactionNetworkMixin",
+    "RaftModelAccessor",
     "ScreenAccessor",
     "TitleScreenMixin"
   ],

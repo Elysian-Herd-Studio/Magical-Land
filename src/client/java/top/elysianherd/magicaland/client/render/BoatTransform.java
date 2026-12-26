@@ -26,8 +26,9 @@ public final class BoatTransform {
     public static void apply(MatrixStack matrices, AbstractClientPlayerEntity player, float partial,
             BoatMotion.Frame frame, PonyRenderView view) {
         if (!(player.getVehicle() instanceof BoatEntity boat)) return;
-        if (view != PonyRenderView.NORMAL) {
-            // 第一人称从视点定位，消去动作自带的座位偏移，留出低头时的视野。
+        // 竹筏卧姿低于视点，保留甲板上的实际位置，避免横卧时挤到邻座。
+        if (view != PonyRenderView.NORMAL && !frame.raft()) {
+            // 普通船的坐姿从视点定位，消去动作自带的座位偏移。
             double seatZ = switch (frame.seat()) {
                 case 1 -> -.2;
                 case 2 -> .6;

@@ -26,7 +26,7 @@ public final class BoatPose {
         }
     }
 
-    static Details apply(BoatMotion.Frame frame, float headYaw, float headPitch,
+    static Details apply(BoatMotion.Frame frame, boolean mirrorTail, float headYaw, float headPitch,
                          Function<String, Animation> clips, Map<String, BoneAnimationQueue> queues) {
         Map<String, float[]> pose = null;
         double total = 0, reaching = 0, lean = 0;
@@ -61,8 +61,15 @@ public final class BoatPose {
             shift(pose.get("LHindLeg"), up, .5f);
             shift(pose.get("RHindLeg"), up, 1.04f);
         }
+        // 镜像只翻转尾巴造型，保留卧姿挂点和避桨角度。
+        if (mirrorTail) pose.forEach((name, p) -> {
+            if (name.endsWith("Tail")) reflect(p);
+        });
         float[] head = pose.get("Head");
-        head[0] -= (float) (Math.toRadians(Math.max(-14, Math.min(17, headPitch * .32))) * frame.lookWeight());
+        float pitch = (float) (Math.toRadians(Math.max(-14, Math.min(17, headPitch * .32))) * frame.lookWeight());
+        head[0] -= pitch;
+        // 卧姿低头时让后发垂在筏面上，保留动作原有的摆动。
+        if (frame.raft() && pitch > 0 && pose.get("BackMane") != null) pose.get("BackMane")[0] += pitch;
         head[1] -= (float) (Math.toRadians(24 * Math.sin(Math.toRadians(headYaw - frame.yaw()))) * frame.lookWeight());
 
         // 表情由眼型渲染器处理，手动表情保留优先权。
@@ -104,13 +111,17 @@ public final class BoatPose {
         pose.forEach((name, p) -> {
             // 前座尾巴始终从同一侧绕开后座。
             if (front && name.contains("Tail")) return;
-            p[1] = -p[1];
-            p[2] = -p[2];
-            p[3] = -p[3];
+            reflect(p);
         });
         // 模型两侧大腿的转轴在 Z 方向相差半格。
         mirrorHip(pose.get("LHindLeg"), .5f);
         mirrorHip(pose.get("RHindLeg"), -.5f);
+    }
+
+    private static void reflect(float[] p) {
+        p[1] = -p[1];
+        p[2] = -p[2];
+        p[3] = -p[3];
     }
 
     private static void mirrorHip(float[] p, float dz) {

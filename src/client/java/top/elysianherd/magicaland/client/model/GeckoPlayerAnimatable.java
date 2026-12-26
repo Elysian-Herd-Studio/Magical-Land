@@ -101,6 +101,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             "sleep_stretch", RawAnimation.begin().thenLoop("sleep_stretch"));
     private static final RawAnimation MINECART_ANIM = RawAnimation.begin().thenLoop("minecart");
     private static final RawAnimation BOAT_ANIM = RawAnimation.begin().thenLoop("boat");
+    private static final RawAnimation RAFT_ANIM = RawAnimation.begin().thenLoop(BoatMotion.RAFT_BASE);
     private static final RawAnimation RIDE_ANIM = RawAnimation.begin().thenLoop("ride");
     private static final RawAnimation RIDE_PIG_ANIM = RawAnimation.begin().thenLoop("ride_pig");
     private static final RawAnimation SIT_ANIM = RawAnimation.begin().thenLoop("sit");
@@ -330,7 +331,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             seatMotion.reset();
             setMainAnimation("boat");
             state.getController().transitionLength(0);
-            return state.setAndContinue(BOAT_ANIM);
+            return state.setAndContinue(boatFrame.raft() ? RAFT_ANIM : BOAT_ANIM);
         }
         if (minecartFrame != null) {
             seatMotion.reset();
@@ -531,7 +532,8 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         }
         if ("controller".equals(controller.getName()) && controller.getCurrentRawAnimation() != animation) {
             var previous = controller.getCurrentRawAnimation();
-            boolean immediate = previous != null && (previous == MINECART_ANIM || previous == BOAT_ANIM || seatedClip(previous)
+            boolean immediate = previous != null && (previous == MINECART_ANIM || previous == BOAT_ANIM
+                    || previous == RAFT_ANIM || seatedClip(previous)
                     || SLEEP.containsValue(previous));
             controller.transitionLength(immediate ? 0 : PonyFlightAnimations.transitionTicks(previous, animation));
         }
