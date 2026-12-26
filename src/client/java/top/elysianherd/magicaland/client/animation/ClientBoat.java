@@ -74,10 +74,12 @@ public final class ClientBoat {
         }
         if (player != null && !(player == a && front || player == b && back)) return null;
         boolean solo = b == null && !(boat instanceof ChestBoat);
+        boolean raft = boat.getVariant().isRaft();
         int second = b == null ? -1 : b.getId();
         var session = STATES.get(boat);
-        if (session == null || session.first != a.getId() || session.second != second || session.pair != (front && back)) {
-            session = new Session(a.getId(), second, front && back, new BoatMotion(boat.getUUID()));
+        if (session == null || session.first != a.getId() || session.second != second
+                || session.pair != (front && back) || session.motion.raft() != raft) {
+            session = new Session(a.getId(), second, front && back, new BoatMotion(boat.getUUID(), raft));
             STATES.put(boat, session);
         }
         int seat = solo ? 0 : (player == null ? front : player == a) ? 1 : 2;

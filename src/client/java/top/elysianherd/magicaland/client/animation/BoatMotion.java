@@ -8,8 +8,10 @@ import static java.lang.Math.*;
 
 /** 一艘船共用动作时钟，前后座的反应延迟已包含在各自片段里。 */
 public final class BoatMotion {
+    public static final String RAFT_BASE = "raft_solo_rest";
+
     public record Layer(String clip, double seconds, double weight, boolean mirror) {}
-    public record Frame(float yaw, double roll, double pitch, double bob, int seat, double dipTime,
+    public record Frame(float yaw, double roll, double pitch, double bob, int seat, boolean raft, double dipTime,
                         double idleWeight, double lookWeight, List<Layer> layers) {}
 
     private enum Cue {
@@ -21,7 +23,16 @@ public final class BoatMotion {
         final double start, look;
         Cue(double start, double look) { this.start = start; this.look = look; }
 
-        String clip(int seat) {
+        String clip(int seat, boolean raft) {
+            if (raft) {
+                return raftBase(seat) + switch (this) {
+                    case REST -> "_rest";
+                    case PEEK -> "_peek";
+                    case NAP -> "_nap";
+                    case PIVOT_RIGHT -> "_pivot";
+                    default -> "_sail";
+                };
+            }
             String base = seat == 0 ? "boat" : seat == 1 ? "boat_front" : "boat_back";
             return switch (this) {
                 case REST -> base;
@@ -33,14 +44,14 @@ public final class BoatMotion {
             };
         }
 
-        double seconds(double age, int seat) {
+        double seconds(double age, int seat, boolean raft) {
             return switch (this) {
-                case REST -> age % (seat == 0 ? 4 : 10);
+                case REST -> age % (seat == 0 && !raft ? 4 : 10);
                 case DIP, WATCH -> min(age, 13.2);
                 case NAP, PEEK -> min(age, 10);
                 case LEFT -> hold(age, .55, .10);
                 case RIGHT -> hold(age, .72, .11);
-                case PIVOT_LEFT, PIVOT_RIGHT -> hold(age, .66, .15);
+                case PIVOT_LEFT, PIVOT_RIGHT -> hold(age, .66, .15) - (raft && this == PIVOT_RIGHT ? start : 0);
                 case REVERSE -> hold(age, .81, .22);
                 case BACK_TURN -> hold(age, .72, .17);
                 case SETTLE -> min(start + age, 14.7);
@@ -56,6 +67,14 @@ public final class BoatMotion {
         }
     }
 
+    private static String raftBase(int seat) {
+        return seat == 0 ? "raft_solo" : seat == 1 ? "raft_front" : "raft_back";
+    }
+
+    static boolean riding(String name) {
+        return "boat".equals(name) || RAFT_BASE.equals(name);
+    }
+
     private static final class Track {
         final Cue cue;
         final int since;
@@ -66,16 +85,19 @@ public final class BoatMotion {
 
     private final List<Track> tracks = new ArrayList<>();
     private final long seed;
+    private final boolean raft;
     private int last = Integer.MIN_VALUE, still, since, impact = -100, launch;
     private double speed, forward;
     private float yaw, priorYaw;
     private boolean rowing, paired, singleSeat;
     private Cue active = Cue.REST;
 
-    public BoatMotion(UUID id) {
+    public BoatMotion(UUID id, boolean raft) {
+        this.raft = raft;
         seed = id.getMostSignificantBits() ^ id.getLeastSignificantBits();
     }
 
+    boolean raft() { return raft; }
     boolean sampled(int tick) { return tick == last; }
 
     public void tick(int tick, long worldTime, float oldYaw, float newYaw, double dx, double dz,
@@ -148,7 +170,7 @@ public final class BoatMotion {
 
     private Cue idle(long now, boolean solo, boolean water, int age) {
         if (still < 20 * 30) return Cue.REST;
-        if (active == Cue.PEEK || active == Cue.NAP) return paired && age < 194 ? active : Cue.REST;
+        if (active == Cue.PEEK || active == Cue.NAP) return (paired || raft) && age < 194 ? active : Cue.REST;
         if (active == Cue.DIP || active == Cue.WATCH) return solo && water && age < 258 ? active : Cue.REST;
         // 以船的 UUID 和世界时间确定机会，前后座及观察者使用同一时间点。
         long window = Math.floorDiv(now, 1200);
@@ -157,9 +179,10 @@ public final class BoatMotion {
         hash ^= hash >>> 27;
         if (Math.floorMod(now, 1200) != 180 + Math.floorMod(hash, 680)) return Cue.REST;
         int roll = Math.floorMod(hash >>> 14, 100);
-        if (solo && water) return roll < 18 ? Cue.DIP : roll < 44 ? Cue.WATCH : Cue.REST;
-        if (paired && still >= 3600 && roll < 15) return Cue.NAP;
-        return paired && roll >= 15 && roll < 43 ? Cue.PEEK : Cue.REST;
+        if (!raft && solo && water) return roll < 18 ? Cue.DIP : roll < 44 ? Cue.WATCH : Cue.REST;
+        if (!paired && !raft) return Cue.REST;
+        if (still >= 3600 && roll < 15) return Cue.NAP;
+        return roll >= 15 && roll < 43 ? Cue.PEEK : Cue.REST;
     }
 
     private void blend(boolean fresh) {
@@ -191,20 +214,24 @@ public final class BoatMotion {
             if (cue.start == 0) idle += weight;
             if (cue == Cue.DIP && active == Cue.DIP) dip = age;
             look += weight * cue.look;
-            String clip = cue.clip(seat);
+            String clip = cue.clip(seat, raft);
             if (cue == Cue.DRIVE && age > 1.8) {
                 // 直行每桨 16 刻。衔接同相位，跳过起步笑脸和后座眨眼。
                 double phase = (age - 1.8) % .8;
                 double x = min(1, phase / .14);
                 x = x * x * (3 - 2 * x);
+                if (raft && age >= 2.6) x = 1;
                 if (x < 1) layers.add(new Layer(clip, (age < 2.6 ? 2.6 : 21.0) + phase, weight * (1 - x), false));
-                if (x > 0) layers.add(new Layer(clip, 20.2 + phase, weight * x, false));
+                if (x > 0) layers.add(new Layer(raft ? raftBase(seat) + "_cruise" : clip,
+                        raft ? phase : 20.2 + phase, weight * x, false));
             } else {
-                layers.add(new Layer(clip, cue.seconds(age, seat), weight, cue == Cue.PIVOT_RIGHT));
+                // 横卧的乘客始终朝同一侧，原地右转使用独立动作。
+                layers.add(new Layer(clip, cue.seconds(age, seat, raft), weight, !raft && cue == Cue.PIVOT_RIGHT));
             }
         }
         var rock = BoatRock.sample(layers);
         float heading = (float) (priorYaw + u * IEEEremainder(yaw - priorYaw, 360));
-        return new Frame(heading, rock.roll(), rock.pitch(), rock.bob(), seat, dip, min(idle, 1), min(look, 1), List.copyOf(layers));
+        if (raft) look *= .45;
+        return new Frame(heading, rock.roll(), rock.pitch(), rock.bob(), seat, raft, dip, min(idle, 1), min(look, 1), List.copyOf(layers));
     }
 }

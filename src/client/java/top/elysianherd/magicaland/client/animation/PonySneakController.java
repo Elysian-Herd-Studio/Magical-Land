@@ -3,6 +3,7 @@ package top.elysianherd.magicaland.client.animation;
 import java.util.Map;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import top.elysianherd.magicaland.client.api.AppearanceAnatomy;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.client.sound.PonyHoofCadence;
 import software.bernie.geckolib.animatable.GeoAnimatable;
@@ -161,7 +162,7 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
             processingSnapshots = previousSnapshots;
         }
         if (previous != null && currentAnimation != null && previous != currentAnimation.animation()
-                && ("minecart".equals(previous.name()) || "boat".equals(previous.name())
+                && ("minecart".equals(previous.name()) || BoatMotion.riding(previous.name())
                 || (SeatMotion.isSeat(previous.name()) && !SeatMotion.isSeat(currentAnimation.animation().name()))
                 || (previous.name().startsWith("sleep") && !currentAnimation.animation().name().startsWith("sleep"))))
             PonyGaitTurn.releaseUnused(previous, boneAnimationQueues);
@@ -204,11 +205,12 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
         if (swim != null && currentAnimation != null && "lake_rest".equals(currentAnimation.animation().name())) {
             swimPose.apply(swim, automaticEyes, tick, name -> model.getAnimation(animatable, name), snapshots, boneAnimationQueues);
         } else swimPose.leave(air, currentAnimation == null ? null : currentAnimation.animation(), tick, boneAnimationQueues);
-        if (currentAnimation != null && "boat".equals(currentAnimation.animation().name())
+        if (currentAnimation != null && BoatMotion.riding(currentAnimation.animation().name())
                 && animatable instanceof GeckoPlayerAnimatable rider && rider.boatFrame() != null) {
             var player = rider.getPlayer();
             float partial = state.getPartialTick();
-            rider.setBoatDetails(BoatPose.apply(rider.boatFrame(),
+            var config = rider.boatFrame().raft() ? AppearanceAnatomy.forPlayer(player) : null;
+            rider.setBoatDetails(BoatPose.apply(rider.boatFrame(), config != null && config.tailMirrored,
                     net.minecraft.util.Mth.rotLerp(partial, player.yHeadRotO, player.yHeadRot),
                     net.minecraft.util.Mth.lerp(partial, player.xRotO, player.getXRot()),
                     name -> model.getAnimation(animatable, name), boneAnimationQueues));
