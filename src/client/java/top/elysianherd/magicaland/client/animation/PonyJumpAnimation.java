@@ -132,15 +132,37 @@ public final class PonyJumpAnimation {
     }
 
     double jumpOffset(float partial) {
-        if (action == null || !action.sneakJump() && (approach == null || !approach.sneakJump())) return 0;
+        return jumpOffset(partial, 0);
+    }
+
+    double jumpOffset(float partial, double guard) {
+        if (action == null) return 0;
+        boolean sneak = action.sneakJump() || approach != null && approach.sneakJump();
+        if (!sneak && guard <= 0) return 0;
         var frame = frame(partial);
-        if (frame == null) return 0;
+        if (frame == null || frame.action().grounded() || frame.action().drop()) return 0;
         double height = previousY + (heightY - previousY) * partial;
-        double offset = SneakJumpMotion.offset(frame.time());
+        double time = frame.time();
+        double offset = sneak ? SneakJumpMotion.offset(time) : 0;
+        if (guard > 0) {
+            double target = guardHeight(time / 20) / 16 - SneakJumpMotion.vanillaHeight(time);
+            offset += guard * (target - offset);
+        }
         if (blendStart > airStart && approach == null) offset *= frame.blend();
         // 低顶、台阶以及远端位置插值可能缩短实际跳高。
         if (offset < 0) return Math.max(offset, -Math.max(0, height));
         return offset * landingScale * Math.max(0, Math.min(1, (peak - launchY) / 1.25));
+    }
+
+    /** 举盾跳的模型高度，按秒采样，单位为模型像素。 */
+    public static double guardHeight(double seconds) {
+        boolean rising = seconds < .318;
+        double elapsed = rising ? seconds - .082 : .578 - seconds;
+        double edge = rising ? .033 : .022;
+        if (elapsed <= -edge) return 0;
+        if (elapsed < edge) elapsed = (elapsed + edge) * (elapsed + edge) / (4 * edge);
+        double fall = 1 - elapsed / (rising ? .236 : .26);
+        return 20 * (1 - fall * fall);
     }
 
     private void switchTo(AirAction next, int since, double ease) {

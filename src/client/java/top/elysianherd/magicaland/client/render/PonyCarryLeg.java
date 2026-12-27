@@ -12,6 +12,7 @@ final class PonyCarryLeg {
     private static final float DEG = (float) (Math.PI / 180);
     private final boolean left;
     private final Matrix4f upper, calf, hoof;
+    private Matrix4f firstPersonHoof;
     private final float x;
 
     PonyCarryLeg(boolean left, Matrix4f upper, Matrix4f calf, Matrix4f hoof, Vector3f bite,
@@ -99,8 +100,24 @@ final class PonyCarryLeg {
         return point(bone, 1.5f).y - 2 * Math.abs(bone.m01()) - 1.5f * Math.abs(bone.m11()) - 2 * Math.abs(bone.m21());
     }
 
-    Matrix4f transform(String boneName) {
-        return switch (boneName) {
+    // 蹄底翻到上方后，按前臂末端四个角离蹄面的距离补足厚度，关节端保持不动。
+    private Matrix4f firstPersonHoof() {
+        if (firstPersonHoof != null) return firstPersonHoof;
+        var local = new Matrix4f(hoof).invertAffine().mul(calf);
+        float end = point(local, 2).y;
+        float radius = HALF * (Math.abs(local.m01()) + Math.abs(local.m21()));
+        float extension = Math.max(0, radius - end + .025f);
+        firstPersonHoof = extension == 0 ? hoof : new Matrix4f(hoof).translate(0, 3, 0)
+                .scale(1, 1 + extension / 3, 1).translate(0, -3, 0);
+        return firstPersonHoof;
+    }
+
+    Vector3f sole(boolean boots) {
+        return point(firstPersonHoof(), boots ? -.068f : 0);
+    }
+
+    Matrix4f transform(String boneName, boolean firstPerson) {
+        var pose = switch (boneName) {
             case "LForeLeg" -> left ? upper : null;
             case "RForeLeg" -> left ? null : upper;
             case "LFrontCalf" -> left ? calf : null;
@@ -109,6 +126,7 @@ final class PonyCarryLeg {
             case "RFrontHoof" -> left ? null : hoof;
             default -> null;
         };
+        return firstPerson && pose == hoof ? firstPersonHoof() : pose;
     }
 
     Vector3f item() {

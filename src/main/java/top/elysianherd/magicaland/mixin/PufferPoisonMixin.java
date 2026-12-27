@@ -20,21 +20,23 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import top.elysianherd.magicaland.animation.FoodReaction;
 
 @Mixin(StatusEffectInstance.class)
-public abstract class PufferPoisonMixin implements FoodReaction.PoisonOrigin {
+public abstract class PufferPoisonMixin implements FoodReaction.EffectOrigin {
     @Shadow private StatusEffectInstance hiddenEffect;
     @Unique private static final String PUFFER_KEY = "magicaland:pufferfish";
-    @Unique private boolean magicaland$puffer;
+    @Unique private static final String ROTTEN_KEY = "magicaland:rotten_flesh";
+    @Unique private FoodReaction magicaland$meal;
 
-    @Override public void magicaland$markPuffer() { magicaland$puffer = true; }
-    @Override public boolean magicaland$fromPuffer() { return magicaland$puffer; }
-    @Override public FoodReaction.PoisonOrigin magicaland$hiddenOrigin() { return (FoodReaction.PoisonOrigin) hiddenEffect; }
+    @Override public void magicaland$setMeal(FoodReaction meal) { magicaland$meal = meal; }
+    @Override public FoodReaction magicaland$meal() { return magicaland$meal; }
+    @Override public FoodReaction.EffectOrigin magicaland$hiddenOrigin() { return (FoodReaction.EffectOrigin) hiddenEffect; }
 
     // 1.21 将隐藏效果和主效果一起编解码。
     @Inject(method = "writeNbt", at = @At("RETURN"))
     private void magicaland$saveOrigin(CallbackInfoReturnable<NbtElement> cir) {
         if (!(cir.getReturnValue() instanceof NbtCompound tag)) return;
-        for (FoodReaction.PoisonOrigin origin = this; origin != null; origin = origin.magicaland$hiddenOrigin()) {
-            if (origin.magicaland$fromPuffer()) tag.putBoolean(PUFFER_KEY, true);
+        for (FoodReaction.EffectOrigin origin = this; origin != null; origin = origin.magicaland$hiddenOrigin()) {
+            if (origin.magicaland$meal() == FoodReaction.PUFFER) tag.putBoolean(PUFFER_KEY, true);
+            if (origin.magicaland$meal() == FoodReaction.ROTTEN) tag.putBoolean(ROTTEN_KEY, true);
             if (!tag.contains("hidden_effect", NbtElement.COMPOUND_TYPE)) break;
             tag = tag.getCompound("hidden_effect");
         }
@@ -43,9 +45,11 @@ public abstract class PufferPoisonMixin implements FoodReaction.PoisonOrigin {
     @Inject(method = "fromNbt", at = @At("RETURN"))
     private static void magicaland$loadOrigin(NbtCompound tag, CallbackInfoReturnable<StatusEffectInstance> cir) {
         var effect = cir.getReturnValue();
-        if (effect == null || !effect.equals(StatusEffects.POISON)) return;
-        for (var origin = (FoodReaction.PoisonOrigin) effect; origin != null; origin = origin.magicaland$hiddenOrigin()) {
-            if (tag.getBoolean(PUFFER_KEY)) origin.magicaland$markPuffer();
+        if (effect == null || !(effect.equals(StatusEffects.POISON) || effect.equals(StatusEffects.NAUSEA)
+                || effect.equals(StatusEffects.HUNGER))) return;
+        for (var origin = (FoodReaction.EffectOrigin) effect; origin != null; origin = origin.magicaland$hiddenOrigin()) {
+            if (tag.getBoolean(PUFFER_KEY)) origin.magicaland$setMeal(FoodReaction.PUFFER);
+            else if (effect.equals(StatusEffects.HUNGER) && tag.getBoolean(ROTTEN_KEY)) origin.magicaland$setMeal(FoodReaction.ROTTEN);
             if (!tag.contains("hidden_effect", NbtElement.COMPOUND_TYPE)) break;
             tag = tag.getCompound("hidden_effect");
         }
@@ -54,19 +58,20 @@ public abstract class PufferPoisonMixin implements FoodReaction.PoisonOrigin {
     // 更强的效果会暂存旧效果，恢复时沿用原来的来源。
     @Inject(method = "copyFrom", at = @At("TAIL"))
     private void magicaland$copyOrigin(StatusEffectInstance source, CallbackInfo ci) {
-        magicaland$puffer = ((FoodReaction.PoisonOrigin) source).magicaland$fromPuffer();
+        magicaland$meal = ((FoodReaction.EffectOrigin) source).magicaland$meal();
     }
 
     @Inject(method = "upgrade", at = @At(value = "FIELD", opcode = Opcodes.PUTFIELD,
             target = "Lnet/minecraft/entity/effect/StatusEffectInstance;duration:I"))
     private void magicaland$replaceOrigin(StatusEffectInstance source, CallbackInfoReturnable<Boolean> cir) {
-        magicaland$puffer = ((FoodReaction.PoisonOrigin) source).magicaland$fromPuffer();
+        magicaland$meal = ((FoodReaction.EffectOrigin) source).magicaland$meal();
     }
 
     @WrapOperation(method = "update", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/entity/effect/StatusEffect;applyUpdateEffect(Lnet/minecraft/entity/LivingEntity;I)Z"))
     private boolean magicaland$poisonDamage(StatusEffect effect, LivingEntity entity, int amplifier, Operation<Boolean> original) {
-        if (!magicaland$puffer || !(entity instanceof ServerPlayerEntity player)) return original.call(effect, entity, amplifier);
+        if (magicaland$meal != FoodReaction.PUFFER || !(entity instanceof ServerPlayerEntity player)
+                || player.getStatusEffect(StatusEffects.POISON) != (Object) this) return original.call(effect, entity, amplifier);
         float before = player.getHealth();
         boolean result = original.call(effect, entity, amplifier);
         if (player.isAlive() && player.getHealth() < before && player.getStatusEffect(StatusEffects.POISON) == (Object) this)

@@ -4,8 +4,10 @@
   "package": "top.elysianherd.magicaland.mixin.client",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "BoatEntityRendererMixin",
     "EmoteInputMixin",
     "EntityRenderDispatcherMixin",
+    "FirstPersonShieldMixin",
     "HeldItemRendererMixin",
     "InventoryScreenMixin",
     "LivingEntityRendererAccessor",
@@ -17,6 +19,7 @@
     "PonyHoofLocalSoundMixin",
     "PonyPlacementSoundMixin",
     "PonyReactionNetworkMixin",
+    "RaftModelAccessor",
     "ScreenAccessor",
     "TitleScreenMixin"
   ],

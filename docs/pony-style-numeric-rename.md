@@ -49,7 +49,7 @@
 | `back` | `BackMane` | `Style09BackMane` |
 | `tail` | `Tail` | `Style09Tail` |
 
-构建时按款式生成 `poses.json`，按动作名、骨骼名、轨道三层保存本套数据。时长和循环方式沿用 `animations/mare_animation.json` 中的主动作。例如 [09 尾巴的坐姿](../Resources/Animations/Mare/common.animation.json)使用 `sit` 下的 `Style09Tail.rotation`。芭蕾动作播放时跳过 `Style05BackMane01` 轨道。
+构建时按款式生成 `poses.json`，按动作名、骨骼名、轨道三层保存本套数据。时长和循环方式沿用 `animations/mare.animation.json` 中的主动作。例如 [09 尾巴的坐姿](../Resources/Animations/Mare/sit.animation.json)由 `sit` 下的 `Style09Tail.rotation` 和 `Style09Tail.position` 控制。芭蕾动作播放时跳过 `Style05BackMane01` 轨道。
 
 Blockbench 工程保留素体和全部款式，模型按部位导出。编辑动作时按需导入[分类动画](../Resources/Animations/Mare/README.md)，连同款式骨骼一起调整。贴图与遮罩的导出方式见[资源对应](mane-shared-texture-repair.md#资源对应)。
 
@@ -73,6 +73,6 @@ Blockbench 工程保留素体和全部款式，模型按部位导出。编辑动
 
 早期 07 分层短后发草案因块面过厚撤出。现款 07 为侧分短卷，挂在 `BackMane` 下。后发 08 沿用原丸子头的形状、UV、pivot 与 UUID，调整编号并解除隐藏轨道。
 
-尾巴 08 挂在 `Tail` 下，三束尾毛从尾根伸出，向下折回成团。坐姿动画 `sit` 单独旋转 `Style08Tail`，让短尾略高于地面。07、08 各部件的[灰度贴图](mane-shared-texture-repair.md)可独立编辑。
+尾巴 08 挂在 `Tail` 下，三束尾毛从尾根伸出，向下折回成团。坐姿动画 `sit` 通过 `Style08Tail.position` 抬高短尾，让它略高于地面。07、08 各部件的[灰度贴图](mane-shared-texture-repair.md)可独立编辑。
 
 前发/后发/尾巴的自动色阶、手动色阶锁及部位颜色联动见 [鬃毛与尾巴调色](mane-palette.md)。

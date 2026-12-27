@@ -2,6 +2,8 @@ package top.elysianherd.magicaland.animation;
 
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.codec.PacketCodec;
 import net.minecraft.network.packet.CustomPayload;
@@ -21,10 +23,33 @@ public enum FoodReaction {
         @Override public Id<Payload> getId() { return ID; }
     }
 
-    public interface PoisonOrigin {
-        void magicaland$markPuffer();
-        boolean magicaland$fromPuffer();
-        PoisonOrigin magicaland$hiddenOrigin();
+    public interface EffectOrigin {
+        void magicaland$setMeal(FoodReaction meal);
+        FoodReaction magicaland$meal();
+        EffectOrigin magicaland$hiddenOrigin();
+    }
+
+    private static FoodReaction source(StatusEffectInstance effect) {
+        return effect == null ? null : ((EffectOrigin) effect).magicaland$meal();
+    }
+
+    public static FoodReaction active(ServerPlayerEntity player) {
+        if (!player.isAlive() || player.isSpectator()) return CLEAR;
+        var hunger = source(player.getStatusEffect(StatusEffects.HUNGER));
+        if (hunger == PUFFER || source(player.getStatusEffect(StatusEffects.POISON)) == PUFFER
+                || source(player.getStatusEffect(StatusEffects.NAUSEA)) == PUFFER) return PUFFER;
+        return hunger == ROTTEN ? ROTTEN : CLEAR;
+    }
+
+    public static void startTracking(ServerPlayerEntity observer, ServerPlayerEntity owner) {
+        if (!NetworkHandler.playerModels.containsKey(owner.getUuid())) return;
+        var reaction = active(owner);
+        if (reaction != CLEAR) reaction.sendTo(observer, owner);
+    }
+
+    public static void syncActive(ServerPlayerEntity player) {
+        var reaction = active(player);
+        if (reaction != CLEAR) reaction.send(player);
     }
 
     public void send(ServerPlayerEntity player) {

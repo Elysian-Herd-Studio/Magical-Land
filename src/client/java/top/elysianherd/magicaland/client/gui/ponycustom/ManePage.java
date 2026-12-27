@@ -61,7 +61,6 @@ public class ManePage implements PonyCustomPage {
         hoveredRegion = -1;
         ModelConfig config = ModelManager.getActiveModel();
         if (config == null) return;
-        ModelConfig.sanitize(config);
         int width = context.getControlWidth();
         int x = context.getX();
         Part part = selectedPart;
@@ -82,7 +81,7 @@ public class ManePage implements PonyCustomPage {
                 case BACK -> config.backManeStyle = style;
                 case TAIL -> config.tailStyle = style;
             }
-            ModelManager.saveActiveModel();
+            ModelManager.markDraftChanged();
             context.refreshKeepingScroll();
         }, list), SettingsList.Alignment.RIGHT);
         boolean soft = !"legacy".equals(config.maneShadingMode);
@@ -92,7 +91,7 @@ public class ManePage implements PonyCustomPage {
                 button -> {
                     context.focusPart(stylePart);
                     config.maneShadingMode = soft ? "legacy" : "soft";
-                    ModelManager.saveActiveModel();
+                    ModelManager.markDraftChanged();
                     context.refreshKeepingScroll();
                 }), SettingsList.Alignment.RIGHT);
         boolean supportsStreaks = ManeDye.supports(config, part);
@@ -124,7 +123,7 @@ public class ManePage implements PonyCustomPage {
         list.addWidget(new CustomButton(x, 0, width, 20,
                 Text.translatable("text.magicaland.config.mane_dye.regions.reset"), false, button -> {
                     ManeDye.resetRegions(config, part);
-                    ModelManager.saveActiveModel();
+                    ModelManager.markDraftChanged();
                     context.refreshKeepingScroll();
                 }), SettingsList.Alignment.RIGHT);
         list.addWidget(new CustomButton(x, 0, width, 20,
@@ -135,7 +134,7 @@ public class ManePage implements PonyCustomPage {
     private void setDyeEnabled(ModelConfig config, boolean enabled) {
         config.maneDyeEnabled = enabled;
         config.maneDyeHidden = !enabled;
-        ModelManager.saveActiveModel();
+        ModelManager.markDraftChanged();
         context.refreshKeepingScroll();
     }
 
@@ -153,7 +152,7 @@ public class ManePage implements PonyCustomPage {
         @Override public void onPress() {
             context.focusPart(part);
             ManeMirror.set(config, part, !ManeMirror.enabled(config, part));
-            ModelManager.saveActiveModel();
+            ModelManager.markDraftChanged();
         }
 
         @Override
@@ -185,13 +184,13 @@ public class ManePage implements PonyCustomPage {
                 Text.translatable("text.magicaland.config." + key + ".name"),
                 BodyPalette.hex(ManePalette.stop(config, part, highlight)), color -> {
                     ManePalette.setStop(config, part, highlight, color);
-                    ModelManager.requestSaveActiveModel();
+                    ModelManager.markDraftChanged();
                 });
         picker.setAutomaticColor(() -> BodyPalette.hex(ManePalette.automatic(ManePalette.base(config, part), highlight)));
         picker.setLocked(ManePalette.stopLocked(config, part, highlight));
         picker.setOnLockChanged(locked -> {
             ManePalette.setStopLocked(config, part, highlight, locked);
-            ModelManager.saveActiveModel();
+            ModelManager.markDraftChanged();
             context.refreshKeepingScroll();
         });
         list.addWidget(picker, SettingsList.Alignment.RIGHT);

@@ -6,6 +6,7 @@ import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.cache.object.GeoCube;
 import top.elysianherd.magicaland.client.animation.ClientReactions;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
+import top.elysianherd.magicaland.client.animation.BoatPose;
 import top.elysianherd.magicaland.client.animation.MinecartMotion;
 import top.elysianherd.magicaland.client.animation.SleepMotion;
 
@@ -85,6 +86,23 @@ final class PonyFacePose implements AutoCloseable {
 
     boolean jumpEyes(String styleId, String mode) {
         return mode != null && modelEyes(eyeStyle(styleId), mode, JUMP_EYES);
+    }
+
+    boolean boatEyes(String styleId, BoatPose.Details pose, boolean automatic) {
+        if (pose == null) return false;
+        if (!automatic) return true;
+        if ("half".equals(pose.eyes())) return jumpEyes(styleId, "half");
+        var style = eyeStyle(styleId);
+        expression(style, pose.eyes());
+        if ("normal".equals(pose.eyes())) {
+            var left = bones.get(style.bones().get("left_pupil"));
+            var right = bones.get(style.bones().get("right_pupil"));
+            if (left != null && right != null) {
+                movePupil(left, pose.leftX(), pose.leftY(), 1);
+                movePupil(right, pose.rightX(), pose.rightY(), 1);
+            }
+        }
+        return true;
     }
 
     boolean minecartEyes(String styleId, MinecartMotion.Frame frame, boolean automatic) {
@@ -191,6 +209,24 @@ final class PonyFacePose implements AutoCloseable {
 
     GeoBone pupil(String styleId, boolean left) {
         return bones.get(eyeStyle(styleId).bones().get(left ? "left_pupil" : "right_pupil"));
+    }
+
+    void guardEyes(String styleId, ShieldPose guard) {
+        if (guard.blink) {
+            expression(eyeStyle(styleId), "closed");
+            return;
+        }
+        String mode = guard.weight < .72 ? "half" : "squint";
+        if (guard.weight < .1 || !jumpEyes(styleId, mode)) {
+            gaze(styleId, (float) -guard.gaze, .04f);
+            return;
+        }
+        for (boolean left : new boolean[] {true, false}) {
+            GeoBone eye = pupil(styleId, left);
+            float sign = left ? 1 : -1;
+            float outward = (float) (-sign * guard.gaze - .034 * guard.weight);
+            movePupil(eye, sign * Math.max(-INWARD_LIMIT, outward), 0, 1);
+        }
     }
 
     void lookBack(String styleId, float offset) {

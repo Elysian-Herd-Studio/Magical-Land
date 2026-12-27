@@ -4,6 +4,8 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
+import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -75,6 +77,10 @@ public class NetworkHandler {
         PayloadTypeRegistry.playS2C().register(FoodReaction.Payload.ID, FoodReaction.Payload.CODEC);
         ServerGaze.register();
         ServerEmotes.register();
+        EntityTrackingEvents.START_TRACKING.register((entity, observer) -> {
+            if (entity instanceof ServerPlayerEntity owner) FoodReaction.startTracking(observer, owner);
+        });
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, from, to) -> FoodReaction.syncActive(player));
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             for (UUID uuid : modelUpdates.pendingPlayers()) applyPendingModel(server, uuid);
@@ -96,12 +102,14 @@ public class NetworkHandler {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             JsonObject handshake = new JsonObject();
             handshake.addProperty("type", "handshake");
+            handshake.addProperty("food_effects", true);
             handshake.addProperty("gaze_version", 1);
             handshake.addProperty(HoofStepProtocol.CAPABILITY,
                     HoofStepProtocol.VERSION);
             send(handler.getPlayer(), GSON.toJson(handshake));
             sendAppearanceSnapshot(handler.getPlayer());
             ServerEmotes.sendSnapshot(handler.getPlayer());
+            FoodReaction.syncActive(handler.getPlayer());
         });
 
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
@@ -236,19 +244,16 @@ public class NetworkHandler {
         String modelData = update.modelData();
         String previous = playerModels.put(uuid, modelData);
         if (modelData.equals(previous)) return;
+        if (previous == null) FoodReaction.syncActive(player);
 
         JsonObject broadcast = new JsonObject();
         broadcast.addProperty("type", "model_update");
         broadcast.addProperty("uuid", uuid.toString());
         broadcast.addProperty("data", modelData);
-        if (update.transformation()) {
-            JsonObject request = new JsonObject();
-            request.addProperty("transform", true);
-            if (TransformationMessage.mayBroadcast(request, previous, modelData,
-                    lastTransformations.get(uuid), now)) {
-                lastTransformations.put(uuid, now);
-                broadcast.addProperty("transform", true);
-            }
+        if (TransformationMessage.mayBroadcast(update.transformation(), previous, modelData,
+                lastTransformations.get(uuid), now)) {
+            lastTransformations.put(uuid, now);
+            broadcast.addProperty("transform", true);
         }
         String broadcastJson = GSON.toJson(broadcast);
         for (ServerPlayerEntity other : server.getPlayerManager().getPlayerList()) {
@@ -268,10 +273,11 @@ public class NetworkHandler {
                 ignored -> new ConcurrentHashMap<>());
         String previous = animations.put(update.controller(), update.animation());
         if (update.animation().equals(previous)) return;
-        for (ServerPlayerEntity other : server.getPlayerManager().getPlayerList()) {
-            if (!other.getUuid().equals(uuid)) {
-                sendAnimationState(other, uuid, update.controller(), update.animation());
-            }
+        var players = server.getPlayerManager().getPlayerList();
+        if (players.size() < 2) return;
+        String json = animationStateJson(uuid, update.controller(), update.animation());
+        for (ServerPlayerEntity other : players) {
+            if (!other.getUuid().equals(uuid)) send(other, json);
         }
     }
 
@@ -308,15 +314,15 @@ public class NetworkHandler {
                 String clip = animation.getValue();
                 var air = AirAction.of(clip);
                 boolean finished = SprintBrake.CLIPS.contains(clip) || air != null && air.grounded();
-                sendAnimationState(player, entry.getKey(), animation.getKey(), finished ? "idle" : clip);
+                send(player, animationStateJson(entry.getKey(), animation.getKey(), finished ? "idle" : clip));
             }
         }
     }
 
-    private static void sendAnimationState(ServerPlayerEntity player, UUID uuid, String controller, String animation) {
+    private static String animationStateJson(UUID uuid, String controller, String animation) {
         JsonObject message = animationMessage(controller, animation);
         message.addProperty("uuid", uuid.toString());
-        send(player, GSON.toJson(message));
+        return GSON.toJson(message);
     }
 
     private static void send(ServerPlayerEntity player, String json) {

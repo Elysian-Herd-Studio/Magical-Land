@@ -9,6 +9,7 @@ import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.animation.state.BoneSnapshot;
 import software.bernie.geckolib.cache.object.GeoBone;
+import top.elysianherd.magicaland.client.api.AppearanceAnatomy;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 
 /** 仅主动作使用连续的局部时钟；Gecko 的直接倍率会重新缩放已播放时间。 */
@@ -150,8 +151,9 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
             processingSnapshots = previousSnapshots;
         }
         if (previous != null && currentAnimation != null && previous != currentAnimation.animation()
-                && ("minecart".equals(previous.name()) || previous.name().startsWith("sleep")
-                && !currentAnimation.animation().name().startsWith("sleep")))
+                && ("minecart".equals(previous.name()) || BoatMotion.riding(previous.name())
+                || (SeatMotion.isSeat(previous.name()) && !SeatMotion.isSeat(currentAnimation.animation().name()))
+                || (previous.name().startsWith("sleep") && !currentAnimation.animation().name().startsWith("sleep"))))
             PonyGaitTurn.releaseUnused(previous, boneAnimationQueues);
         if (motion != null && animationState == State.RUNNING && currentAnimation != null
                 && motion.action.equals(currentAnimation.animation().name()) && Double.isFinite(motion.phase(state.getPartialTick()))) {
@@ -175,7 +177,16 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
             if (wasRunning) brakeStart = PonyGaitTurn.captureBrake(snapshots);
             if (brakeStart != null) turn.blendBrake(brakeStart, currentAnimation.animation(), brakeTime, boneAnimationQueues);
         } else brakeStart = null;
-        if (currentAnimation != null && "minecart".equals(currentAnimation.animation().name())
+        if (currentAnimation != null && BoatMotion.riding(currentAnimation.animation().name())
+                && animatable instanceof GeckoPlayerAnimatable rider && rider.boatFrame() != null) {
+            var player = rider.getPlayer();
+            float partial = state.getPartialTick();
+            var config = rider.boatFrame().raft() ? AppearanceAnatomy.forPlayer(player) : null;
+            rider.setBoatDetails(BoatPose.apply(rider.boatFrame(), config != null && config.tailMirrored,
+                    net.minecraft.util.math.MathHelper.lerpAngleDegrees(partial, player.prevHeadYaw, player.headYaw),
+                    net.minecraft.util.math.MathHelper.lerp(partial, player.prevPitch, player.getPitch()),
+                    name -> model.getAnimation(animatable, name), boneAnimationQueues));
+        } else if (currentAnimation != null && "minecart".equals(currentAnimation.animation().name())
                 && animatable instanceof GeckoPlayerAnimatable rider && rider.minecartFrame() != null) {
             var player = rider.getPlayer();
             float partial = state.getPartialTick();

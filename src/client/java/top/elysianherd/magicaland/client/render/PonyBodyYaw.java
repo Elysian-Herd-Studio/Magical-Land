@@ -91,7 +91,8 @@ public final class PonyBodyYaw {
             if (worldPose() && rider instanceof AbstractClientPlayerEntity player) {
                 var follow = FOLLOW.get(player);
                 if (follow != null && follow.last == player.age) own += follow.sample(partialTick);
-                return EmoteClient.bodyYaw(player, partialTick, PonyDirectionalGait.bodyYaw(player, partialTick, own));
+                float gait = PonyDirectionalGait.bodyYaw(player, partialTick, own);
+                return EmoteClient.bodyYaw(player, partialTick, ShieldMotion.yaw(player, partialTick, gait));
             }
             return own;
         }

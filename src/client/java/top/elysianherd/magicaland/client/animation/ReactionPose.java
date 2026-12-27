@@ -52,7 +52,14 @@ final class ReactionPose {
         }
         if (sample.beat() != 0) {
             var impulse = PonyReactionPose.sample(clips.apply("food_hiccup"), sample.hiccup() * 20);
-            if (impulse != null) addHiccup(mixed, impulse, sample.strength() / .96f, idle && !hit);
+            if (impulse != null) addImpulse(mixed, impulse, sample.strength() / .96f, idle && !hit);
+        }
+        if (sample.shakeWeight() > 0) {
+            var shake = clips.apply("food_recover");
+            if (shake != null) {
+                var impulse = PonyReactionPose.sample(shake, sample.recovery() * shake.length());
+                addImpulse(mixed, impulse, sample.shakeWeight() * (idle ? .92f : .8f), false);
+            }
         }
         if (body != 0 && (body != 1 || legs != 1) || idle && !hit && (sample.beat() != 0 || sample.crossFade() > 0))
             feet.brace(base, target, mixed, legs, true);
@@ -77,7 +84,7 @@ final class ReactionPose {
         for (int i = 0; i < out.length; i++) out[i] = from[i] + weight * (to[i] - from[i]);
     }
 
-    private static void addHiccup(Map<String, float[]> pose, Map<String, float[]> impulse, float gain, boolean full) {
+    private static void addImpulse(Map<String, float[]> pose, Map<String, float[]> impulse, float gain, boolean full) {
         impulse.forEach((name, delta) -> {
             float[] p = pose.get(name);
             if (p == null || !full && !upper(name)) return;

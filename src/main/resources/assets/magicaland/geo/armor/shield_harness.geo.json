@@ -1,0 +1,107 @@
+{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.magicaland.armor.shield_harness",
+        "texture_width": 64,
+        "texture_height": 64,
+        "visible_bounds_width": 3,
+        "visible_bounds_height": 3.5,
+        "visible_bounds_offset": [0, 1.25, 0]
+      },
+      "bones": [
+        {
+          "name": "strap",
+          "pivot": [0, 0, 0],
+          "cubes": [
+            {
+              "origin": [-4.16, 10.8, -0.05],
+              "size": [8.32, 0.32, 1.74],
+              "uv": {
+                "north": {"uv": [47, 51], "uv_size": [8, 1]},
+                "south": {"uv": [47, 55], "uv_size": [8, 1]},
+                "west": {"uv": [1, 15], "uv_size": [1, 1]},
+                "east": {"uv": [1, 15], "uv_size": [1, 1]},
+                "up": {"uv": [47, 51], "uv_size": [8, 2]},
+                "down": {"uv": [47, 53], "uv_size": [8, -2]}
+              }
+            },
+            {
+              "origin": [-4.188, 10.9, -0.05],
+              "size": [0.234, 7.25, 1.74],
+              "uv": {
+                "north": {"uv": [1, 15], "uv_size": [1, 1]},
+                "south": {"uv": [0, 18], "uv_size": [1, 1]},
+                "west": {"uv": [47, 51], "uv_size": [8, 2], "uv_rotation": 90},
+                "east": {"uv": [47, 53], "uv_size": [8, -2], "uv_rotation": 90},
+                "up": {"uv": [0, 18], "uv_size": [1, 1]},
+                "down": {"uv": [1, 15], "uv_size": [1, 1]}
+              }
+            },
+            {
+              "origin": [3.954, 10.9, -0.05],
+              "size": [0.234, 7.25, 1.74],
+              "uv": {
+                "north": {"uv": [1, 15], "uv_size": [1, 1]},
+                "south": {"uv": [0, 18], "uv_size": [1, 1]},
+                "west": {"uv": [47, 51], "uv_size": [8, 2], "uv_rotation": 90},
+                "east": {"uv": [47, 53], "uv_size": [8, -2], "uv_rotation": 90},
+                "up": {"uv": [0, 18], "uv_size": [1, 1]},
+                "down": {"uv": [1, 15], "uv_size": [1, 1]}
+              }
+            },
+            {
+              "origin": [-4.18, 17.952, -0.05],
+              "size": [8.36, 0.274, 1.74],
+              "uv": {
+                "north": {"uv": [47, 51], "uv_size": [8, 1]},
+                "south": {"uv": [47, 55], "uv_size": [8, 1]},
+                "west": {"uv": [1, 15], "uv_size": [1, 1]},
+                "east": {"uv": [1, 15], "uv_size": [1, 1]},
+                "up": {"uv": [47, 51], "uv_size": [8, 2]},
+                "down": {"uv": [47, 53], "uv_size": [8, -2]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "pad",
+          "pivot": [0, 0, 0],
+          "cubes": [
+            {
+              "origin": [3.93, 13, -2.68],
+              "size": [0.43, 3.42, 5.01],
+              "uv": {
+                "north": {"uv": [0, 15], "uv_size": [1, 4]},
+                "south": {"uv": [0, 15], "uv_size": [1, 4]},
+                "west": {"uv": [0, 15], "uv_size": [5, 4]},
+                "east": {"uv": [5, 15], "uv_size": [-5, 4]},
+                "up": {"uv": [10, 6], "uv_size": [5, -1], "uv_rotation": 90},
+                "down": {"uv": [0, 19], "uv_size": [5, -1], "uv_rotation": 90}
+              }
+            }
+          ]
+        },
+        {
+          "name": "anchor",
+          "pivot": [0, 0, 0],
+          "cubes": [
+            {
+              "origin": [3.976, 12.5, 0.19],
+              "size": [2.03, 1.86, 2.24],
+              "uv": {
+                "north": {"uv": [0, 17], "uv_size": [2, 2]},
+                "south": {"uv": [2, 17], "uv_size": [-2, 2]},
+                "west": {"uv": [3, 12], "uv_size": [2, 2]},
+                "east": {"uv": [0, 17], "uv_size": [2, 2]},
+                "up": {"uv": [0, 15], "uv_size": [2, 2]},
+                "down": {"uv": [0, 17], "uv_size": [2, 2]}
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

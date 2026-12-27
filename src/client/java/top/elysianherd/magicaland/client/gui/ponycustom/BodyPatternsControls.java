@@ -30,6 +30,7 @@ final class BodyPatternsControls {
         list.addWidget(new SectionLabel(x, 0, width, 20, label("legs")), SettingsList.Alignment.RIGHT);
         list.addWidget(new Toggle(x, 0, width, 20, label("pairs"), c.hindLegsLinked, toggle -> {
             c.hindLegsLinked = toggle.getState();
+            CoatPatterns.syncLegs(c);
             reset();
             rebuild(context);
         }), SettingsList.Alignment.RIGHT);
@@ -52,6 +53,7 @@ final class BodyPatternsControls {
             list.addWidget(new Toggle(x, 0, width, 20, label("sides"), linked, toggle -> {
                 if (hind) c.hindSidesLinked = toggle.getState();
                 else c.frontSidesLinked = toggle.getState();
+                CoatPatterns.syncLegs(c);
                 right = false;
                 rebuild(context);
             }), SettingsList.Alignment.RIGHT);
@@ -72,14 +74,14 @@ final class BodyPatternsControls {
         ColorPicker upper = new ColorPicker(x, 0, width, 20, label("upper"), CoatPatterns.upper(c, leg), color -> {
             CoatPatterns.setUpper(c, leg, color, false);
             CoatPatterns.syncLegs(c);
-            ModelManager.requestSaveActiveModel();
+            ModelManager.markDraftChanged();
         });
         upper.setAutomaticColor(() -> c.bodyColor);
         upper.setLocked(CoatPatterns.followsBody(c, leg));
         upper.setOnLockChanged(locked -> {
             CoatPatterns.setUpper(c, leg, c.bodyColor, locked);
             CoatPatterns.syncLegs(c);
-            ModelManager.saveActiveModel();
+            ModelManager.markDraftChanged();
         });
         list.addWidget(upper, SettingsList.Alignment.RIGHT);
         addSlot(list, c, x, width, leg, -1, label("lower"), () -> CoatPatterns.upper(c, leg), false);
@@ -87,7 +89,7 @@ final class BodyPatternsControls {
     }
 
     private static void rebuild(PonyCustomPageContext context) {
-        ModelManager.saveActiveModel();
+        ModelManager.markDraftChanged();
         context.refreshKeepingScroll();
     }
 
@@ -131,7 +133,7 @@ final class BodyPatternsControls {
         var picker = new ColorPicker(x, 0, width, 20, title, value == null ? automatic.get() : value, color -> {
             colors[index] = color;
             if (leg >= 0) CoatPatterns.syncLegs(c);
-            ModelManager.requestSaveActiveModel();
+            ModelManager.markDraftChanged();
         });
         if (zone >= 0) {
             String pattern = leg < 0 ? c.coatPattern : c.limbPatterns[leg];
@@ -145,7 +147,7 @@ final class BodyPatternsControls {
         picker.setOnLockChanged(locked -> {
             colors[index] = locked ? null : automatic.get();
             if (leg >= 0) CoatPatterns.syncLegs(c);
-            ModelManager.saveActiveModel();
+            ModelManager.markDraftChanged();
         });
         list.addWidget(picker, SettingsList.Alignment.RIGHT);
     }
