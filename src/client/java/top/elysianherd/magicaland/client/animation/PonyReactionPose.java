@@ -6,6 +6,7 @@ import java.util.function.Function;
 import software.bernie.geckolib.core.animation.Animation;
 import software.bernie.geckolib.core.keyframe.BoneAnimationQueue;
 import top.elysianherd.magicaland.client.emote.EmoteMotion;
+import top.elysianherd.magicaland.emote.EmoteDefinitions;
 
 import static top.elysianherd.magicaland.client.emote.EmoteMotion.smooth;
 
@@ -16,10 +17,12 @@ final class PonyReactionPose {
                       Function<String, Animation> clip, Map<String, BoneAnimationQueue> queues) {
         double time = current.time();
         boolean mirror = "surprise_exit".equals(current.clip()) && release != null && release.look() > 4;
+        boolean early = "six_seven_exit".equals(current.clip()) && release != null && "six_seven".equals(release.clip());
         double span = switch (current.clip()) {
             case "curious_exit" -> 5;
             case "surprise_short" -> 9.4;
             case "surprise_exit" -> 3.44;
+            case "six_seven_exit", "six_seven_exit_right" -> early ? 8 : 4;
             default -> 0;
         };
         boolean starting = release != null && time < span;
@@ -48,6 +51,8 @@ final class PonyReactionPose {
             return;
         }
         double targetTime = starting && current.clip().equals("curious_exit") ? 5 : time;
+        // 起手被打断时直接收蹄，跳过收势中两个数字仍在摆动的部分。
+        if (starting && early) targetTime = span;
         var goal = pose(clip, current, targetTime);
         if (goal == null) return;
         if (mirror) {
@@ -59,7 +64,12 @@ final class PonyReactionPose {
             }
         }
         if (starting) {
-            var from = pose(clip, release, release.time());
+            double phase = release.time();
+            if ("six_seven_loop".equals(release.clip())) {
+                // 与收势的前四刻同步减速，保留松手时的惯性。
+                phase = (phase + time * (1 - .5 * time / span)) % EmoteDefinitions.SIX_SEVEN_LOOP;
+            }
+            var from = pose(clip, release, phase);
             if (from != null) {
                 var mixed = PonyGaitTurn.blend(from, goal, weight);
                 if (current.clip().equals("surprise_short")) {

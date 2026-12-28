@@ -39,6 +39,7 @@ public final class EmotePlayback {
         if (!releaseRequested) return false;
         long elapsed = tick - startedAt;
         if ("curious".equals(action)) return update(expression, "curious_out", tick);
+        if ("six_seven".equals(action)) return update(expression, "six_seven_out", tick);
         if (elapsed < 6 || elapsed >= 44 && elapsed < 62) return false;
         return update(expression, elapsed < 44 ? "surprise_quick" : "surprise_out", tick);
     }

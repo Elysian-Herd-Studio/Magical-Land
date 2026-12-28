@@ -14,6 +14,7 @@
     "shake": {"name": "摇头闭眼", "animation": "face.shake", "gaze": "locked"},
     "curious": {"name": "疑惑", "animation": "face.curious", "gaze": "locked"},
     "surprise": {"name": "惊讶", "animation": "face.surprise", "gaze": "locked"},
+    "six_seven": {"name": "67", "animation": "face.six_seven", "gaze": "locked"},
     "ballet": {"name": "芭蕾表情演出", "animation": "face.ballet", "gaze": "locked"}
   },
   "actions": {
@@ -46,6 +47,7 @@
     "shake": "shake",
     "curious": "curious",
     "surprise": "surprise",
+    "six_seven": "six_seven",
     "jump1": "neutral",
     "jump2": "neutral",
     "fall_transfer": {"expression": "fall_transition", "then_loop": "neutral"},

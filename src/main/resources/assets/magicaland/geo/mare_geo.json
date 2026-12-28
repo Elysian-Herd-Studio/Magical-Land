@@ -16,6 +16,16 @@
 					"pivot": [0, 0, 2]
 				},
 				{
+					"name": "Six",
+					"parent": "Root",
+					"pivot": [-12, 24, 0]
+				},
+				{
+					"name": "Seven",
+					"parent": "Root",
+					"pivot": [12, 24, 0]
+				},
+				{
 					"name": "Body",
 					"parent": "Root",
 					"pivot": [0, 14, 0],

@@ -16,7 +16,7 @@
 | [flight_aether](flight_aether.animation.json) | 独角兽的魔法托举、漂移、冲刺和落地 |
 | [flight_hoist](flight_hoist.animation.json) | 陆马的悬吊起飞、晃蹄、前飞、制动和落地 |
 | [swim](swim.animation.json) | 踩水、水中转向和快速游泳。溺水掉血时叠加[打嗝动作](reactions.animation.json)的上身轨道 |
-| [emotes](emotes.animation.json) | 招手、芭蕾、点头、摇头、疑惑和惊讶 |
+| [emotes](emotes.animation.json) | 招手、芭蕾、点头、摇头、疑惑、惊讶和 67。67 从 `six_seven` 进入 `six_seven_loop`，退出时按摆动方向选择左蹄先落地的 `six_seven_exit` 或右蹄先落地的 `six_seven_exit_right` |
 | [reactions](reactions.animation.json) | 四向普通和强力击退、河豚或腐肉引起的晃头、河豚中毒掉血时的打嗝，以及食物效果结束时的甩头 |
 | [common](common.animation.json) | 基础受击、骑乘和基础表情 |
 
