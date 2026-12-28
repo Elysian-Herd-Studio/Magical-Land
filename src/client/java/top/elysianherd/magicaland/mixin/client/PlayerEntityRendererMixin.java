@@ -21,6 +21,7 @@ import top.elysianherd.magicaland.client.render.*;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientBoat;
 import top.elysianherd.magicaland.client.animation.ClientMinecart;
+import top.elysianherd.magicaland.client.animation.ClientSwim;
 import top.elysianherd.magicaland.client.render.MinecartTransform;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.network.NetworkHandler;
@@ -174,7 +175,7 @@ public abstract class PlayerEntityRendererMixin
             float bodyYaw = PonyBodyYaw.sample(player, g);
             matrixStack.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Y.rotationDegrees(180.0F - bodyYaw));
 
-            if (!configToUse.showWings) {
+            if (!configToUse.showWings || ClientSwim.blocksFlight(player)) {
                 flightRolls.remove(player.getUuid());
             } else if (player.getAbilities().flying && player.isSprinting()) {
                 float yawDelta = net.minecraft.util.math.MathHelper
