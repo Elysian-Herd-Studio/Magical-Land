@@ -7,6 +7,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.cache.object.GeoQuad;
 import top.elysianherd.magicaland.client.emote.EmoteClient;
 import top.elysianherd.magicaland.client.emote.EmoteSymbol;
@@ -39,6 +40,22 @@ final class PonyEmoteMark {
         if (!question) scale *= fade((time - 1.48) / .31);
         if (exiting) scale *= fade(elapsed / (question ? .122 : .15));
         return scale > .005 ? new PonyEmoteMark(question, exiting ? time + elapsed : time, scale) : null;
+    }
+
+    // 数字位置和弹跳由骨骼驱动，字面朝向观察者，绕中心缩放。
+    static void drawDigit(GeoBone bone, Matrix4f parent, MultiBufferSource buffers) {
+        if (bone.getScaleX() <= .005f) return;
+        var glyph = "Six".equals(bone.getName()) ? EmoteSymbol.SIX : EmoteSymbol.SEVEN;
+        var view = new Matrix4f(RenderSystem.getModelViewMatrix());
+        var point = parent.transformPosition(new Vector3f(
+                (bone.getPivotX() - bone.getPosX()) / 16, (bone.getPivotY() + bone.getPosY()) / 16,
+                (bone.getPivotZ() + bone.getPosZ()) / 16));
+        view.transformPosition(point);
+        if (point.z >= -.1f) return;
+        float unit = .752f * bone.getScaleX() * parent.getScale(new Vector3f()).y / 16;
+        var matrix = view.invert().translate(point).rotateZ(bone.getRotZ()).scale(unit)
+                .translate(-.145f, .235f - glyph.height() * .5f, 0);
+        glyph.draw(buffers.getBuffer(RenderType.textBackground()), matrix, true);
     }
 
     private static double clamp(double t) { return Math.max(0, Math.min(1, t)); }

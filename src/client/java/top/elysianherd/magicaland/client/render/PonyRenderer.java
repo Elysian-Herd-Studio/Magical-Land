@@ -282,6 +282,13 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         // 保留魔法吃喝的嘴部挂点，跳过头部子骨骼和光效。
         if (view != PonyRenderView.NORMAL && bone.getParent() != null && "Head".equals(bone.getParent().getName())) return;
         if (ManeDye.retiredOverlay(bone.getName())) return;
+        if ("Six".equals(bone.getName()) || "Seven".equals(bone.getName())) {
+            if (!isReRender && !bone.isHidden() && view == PonyRenderView.NORMAL
+                    && bodyVisibility == PonyVisibility.VISIBLE && worldFlightRender()
+                    && EmoteClient.action(animatable.getPlayer()).startsWith("six_seven"))
+                PonyEmoteMark.drawDigit(bone, poseStack.last().pose(), bufferSource);
+            return;
+        }
         if (hidePaintMane && ManePalette.partForBone(bone.getName()) != null) return;
         if (hidePaintWings && bone.getName().contains("Wing")) return;
         if (shields != null && heldItems.canGuard() && !isReRender && bodyVisibility == PonyVisibility.VISIBLE

@@ -146,7 +146,8 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             .collect(Collectors.toUnmodifiableMap(id -> id, Emote::create));
     private static final Map<String, Emote> REACTIONS = java.util.stream.Stream.of(
             "curious", "curious_loop", "curious_left", "curious_right", "curious_exit",
-            "surprise", "surprise_loop", "surprise_exit", "surprise_short")
+            "surprise", "surprise_loop", "surprise_exit", "surprise_short",
+            "six_seven", "six_seven_loop", "six_seven_exit", "six_seven_exit_right")
             .collect(Collectors.toUnmodifiableMap(id -> id, Emote::loop));
     private static final RawAnimation EMOTE_PUPILS = RawAnimation.begin().thenLoop(PonyEmoteAnimations.PUPIL_TRACK);
     private static final RawAnimation EMOTE_OPEN_EYES = RawAnimation.begin().thenLoop(PonyEmoteAnimations.OPEN_EYES);
@@ -487,6 +488,16 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         if (motion == null) return PlayState.STOP;
         float partial = state.getPartialTick();
         var frame = motion.frame(action, EmoteClient.elapsedTicks(player, partial), partial);
+        if ("six_seven_out".equals(action)) {
+            var release = motion.release();
+            if (release == null || "six_seven".equals(release.clip()) && release.time() < 12) {
+                // 没坐稳就取消时沿原动作退回站姿。
+                double at = release == null ? 0 : Math.max(0, release.time() - frame.time());
+                frame = new EmoteMotion.Frame("six_seven", at, 0, 1);
+            } else if (face && "six_seven".equals(release.clip()) && release.time() < 45 && frame.time() < 8) {
+                frame = new EmoteMotion.Frame("six_seven_exit", 8, 0, 1);
+            }
+        }
         var pair = REACTIONS.get(frame.clip());
         var controller = state.getController();
         if (!face) {
