@@ -23,11 +23,13 @@ import top.elysianherd.magicaland.client.animation.PonyGroundGait;
 import top.elysianherd.magicaland.client.animation.PonyJumpAnimation;
 import top.elysianherd.magicaland.animation.AirAction;
 import top.elysianherd.magicaland.animation.SprintBrake;
+import top.elysianherd.magicaland.client.animation.ClientAetherFlight;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.ClientReactions;
 import top.elysianherd.magicaland.client.animation.ClientSleep;
 import top.elysianherd.magicaland.client.animation.ClientSwim;
+import top.elysianherd.magicaland.client.animation.ClientWingFlight;
 import top.elysianherd.magicaland.client.animation.BoatMotion;
 import top.elysianherd.magicaland.client.animation.BoatPose;
 import top.elysianherd.magicaland.client.animation.MinecartMotion;
@@ -65,6 +67,9 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     private final PonyIdleSchedule blinks = PonyIdleSchedule.blinks();
     private final PonyIdleSchedule swishes = PonyIdleSchedule.swishes();
 
+    private static final RawAnimation HOIST = RawAnimation.begin().thenLoop("hoist_sway");
+    private static final RawAnimation AETHER = RawAnimation.begin().thenLoop("aether_hover");
+    private static final RawAnimation WING_FLIGHT = RawAnimation.begin().thenLoop("wing_hover");
     private static final RawAnimation FLY_ANIM = RawAnimation.begin().thenLoop("fly");
     private static final RawAnimation ELYTRA_FLY_ANIM = RawAnimation.begin().thenLoop("elytra_fly");
     private static final RawAnimation TREAD = RawAnimation.begin().thenLoop("lake_rest");
@@ -168,12 +173,16 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     public boolean worldSoundPass() { return worldSoundPass; }
     public void setWorldSoundPass(boolean enabled) { worldSoundPass = enabled; }
 
+    private boolean aether() {
+        return worldSoundPass && player != null && ClientAetherFlight.active(player) && !isPlayingEmote();
+    }
+
     private boolean swimming() {
         return worldSoundPass && player != null && ClientSwim.active(player) && !isPlayingEmote();
     }
 
     public boolean allowsAutomaticGaze() {
-        if (seatFrame != null || boatFrame != null || swimming()) return false;
+        if (seatFrame != null || boatFrame != null || aether() || swimming()) return false;
         if (player == null || isPlayingEmote() || brakeClip != null || AirAction.of(mainAnimationName) != null) return false;
         String expression = EmoteClient.expression(player);
         if (!"auto".equals(expression)) {
@@ -190,7 +199,8 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             healthEars.reset();
             return;
         }
-        boolean override = swimming() || player.isInSneakingPose() || player.isSneaking()
+        boolean override = aether() || swimming() || PonyFlightVisuals.isFlightAction(mainAnimationName) && ClientWingFlight.active(player)
+                || player.isInSneakingPose() || player.isSneaking()
                 || seatFrame != null || boatFrame != null || PonyHealthEars.authored(mainAnimationName) || isPlayingEmote() || brakeClip != null;
         healthEars.apply(bone, player.getHealth(), player.getMaxHealth(), override || ClientReactions.active(player)
                         || player.isSleeping() || ClientSleep.waking(player),
@@ -208,6 +218,8 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
 
     private String effectiveExpressionAction() {
         String action = mainAnimationName == null ? "idle" : mainAnimationName;
+        if (PonyFlightVisuals.isFlightAction(action) && ClientWingFlight.active(player))
+            return ClientWingFlight.dashing(player) ? "elytra_fly" : "fly";
         if ("minecart".equals(action)) return "boat";
         if (PonyDirectionalGait.sneaking(action)) return "sneak";
         if ("walk_left".equals(action) || "walk_right".equals(action)) return "walk";
@@ -239,7 +251,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             blinks.reset();
             return state.setAndContinue(EMOTE_PUPILS);
         }
-        if (AirAction.of(mainAnimationName) != null && "auto".equals(EmoteClient.expression(player))) {
+        if (aether() || AirAction.of(mainAnimationName) != null && "auto".equals(EmoteClient.expression(player))) {
             blinks.reset();
             return state.setAndContinue(EMOTE_OPEN_EYES);
         }
@@ -269,6 +281,12 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             var swim = ClientSwim.frame(player, state.getPartialTick());
             String expression = swim.blink() ? "closed" : "neutral";
             expressionAction = "swim:" + expression;
+            return state.setAndContinue(PonyExpressions.forExpression(expression));
+        }
+        if (aether() && "auto".equals(manual)) {
+            var flight = ClientAetherFlight.frame(player, state.getPartialTick());
+            String expression = flight.blink() ? "closed" : "neutral";
+            expressionAction = "aether:" + expression;
             return state.setAndContinue(PonyExpressions.forExpression(expression));
         }
         String action = effectiveExpressionAction();
@@ -383,6 +401,15 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             main.transitionLength(0);
             main.setAnimation(TREAD);
             main.swim(ClientSwim.frame(player, state.getPartialTick()), "auto".equals(EmoteClient.expression(player)));
+            return PlayState.CONTINUE;
+        }
+
+        if (aether() && state.getController() instanceof PonySneakController<?> main) {
+            setMainAnimation("fly");
+            main.transitionLength(0);
+            var flight = ClientAetherFlight.frame(player, state.getPartialTick());
+            main.setAnimation(flight.hoisted() ? HOIST : AETHER);
+            main.aether(flight);
             return PlayState.CONTINUE;
         }
 
@@ -522,6 +549,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     }
 
     private RawAnimation flightAnimation(String action) {
+        if (worldSoundPass && ClientWingFlight.active(player)) return WING_FLIGHT;
         var config = PonyFlightVisuals.config(player);
         return PonyFlightAnimations.select(config != null && !config.showWings && PonyFlightVisuals.eligible(player),
                 "elytra_fly".equals(action) ? ELYTRA_FLY_ANIM : FLY_ANIM);
@@ -540,6 +568,12 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
                 locomotion.seekAnimation(landing.phase(state.getPartialTick()));
                 return;
             }
+        }
+        if (animation == WING_FLIGHT && controller instanceof PonySneakController<?> locomotion) {
+            locomotion.transitionLength(0);
+            locomotion.setAnimation(animation);
+            locomotion.flight(ClientWingFlight.frame(player, state.getPartialTick()));
+            return;
         }
         if (animation == RUN_ANIM && controller instanceof PonySneakController<?> locomotion) {
             double resume = ClientAirMotion.resumeRun(player);

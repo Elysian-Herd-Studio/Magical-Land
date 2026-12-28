@@ -36,9 +36,7 @@ public final class PonyActions {
             if (vehicle instanceof BoatEntity || vehicle instanceof AbstractMinecartEntity) return "boat";
             if (vehicle instanceof AbstractHorseEntity) return "ride";
         }
-        var config = PonyFlightVisuals.config(player);
-        boolean authoredFlight = player.getAbilities().flying && !ClientSwim.blocksFlight(player) && (config == null || config.showWings);
-        if (authoredFlight || PonyFlightVisuals.flying(player))
+        if (PonyFlightVisuals.flying(player))
             return PonyFlightVisuals.sprinting(player) ? "elytra_fly" : "fly";
         return PonyDirectionalGait.select(player);
     }
@@ -80,7 +78,8 @@ public final class PonyActions {
                 && !ClientReactions.active(player) && !player.isSleeping() && !ClientSleep.waking(player)
                 && !player.hasVehicle() && player.isOnGround() && !player.isSneaking() && !player.isSprinting()
                 && player.forwardSpeed == 0 && player.sidewaysSpeed == 0 && EmoteClient.action(player).isEmpty()
-                && !ClientSwim.active(player) && !player.getAbilities().flying && !PonyFlightVisuals.flying(player)
+                && !ClientAetherFlight.active(player) && !ClientSwim.active(player)
+                && !player.getAbilities().flying && !PonyFlightVisuals.flying(player)
                 && ClientAirMotion.clip(player) == null && ClientBrake.clip(player) == null;
     }
 }

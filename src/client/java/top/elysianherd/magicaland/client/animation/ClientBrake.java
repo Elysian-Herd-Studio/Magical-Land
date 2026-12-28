@@ -76,6 +76,7 @@ public final class ClientBrake {
         return PonyFlightVisuals.eligible(player) && player.isOnGround() && !player.getAbilities().flying
                 && !player.isInLava() && !player.isSwimming() && !player.isClimbing()
                 && !player.isSneaking() && !player.isInSneakingPose() && !PonyFlightVisuals.flying(player)
+                && !ClientAetherFlight.active(player)
                 && player.squaredDistanceTo(player.prevX, player.prevY, player.prevZ) < 4;
     }
 

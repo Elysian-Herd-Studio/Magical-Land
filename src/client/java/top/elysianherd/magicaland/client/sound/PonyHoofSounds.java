@@ -27,11 +27,13 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import top.elysianherd.magicaland.animation.AirAction;
 import top.elysianherd.magicaland.client.animation.PonyActions;
+import top.elysianherd.magicaland.client.animation.ClientAetherFlight;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.animation.PonySneakController;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
+import top.elysianherd.magicaland.client.animation.WinglessFrame;
 import top.elysianherd.magicaland.client.api.AppearanceAnatomy;
 import top.elysianherd.magicaland.client.config.Config;
 import top.elysianherd.magicaland.client.config.ModelManager;
@@ -110,6 +112,8 @@ public final class PonyHoofSounds {
         }
         if (client.isPaused()) return;
         Vec3d listener = client.gameRenderer.getCamera().getPos();
+        boolean audible = client.options.getSoundVolume(SoundCategory.MASTER) > 0
+                && client.options.getSoundVolume(SoundCategory.PLAYERS) > 0;
         Set<UUID> present = new HashSet<>();
         for (AbstractClientPlayerEntity player : client.world.getPlayers()) {
             if (!shouldReplace(player) || player.isSilent() || player.squaredDistanceTo(listener) > 20 * 20) continue;
@@ -119,6 +123,14 @@ public final class PonyHoofSounds {
             if (track == null || track.player != player) {
                 track = new Track(player);
                 TRACKS.put(id, track);
+            }
+            var flight = ClientAetherFlight.frame(player, 0);
+            if (flight != null && flight.landing()) {
+                track.position = player.getPos();
+                track.cadence.reset();
+                int pair = track.landingContact(flight);
+                if (pair != 0 && player.isOnGround() && audible) play(client, player, pair, true, .38f);
+                continue;
             }
             String action = PonyActions.forHooves(player);
             double rate = PonySneakController.speed(action, player.limbAnimator.getSpeed(), player);
@@ -153,8 +165,7 @@ public final class PonyHoofSounds {
             track.position = player.getPos();
             // 停住、顶墙或传送都不补播积压的落蹄声。
             var impacts = track.cadence.updateAtRate(action, player.age, rate, player.isOnGround(), moving, phase);
-            if (client.options.getSoundVolume(SoundCategory.MASTER) <= 0
-                    || client.options.getSoundVolume(SoundCategory.PLAYERS) <= 0) continue;
+            if (!audible) continue;
             int guard = ShieldMotion.hoofContacts(player);
             if (guard >= 0) {
                 if (guard != 0) play(client, player, guard, false, .58f);
@@ -205,10 +216,24 @@ public final class PonyHoofSounds {
         Vec3d position;
         String observedAction;
         double observedTick = Double.NEGATIVE_INFINITY, observedPhase;
+        int landingStart = Integer.MIN_VALUE;
+        double landingTime;
 
         Track(AbstractClientPlayerEntity player) {
             this.player = player;
             position = player.getPos();
+        }
+
+        int landingContact(WinglessFrame flight) {
+            double time = flight.time();
+            double from = flight.start() == landingStart ? landingTime : time - 1;
+            landingStart = flight.start();
+            landingTime = time;
+            if (from < flight.hindContact() && time >= flight.hindContact())
+                return PonyHoofCadence.LEFT_HIND | PonyHoofCadence.RIGHT_HIND;
+            if (from < flight.frontContact() && time >= flight.frontContact())
+                return PonyHoofCadence.LEFT_FRONT | PonyHoofCadence.RIGHT_FRONT;
+            return 0;
         }
     }
 }

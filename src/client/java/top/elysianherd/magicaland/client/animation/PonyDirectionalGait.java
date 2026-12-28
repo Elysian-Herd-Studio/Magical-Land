@@ -61,6 +61,17 @@ public final class PonyDirectionalGait {
                     MOTIONS.remove(player);
                     m = null;
                 }
+                if (ClientWingFlight.active(player) || ClientAetherFlight.active(player)) {
+                    var wing = ClientWingFlight.frame(player, 1);
+                    float yaw = wing != null ? wing.yaw() : ClientAetherFlight.frame(player, 1).yaw();
+                    if (m == null || !m.flying) {
+                        m = new Motion();
+                        MOTIONS.put(player, m);
+                    }
+                    m.hold(player.age, yaw);
+                    m.flying = true;
+                    continue;
+                }
                 float impact = ClientReactions.knockbackYaw(player);
                 if (Float.isFinite(impact) && !PonyFlightVisuals.flying(player)) {
                     // 击退位移会扭转原版躯干。沿用受击前的朝向，落地后接回静立或下一步。
@@ -75,7 +86,7 @@ public final class PonyDirectionalGait {
                     continue;
                 }
                 var air = ClientAirMotion.timeline(player);
-                if (player.getAbilities().flying || PonyFlightVisuals.flying(player) || !player.isOnGround() && air == null) {
+                if (PonyFlightVisuals.flying(player) || !player.isOnGround() && air == null) {
                     MOTIONS.remove(player);
                     continue;
                 }
@@ -93,6 +104,7 @@ public final class PonyDirectionalGait {
                 boolean inAir = air != null && air.contact() != null && !attacked;
                 if (!moving(action) && m == null && !inAir) continue;
                 if (m != null && Float.isFinite(m.heldYaw)) {
+                    m.flying = false;
                     if ((m.fromEmote || inAir) && "idle".equals(action) && dx * dx + dz * dz < 1e-6
                             && player.hurtTime == 0 && !player.isSneaking()
                             && !player.isUsingItem() && !player.handSwinging) {
@@ -145,6 +157,13 @@ public final class PonyDirectionalGait {
         return p.age == m.age + 1 && p.squaredDistanceTo(p.prevX, p.prevY, p.prevZ) < 64;
     }
 
+    // 飞行在步态更新前读取上一刻的身体朝向。
+    static float previousYaw(AbstractClientPlayerEntity player) {
+        var m = MOTIONS.get(player);
+        return m != null && continuous(player, m)
+                ? m.yaw(1, player.prevHeadYaw, player.prevBodyYaw) : player.prevBodyYaw;
+    }
+
     public static LandingStride landing(AbstractClientPlayerEntity player) {
         var m = MOTIONS.get(player);
         return m == null || m.age != player.age ? null : m.landing;
@@ -160,7 +179,7 @@ public final class PonyDirectionalGait {
 
     public static boolean holdingOrTurning(AbstractClientPlayerEntity player) {
         var m = MOTIONS.get(player);
-        return m != null && m.age == player.age && (Float.isFinite(m.heldYaw) || m.progress(0) < 1);
+        return m != null && !m.flying && m.age == player.age && (Float.isFinite(m.heldYaw) || m.progress(0) < 1);
     }
 
     public static float bodyYaw(AbstractClientPlayerEntity player, float partial, float vanilla) {
@@ -199,7 +218,7 @@ public final class PonyDirectionalGait {
     static final class Motion {
         int age, started, changed;
         String action, previous;
-        boolean fromEmote;
+        boolean flying, fromEmote;
         LandingStride landing;
         float heldYaw = Float.NaN;
         float startYaw, targetYaw, stoppedHead, duration = 5;

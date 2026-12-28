@@ -19,6 +19,10 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
     private final PonyLandingPose landingPose = new PonyLandingPose();
     private final ReactionPose reactionPose = new ReactionPose();
     private final WakePose wakePose = new WakePose();
+    private final WingFlightPose wingPose = new WingFlightPose();
+    private WingFlightMotion.Frame flight;
+    private final AetherPose aetherPose = new AetherPose();
+    private WinglessFrame aether;
     private final SwimPose swimPose = new SwimPose();
     private SwimMotion.Frame swim;
     private boolean automaticEyes;
@@ -70,6 +74,10 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
         setPlaybackSpeed(1);
         seekAnimation(motion.phase(partial));
     }
+
+    public void flight(WingFlightMotion.Frame frame) { flight = frame; }
+
+    public void aether(WinglessFrame frame) { aether = frame; }
 
     public void swim(SwimMotion.Frame frame, boolean automatic) {
         swim = frame;
@@ -129,6 +137,8 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
     public void process(CoreGeoModel<T> model, AnimationState<T> state, Map<String, CoreGeoBone> bones,
                         Map<String, BoneSnapshot> snapshots, double tick, boolean crashOnMissingBone) {
         motion = null;
+        flight = null;
+        aether = null;
         swim = null;
         air = null;
         landing = null;
@@ -186,6 +196,13 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
             if (wasRunning) brakeStart = PonyGaitTurn.captureBrake(snapshots);
             if (brakeStart != null) turn.blendBrake(brakeStart, currentAnimation.animation(), brakeTime, boneAnimationQueues);
         } else brakeStart = null;
+        if (flight != null && currentAnimation != null && "wing_hover".equals(currentAnimation.animation().name())) {
+            wingPose.apply(flight, name -> model.getAnimation(animatable, name), snapshots, boneAnimationQueues);
+        } else wingPose.reset();
+        if (aether != null && currentAnimation != null
+                && (aether.hoisted() ? "hoist_sway" : "aether_hover").equals(currentAnimation.animation().name())) {
+            aetherPose.apply(aether, name -> model.getAnimation(animatable, name), snapshots, boneAnimationQueues);
+        } else aetherPose.release(air, currentAnimation == null ? null : currentAnimation.animation(), tick, boneAnimationQueues);
         if (swim != null && currentAnimation != null && "lake_rest".equals(currentAnimation.animation().name())) {
             swimPose.apply(swim, automaticEyes, tick, name -> model.getAnimation(animatable, name), snapshots, boneAnimationQueues);
         } else swimPose.leave(air, currentAnimation == null ? null : currentAnimation.animation(), tick, boneAnimationQueues);

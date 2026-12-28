@@ -18,10 +18,11 @@ import top.elysianherd.magicaland.client.config.ModelManager;
 import top.elysianherd.magicaland.client.model.GeckoPlayerAnimatable;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 import top.elysianherd.magicaland.client.render.*;
-import top.elysianherd.magicaland.client.animation.ClientAirMotion;
+import top.elysianherd.magicaland.client.animation.ClientAetherFlight;
 import top.elysianherd.magicaland.client.animation.ClientBoat;
 import top.elysianherd.magicaland.client.animation.ClientMinecart;
 import top.elysianherd.magicaland.client.animation.ClientSwim;
+import top.elysianherd.magicaland.client.animation.ClientWingFlight;
 import top.elysianherd.magicaland.client.render.MinecartTransform;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.network.NetworkHandler;
@@ -143,17 +144,20 @@ public abstract class PlayerEntityRendererMixin
         var boatFrame = worldPose && !sleeping && player.isAlive() && player.getVehicle() instanceof net.minecraft.entity.vehicle.BoatEntity
                 ? ClientBoat.frame(player, g) : null;
         boolean onBoard = cart != null || boatFrame != null;
+        var view = worldPose ? PonyRenderView.world(client, player) : PonyRenderView.NORMAL;
         // 原版玩家渲染先下移两像素，小马的蹲姿已在动作中完成。
-        if (worldPose && !sleeping && !onBoard) {
-            double offset = ClientAirMotion.visualY(player, g) + (player.isInSneakingPose() ? .125 : 0);
-            if (offset != 0) matrixStack.translate(0, offset, 0);
+        if (worldPose && !sleeping && !onBoard && player.isInSneakingPose())
+            matrixStack.translate(0, .125, 0);
+        if (worldPose && !sleeping && !onBoard && !ponyAnimatable.isPlayingEmote()) {
+            boolean firstPerson = view != PonyRenderView.NORMAL;
+            if (configToUse.showWings) ClientWingFlight.translate(matrixStack, player, g, firstPerson);
+            else ClientAetherFlight.translate(matrixStack, player, g, firstPerson);
         }
 
         org.joml.Matrix4f gazeFrame = new org.joml.Matrix4f(matrixStack.peek().getPositionMatrix());
 
         var wingPose = sleeping || onBoard || ponyAnimatable.isPlayingEmote() ? null : PonyRenderer.wingFlightPoseFor(player);
 
-        var view = worldPose ? PonyRenderView.world(client, player) : PonyRenderView.NORMAL;
         if (cart != null) {
             flightRolls.remove(player.getUuid());
             boolean reversed = cartFrame.reversed(cart.yaw());
@@ -168,7 +172,7 @@ public abstract class PlayerEntityRendererMixin
             matrixStack.multiply(PonyWingFlightMath.rotation(wingPose));
             matrixStack.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Y.rotationDegrees(180));
             matrixStack.translate(0, -.8, 0);
-        } else if (sleeping) {
+        } else if (sleeping || !worldPose) {
             float yaw = worldPose ? magicaland$alignToBed(matrixStack, player, g) : PonyBodyYaw.sample(player, g);
             matrixStack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180.0F - yaw));
         } else {
@@ -177,7 +181,7 @@ public abstract class PlayerEntityRendererMixin
 
             if (!configToUse.showWings || ClientSwim.blocksFlight(player)) {
                 flightRolls.remove(player.getUuid());
-            } else if (player.getAbilities().flying && player.isSprinting()) {
+            } else if (PonyFlightVisuals.flying(player) && ClientWingFlight.dashing(player)) {
                 float yawDelta = net.minecraft.util.math.MathHelper
                         .wrapDegrees(player.bodyYaw - player.prevBodyYaw);
                 float targetRoll = net.minecraft.util.math.MathHelper.clamp(yawDelta * -2.5F, -30.0F, 30.0F);

@@ -93,6 +93,11 @@ public final class PonyFlightVisuals {
         updateWorld(client.world);
         if (world == null || player == null || player.getWorld() != world || config == null
                 || config.showWings || !eligible(player) || !Config.getInstance().replacePlayerModel) return Frame.NONE;
+        if (config.showHorn) {
+            var flight = ClientAetherFlight.frame(player, delta);
+            return flight == null ? Frame.NONE : new Frame(flight.horn(), flight.aura(), 0, 0, 0, 0, 0);
+        }
+        if (ClientAetherFlight.hoisted(player)) return Frame.NONE;
         Entry entry = observe(player, config);
         double phase = (player.getUuid().getLeastSignificantBits() & 65535) / 65536d * Math.PI * 2;
         var pose = entry.motion.sample(player.age + Math.max(0, Math.min(1, Float.isFinite(delta) ? delta : 0)), phase);
@@ -107,8 +112,9 @@ public final class PonyFlightVisuals {
             states.put(player.getUuid(), entry);
         }
         boolean flying = flyingWithoutPose(player);
-        entry.motion.observe(player.age, player.getX(), player.getY(), player.getZ(), player.bodyYaw,
-                flying, config.showHorn, sprintingWithoutPose(player));
+        if (!config.showHorn && !ClientAetherFlight.hoisted(player))
+            entry.motion.observe(player.age, player.getX(), player.getY(), player.getZ(), player.bodyYaw,
+                    flying, false, sprintingWithoutPose(player));
         entry.glow.observe(player.age, player.getX(), player.getY(), player.getZ(), flying);
         return entry;
     }
@@ -131,7 +137,10 @@ public final class PonyFlightVisuals {
                 || world.getPlayerByUuid(entry.getKey()) != entry.getValue().player);
         for (AbstractClientPlayerEntity player : world.getPlayers()) {
             ModelConfig config = config(player);
-            if (config == null || config.showWings || !eligible(player)) { states.remove(player.getUuid()); continue; }
+            if (config == null || config.showWings || ClientAetherFlight.hoisted(player) || !eligible(player)) {
+                states.remove(player.getUuid());
+                continue;
+            }
             observe(player, config);
         }
     }
