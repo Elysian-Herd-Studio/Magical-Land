@@ -102,18 +102,20 @@ public record PonyMouthItem(PonyHeldItems.Frame frame, InteractionHand hand) {
         return item.getUseAnimation() == UseAnim.DRINK || item.is(Items.GLASS_BOTTLE) ? Mth.HALF_PI : -Mth.HALF_PI;
     }
 
+    private float mealLift() {
+        if (frame.consumption().hand() != hand) return 0;
+        var meal = new PonyMealPose(frame.activeMeal(), left(), false);
+        return 24 * meal.tilt + 2 * meal.shake - 4 * meal.bite;
+    }
+
     private Matrix4f mouthPose(float delta, float depth, float unit) {
         var stack = stack();
         if (stack.is(Items.FILLED_MAP))
             return new Matrix4f().translation(0, -.44f * unit, -depth).scale(unit * 2);
 
+        var client = Minecraft.getInstance();
         var player = frame.player();
-        boolean flat = !stack.is(Items.TRIDENT) && PonyHeldItems.flat(stack, player);
-        boolean block = stack.getItem() instanceof BlockItem && !flat;
-        boolean tool = !block && (PonyHeldItems.mouthItem(stack) || stack.getItem() instanceof MaceItem || stack.is(Tags.Items.TOOLS));
-        float side = left() ? -1 : 1;
-        float swing = hand == frame.swingingHand() ? Mth.sin(frame.swing() * Mth.PI) : 0;
-        float speed = Minecraft.getInstance().options.bobView().get() && player.onGround()
+        float speed = client.options.bobView().get() && player.onGround()
                 ? Math.min(1, player.walkAnimation.speed(delta)) : 0;
         float step = player.walkAnimation.position(delta) * .8f;
         float yaw = 0, pitch = 0;
@@ -126,17 +128,28 @@ public record PonyMouthItem(PonyHeldItems.Frame frame, InteractionHand hand) {
         float x = .020f * sway - .0028f * yaw;
         float drop = .017f * speed * Mth.cos(2 * step) - .0022f * pitch;
         float roll = DEG * (1.3f * sway + .10f * yaw);
-        if (flat) {
+        if (stack.getItem() instanceof BlockItem) {
+            var model = client.getItemRenderer().getModel(stack, player.level(), player, player.getId());
+            float dx = unit * x, dy = -unit * (.91f + drop);
+            var pose = new Matrix4f().translation(dx, dy, -depth)
+                    .rotateTowards(-dx, -dy, depth, 0, 1, 0).rotateZ(roll).rotateX((4 + mealLift()) * DEG);
+            // 普通立体方块的正面朝北（-Z），平面物品和内置渲染器的正面朝 +Z。
+            if (model.isGui3d() && !model.isCustomRenderer()) pose.rotateY(Mth.PI);
+            return pose.scale(unit * (model.isGui3d() ? .55f : .76f));
+        }
+
+        boolean tool = PonyHeldItems.mouthItem(stack) || stack.getItem() instanceof MaceItem || stack.is(Tags.Items.TOOLS);
+        float side = left() ? -1 : 1;
+        float swing = hand == frame.swingingHand() ? Mth.sin(frame.swing() * Mth.PI) : 0;
+        if (!stack.is(Items.TRIDENT) && PonyHeldItems.flat(stack, player)) {
             boolean handle = tool && !stack.is(Items.FLINT_AND_STEEL);
             float basePitch = flatPitch(stack);
-            var meal = frame.consumption().hand() == hand ? new PonyMealPose(frame.activeMeal(), left(), false) : null;
-            float lift = meal == null ? 0 : 24 * meal.tilt + 2 * meal.shake - 4 * meal.bite;
             float tilt = basePitch > 0 ? 0 : handle ? 5 : 8;
             // 锚定靠近嘴的边，让远端沿视线向前伸。
             var pose = new Matrix4f().translation(unit * (x + side * (handle ? .14f : .055f)),
                     -unit * (.985f + drop), -depth).rotateZ(roll)
                     .rotateY(-side * (handle ? 27 - 23 * swing : 9) * DEG)
-                    .rotateX(basePitch + (tilt + lift - 8 * swing) * DEG);
+                    .rotateX(basePitch + (tilt + mealLift() - 8 * swing) * DEG);
             if (handle) {
                 if (left()) pose.rotateY(Mth.PI);
                 return pose.rotateZ(45 * DEG).scale(unit * 1.44f).translate(.25f, .25f, 0);
@@ -144,10 +157,9 @@ public record PonyMouthItem(PonyHeldItems.Frame frame, InteractionHand hand) {
             return pose.scale(unit * 1.10f).translate(0, basePitch > 0 ? -.38f : .335f, 0);
         }
 
-        x += side * (tool ? .46f : block ? .175f : .125f);
-        drop += tool ? .80f : block ? .91f : .755f;
+        x += side * (tool ? .46f : .125f);
+        drop += tool ? .80f : .755f;
         var pose = new Matrix4f().translation(unit * x, -unit * drop, -depth).rotateZ(roll);
-        if (block) return pose.rotateY(side * 19 * DEG).rotateX(-4 * DEG).scale(unit * .55f);
         if (tool && left()) pose.rotateY(Mth.PI);
         if (stack.is(Items.TRIDENT)) {
             float windup = PonyTridentVisuals.sample(player, player.tickCount + (double) delta).windup();
