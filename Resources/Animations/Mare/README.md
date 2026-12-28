@@ -13,7 +13,7 @@
 | [raft](raft.animation.json) | 普通竹筏上单人纵向趴卧，双人时小马按座位横卧，其他乘客保持原姿势。带箱竹筏使用前座横卧动作 |
 | [minecart](minecart.animation.json) | 12 秒矿车待机循环和各款尾巴的避让姿势。客户端根据车速、轨道方向和头顶空间实时调整行驶姿势、俯身幅度和前蹄支撑位置 |
 | [flight_wing](flight_wing.animation.json) | 飞行、鞘翅和悬浮基础姿势 |
-| [swim](swim.animation.json) | 踩水和游泳 |
+| [swim](swim.animation.json) | 踩水、水中转向和快速游泳。溺水掉血时叠加[打嗝动作](reactions.animation.json)的上身轨道 |
 | [emotes](emotes.animation.json) | 招手、芭蕾、点头、摇头、疑惑和惊讶 |
 | [reactions](reactions.animation.json) | 四向普通和强力击退、河豚或腐肉引起的晃头、河豚中毒掉血时的打嗝，以及食物效果结束时的甩头 |
 | [common](common.animation.json) | 基础受击、骑乘和基础表情 |

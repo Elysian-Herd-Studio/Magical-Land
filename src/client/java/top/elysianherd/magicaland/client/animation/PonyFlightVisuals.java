@@ -51,7 +51,7 @@ public final class PonyFlightVisuals {
 
     public static boolean eligible(AbstractClientPlayerEntity player) {
         return player != null && player.isAlive() && !player.isRemoved() && !player.isSpectator()
-                && !player.isFallFlying() && !player.isUsingRiptide() && !player.isTouchingWater()
+                && !player.isFallFlying() && !player.isUsingRiptide() && !ClientSwim.blocksFlight(player)
                 && !player.isSleeping() && !player.hasVehicle();
     }
 

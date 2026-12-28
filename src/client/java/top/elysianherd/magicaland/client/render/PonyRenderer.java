@@ -21,6 +21,7 @@ import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.ClientGaze;
 import top.elysianherd.magicaland.client.animation.ClientReactions;
 import top.elysianherd.magicaland.client.animation.ClientSleep;
+import top.elysianherd.magicaland.client.animation.ClientSwim;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.animation.PonyEmotePose;
@@ -378,6 +379,7 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
                     try {
                         RenderUtils.prepMatrixForBone(poseStack, bone);
                         magicMouthFrame = new Matrix4f(poseStack.peek().getPositionMatrix());
+                        if (worldFlightRender()) ClientSwim.mouth(animatable.getPlayer(), gazeFrame, magicMouthFrame);
                     } finally { poseStack.pop(); }
                 }
                 if (!isReRender && view.rendersItems()) {
@@ -528,17 +530,24 @@ public class PonyRenderer extends GeoObjectRenderer<GeckoPlayerAnimatable> {
         var player = animatable.getPlayer();
         if (player == null || !player.isAlive()) return null;
         ModelConfig config = getEffectiveConfig();
+        var swim = worldFlightRender() ? ClientSwim.frame(player, gazePartialTick) : null;
         PonyHeadLookMath.Pose pose = player.isSleeping() ? PonyHeadLookMath.Pose.SLEEPING
                 : player.isFallFlying() || player.isUsingRiptide()
-                        || (config != null && config.showWings && player.getAbilities().flying && player.isSprinting())
+                        || (config != null && config.showWings && player.getAbilities().flying
+                        && player.isSprinting() && !ClientSwim.blocksFlight(player))
                         ? PonyHeadLookMath.Pose.FLYING
-                : player.isSwimming() || player.getLeaningPitch(gazePartialTick) > .01f
+                : swim != null || player.isSwimming() || player.getLeaningPitch(gazePartialTick) > .01f
                         ? PonyHeadLookMath.Pose.SWIMMING
                 : PonyDirectionalGait.holdingOrTurning(player)
                         ? PonyHeadLookMath.Pose.GROUND_TURN : PonyHeadLookMath.Pose.NORMAL;
         float bodyYaw = PonyBodyYaw.sample(player, gazePartialTick);
         var rotation = PonyHeadLookMath.sample(bodyYaw, bodyYaw, player.prevHeadYaw, player.headYaw,
                 player.prevPitch, player.getPitch(), gazePartialTick, pose);
+        if (swim != null) {
+            if (neck) return null;
+            return new HeadPose(this, bone, new PonyHeadLookMath.Rotation(
+                    rotation.pitch() * swim.follow() * (1 - swim.fast()), rotation.yaw() * swim.follow()));
+        }
         if (wingFlightPose != null && worldFlightRender()) {
             var look = player.getRotationVec(gazePartialTick);
             rotation = PonyHeadLookMath.flight(PonyWingFlightMath.rotation(wingFlightPose),

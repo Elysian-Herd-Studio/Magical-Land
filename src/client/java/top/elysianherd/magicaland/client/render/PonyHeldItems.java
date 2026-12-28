@@ -16,6 +16,7 @@ import software.bernie.geckolib.util.RenderUtils;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientSleep;
+import top.elysianherd.magicaland.client.animation.ClientSwim;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.config.Config;
@@ -225,7 +226,7 @@ public final class PonyHeldItems {
             String action = ClientNetworkHandler.getRemoteAnimation(player.getUuid(), "controller");
             if ("swim".equals(action) || "swim_hold".equals(action)) return Pose.BUSY;
         }
-        if (player.isSwimming()) return Pose.BUSY;
+        if (player.isSwimming() || ClientSwim.active(player)) return Pose.BUSY;
         if (player.isTouchingWater())
             return player.isOnGround() && !player.isSubmergedInWater() ? Pose.WADE : Pose.BUSY;
         if (!PonyFlightVisuals.eligible(player)) return Pose.BUSY;

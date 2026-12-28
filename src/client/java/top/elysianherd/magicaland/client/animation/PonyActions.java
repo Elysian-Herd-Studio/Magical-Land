@@ -24,6 +24,7 @@ public final class PonyActions {
     private static String movement(AbstractClientPlayerEntity player) {
         if (player.isSleeping()) return "sleep";
         if (PonySeat.generic(player.getVehicle())) return "sit";
+        if (ClientSwim.active(player)) return player.isSwimming() ? "swim" : "swim_hold";
         String air = ClientAirMotion.clip(player);
         if (air != null) return air;
         if (ClientAirMotion.attacked(player) && PonyFlightVisuals.wingPose(player) == null) return "attacked";
@@ -36,11 +37,9 @@ public final class PonyActions {
             if (vehicle instanceof AbstractHorseEntity) return "ride";
         }
         var config = PonyFlightVisuals.config(player);
-        boolean authoredFlight = player.getAbilities().flying && (config == null || config.showWings);
+        boolean authoredFlight = player.getAbilities().flying && !ClientSwim.blocksFlight(player) && (config == null || config.showWings);
         if (authoredFlight || PonyFlightVisuals.flying(player))
             return PonyFlightVisuals.sprinting(player) ? "elytra_fly" : "fly";
-        if (player.isTouchingWater() && (player.forwardSpeed != 0 || player.sidewaysSpeed != 0))
-            return player.isSprinting() ? "swim" : "swim_hold";
         return PonyDirectionalGait.select(player);
     }
 
@@ -58,6 +57,7 @@ public final class PonyActions {
         if ("boat".equals(action) && !(player.getVehicle() instanceof BoatEntity)
                 && !(player.getVehicle() instanceof AbstractMinecartEntity)) return null;
         if ("attacked".equals(action) && ClientReactions.handlesDamage(player)) return null;
+        if (PonyFlightVisuals.isFlightAction(action) && ClientSwim.blocksFlight(player)) return null;
         return action;
     }
 
@@ -80,7 +80,7 @@ public final class PonyActions {
                 && !ClientReactions.active(player) && !player.isSleeping() && !ClientSleep.waking(player)
                 && !player.hasVehicle() && player.isOnGround() && !player.isSneaking() && !player.isSprinting()
                 && player.forwardSpeed == 0 && player.sidewaysSpeed == 0 && EmoteClient.action(player).isEmpty()
-                && !player.getAbilities().flying && !PonyFlightVisuals.flying(player)
+                && !ClientSwim.active(player) && !player.getAbilities().flying && !PonyFlightVisuals.flying(player)
                 && ClientAirMotion.clip(player) == null && ClientBrake.clip(player) == null;
     }
 }

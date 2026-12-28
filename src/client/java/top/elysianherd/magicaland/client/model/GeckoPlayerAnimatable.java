@@ -27,6 +27,7 @@ import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.ClientReactions;
 import top.elysianherd.magicaland.client.animation.ClientSleep;
+import top.elysianherd.magicaland.client.animation.ClientSwim;
 import top.elysianherd.magicaland.client.animation.BoatMotion;
 import top.elysianherd.magicaland.client.animation.BoatPose;
 import top.elysianherd.magicaland.client.animation.MinecartMotion;
@@ -66,6 +67,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
 
     private static final RawAnimation FLY_ANIM = RawAnimation.begin().thenLoop("fly");
     private static final RawAnimation ELYTRA_FLY_ANIM = RawAnimation.begin().thenLoop("elytra_fly");
+    private static final RawAnimation TREAD = RawAnimation.begin().thenLoop("lake_rest");
     private static final RawAnimation SWIM_ANIM = RawAnimation.begin().thenLoop("swim");
     private static final RawAnimation SWIM_HOLD_ANIM = RawAnimation.begin().thenLoop("swim_hold");
     private static final RawAnimation SNEAK_ANIM = RawAnimation.begin().thenLoop("sneak");
@@ -166,8 +168,12 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
     public boolean worldSoundPass() { return worldSoundPass; }
     public void setWorldSoundPass(boolean enabled) { worldSoundPass = enabled; }
 
+    private boolean swimming() {
+        return worldSoundPass && player != null && ClientSwim.active(player) && !isPlayingEmote();
+    }
+
     public boolean allowsAutomaticGaze() {
-        if (seatFrame != null || boatFrame != null) return false;
+        if (seatFrame != null || boatFrame != null || swimming()) return false;
         if (player == null || isPlayingEmote() || brakeClip != null || AirAction.of(mainAnimationName) != null) return false;
         String expression = EmoteClient.expression(player);
         if (!"auto".equals(expression)) {
@@ -184,7 +190,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             healthEars.reset();
             return;
         }
-        boolean override = player.isInSneakingPose() || player.isSneaking()
+        boolean override = swimming() || player.isInSneakingPose() || player.isSneaking()
                 || seatFrame != null || boatFrame != null || PonyHealthEars.authored(mainAnimationName) || isPlayingEmote() || brakeClip != null;
         healthEars.apply(bone, player.getHealth(), player.getMaxHealth(), override || ClientReactions.active(player)
                         || player.isSleeping() || ClientSleep.waking(player),
@@ -229,7 +235,7 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
         if (player == null)
             return stopAnimation(state);
         // 停止眨眼会让 shut 恢复模型默认缩放，必须显式保持睁眼底层。
-        if (brakeClip != null || seatFrame != null || boatFrame != null) {
+        if (swimming() || brakeClip != null || seatFrame != null || boatFrame != null) {
             blinks.reset();
             return state.setAndContinue(EMOTE_PUPILS);
         }
@@ -258,6 +264,12 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             if (state.getController() instanceof PonyTimedAnimationController<?> timed)
                 timed.seekAnimation(seatFrame.faceTick());
             return PlayState.CONTINUE;
+        }
+        if (swimming() && "auto".equals(manual)) {
+            var swim = ClientSwim.frame(player, state.getPartialTick());
+            String expression = swim.blink() ? "closed" : "neutral";
+            expressionAction = "swim:" + expression;
+            return state.setAndContinue(PonyExpressions.forExpression(expression));
         }
         String action = effectiveExpressionAction();
         String key = !emote.isEmpty() ? "emote:" + emote + ":" + EmoteClient.generation(player)
@@ -363,6 +375,14 @@ public class GeckoPlayerAnimatable implements GeoAnimatable {
             setMainAnimation(EmoteDefinitions.animation(emote));
             applyAnimation(state, EMOTES.get(emote).body());
             seekEmote(state);
+            return PlayState.CONTINUE;
+        }
+
+        if (swimming() && state.getController() instanceof PonySneakController<?> main) {
+            setMainAnimation(action);
+            main.transitionLength(0);
+            main.setAnimation(TREAD);
+            main.swim(ClientSwim.frame(player, state.getPartialTick()), "auto".equals(EmoteClient.expression(player)));
             return PlayState.CONTINUE;
         }
 

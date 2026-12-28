@@ -19,6 +19,9 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
     private final PonyLandingPose landingPose = new PonyLandingPose();
     private final ReactionPose reactionPose = new ReactionPose();
     private final WakePose wakePose = new WakePose();
+    private final SwimPose swimPose = new SwimPose();
+    private SwimMotion.Frame swim;
+    private boolean automaticEyes;
     private LandingStride landing;
     private Map<String, float[]> brakeStart;
     private Map<String, float[]> airStart;
@@ -66,6 +69,11 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
         // 相位由位移时钟提供。即使顶墙停步，Gecko 也需要推进以切换动作。
         setPlaybackSpeed(1);
         seekAnimation(motion.phase(partial));
+    }
+
+    public void swim(SwimMotion.Frame frame, boolean automatic) {
+        swim = frame;
+        automaticEyes = automatic;
     }
 
     public void followAir(PonyJumpAnimation.Frame frame, AbstractClientPlayerEntity player) {
@@ -121,6 +129,7 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
     public void process(CoreGeoModel<T> model, AnimationState<T> state, Map<String, CoreGeoBone> bones,
                         Map<String, BoneSnapshot> snapshots, double tick, boolean crashOnMissingBone) {
         motion = null;
+        swim = null;
         air = null;
         landing = null;
         brakeTime = Double.NaN;
@@ -177,6 +186,9 @@ public class PonySneakController<T extends GeoAnimatable> extends PonyTimedAnima
             if (wasRunning) brakeStart = PonyGaitTurn.captureBrake(snapshots);
             if (brakeStart != null) turn.blendBrake(brakeStart, currentAnimation.animation(), brakeTime, boneAnimationQueues);
         } else brakeStart = null;
+        if (swim != null && currentAnimation != null && "lake_rest".equals(currentAnimation.animation().name())) {
+            swimPose.apply(swim, automaticEyes, tick, name -> model.getAnimation(animatable, name), snapshots, boneAnimationQueues);
+        } else swimPose.leave(air, currentAnimation == null ? null : currentAnimation.animation(), tick, boneAnimationQueues);
         if (currentAnimation != null && BoatMotion.riding(currentAnimation.animation().name())
                 && animatable instanceof GeckoPlayerAnimatable rider && rider.boatFrame() != null) {
             var player = rider.getPlayer();
