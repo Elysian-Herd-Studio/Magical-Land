@@ -85,6 +85,15 @@ public final class EmoteMotion {
         }
         if ("surprise".equals(action) && age >= 62)
             return new Frame("surprise_loop", (age - 62) % 60, gaze, 1);
+        if ("six_seven".equals(action) && age >= EmoteDefinitions.SIX_SEVEN_INTRO)
+            return new Frame("six_seven_loop", (age - EmoteDefinitions.SIX_SEVEN_INTRO) % EmoteDefinitions.SIX_SEVEN_LOOP, 0, 1);
+        if ("six_seven_out".equals(action) && release != null && "six_seven_loop".equals(release.clip())) {
+            // 一轮快摆有三次往复。按退出时的下摆方向选先撑地的蹄子。
+            double phase = release.time() * 3 % EmoteDefinitions.SIX_SEVEN_LOOP;
+            double quarter = EmoteDefinitions.SIX_SEVEN_LOOP / 4.0;
+            if (phase > quarter && phase <= 3 * quarter)
+                return new Frame("six_seven_exit_right", age, 0, 1);
+        }
         return new Frame(EmoteDefinitions.animation(action), age, 0, 1);
     }
 

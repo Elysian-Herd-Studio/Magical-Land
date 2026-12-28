@@ -10,7 +10,7 @@ import org.joml.Matrix4f;
 
 final class EmoteIcons {
     private static final Identifier SHEET = Identifier.of("magicaland", "textures/gui/emote_icons.png");
-    private static final int SIZE = 144, COLUMNS = 17, ROWS = 17;
+    private static final int SIZE = 144, COLUMNS = 17, ROWS = 19;
 
     private EmoteIcons() {}
 
@@ -32,6 +32,7 @@ final class EmoteIcons {
             entry("shake", new Icon(184, 28, 1400, 196, EmoteSymbol.SHAKE, 119, 16)),
             entry("curious", new Icon(76, 40, 2000, 87, EmoteSymbol.QUESTION, 121, 27)),
             entry("surprise", new Icon(116, 44, 2200, 122, EmoteSymbol.ALERT, 122, 28)),
+            entry("six_seven", new Icon(277, 32, 1600, 309, null, 0, 0)),
             entry("neutral", Icon.face(0)),
             entry("happy", Icon.face(1)),
             entry("angry", Icon.face(2)),
