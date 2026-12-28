@@ -37,7 +37,10 @@ final class FlightInput {
         lastSpeed = current;
     }
 
-    static void translate(PoseStack stack, AbstractClientPlayer player, float partial, double dx, double flightY, double dz) {
+    static void translate(PoseStack stack, AbstractClientPlayer player, float partial, boolean firstPerson,
+                          double dx, double flightY, double dz) {
+        // 第一人称只保留高度变化，避免急刹和回弹时身体滑到镜头前。
+        if (firstPerson) dx = dz = 0;
         double dy = ClientAirMotion.visualY(player, partial, flightY);
         if (dx == 0 && dy == 0 && dz == 0) return;
         var box = player.getBoundingBox().deflate(.001);

@@ -146,15 +146,16 @@ public abstract class PlayerEntityRendererMixin
         // 原版玩家渲染先下移两像素，小马的蹲姿已在动作中完成。
         if (worldPose && !sleeping && !onBoard && player.isCrouching()) matrixStack.translate(0, .125, 0);
 
+        var view = worldPose ? PonyRenderView.world(client, player) : PonyRenderView.NORMAL;
         if (worldPose && !sleeping && !onBoard && !ponyAnimatable.isPlayingEmote()) {
-            if (configToUse.showWings) ClientWingFlight.translate(matrixStack, player, g);
-            else ClientAetherFlight.translate(matrixStack, player, g);
+            boolean firstPerson = view != PonyRenderView.NORMAL;
+            if (configToUse.showWings) ClientWingFlight.translate(matrixStack, player, g, firstPerson);
+            else ClientAetherFlight.translate(matrixStack, player, g, firstPerson);
         }
         org.joml.Matrix4f gazeFrame = new org.joml.Matrix4f(matrixStack.last().pose());
 
         var wingPose = sleeping || onBoard || ponyAnimatable.isPlayingEmote() ? null : PonyRenderer.wingFlightPoseFor(player);
 
-        var view = worldPose ? PonyRenderView.world(client, player) : PonyRenderView.NORMAL;
         if (cart != null) {
             flightRolls.remove(player.getUUID());
             boolean reversed = cartFrame.reversed(cart.yaw());

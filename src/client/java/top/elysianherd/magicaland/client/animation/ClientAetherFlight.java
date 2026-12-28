@@ -101,9 +101,9 @@ public final class ClientAetherFlight {
         return state != null && (state.motion != null || state.hoist != null);
     }
 
-    public static void translate(PoseStack stack, AbstractClientPlayer player, float partial) {
+    public static void translate(PoseStack stack, AbstractClientPlayer player, float partial, boolean firstPerson) {
         var pose = frame(player, partial);
-        if (pose == null) FlightInput.translate(stack, player, partial, 0, 0, 0);
-        else FlightInput.translate(stack, player, partial, pose.x(), pose.y(), pose.z());
+        if (pose == null) FlightInput.translate(stack, player, partial, firstPerson, 0, 0, 0);
+        else FlightInput.translate(stack, player, partial, firstPerson, pose.x(), pose.y(), pose.z());
     }
 }
