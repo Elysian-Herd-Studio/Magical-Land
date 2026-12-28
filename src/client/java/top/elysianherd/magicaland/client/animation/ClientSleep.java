@@ -57,7 +57,7 @@ public final class ClientSleep {
 
     private static boolean canWake(AbstractClientPlayerEntity p, boolean local, int awake) {
         if (!PonyFlightVisuals.eligible(p) || PonyFlightVisuals.flying(p) || p.getAbilities().flying
-                || p.isInLava() || p.isClimbing()
+                || p.isInLava() || p.isClimbing() || ClientAetherFlight.active(p)
                 || p.isSneaking() || p.isInSneakingPose() || p.isSwimming() || p.isUsingItem() || p.handSwinging
                 || p.hurtTime > 0 || ClientReactions.active(p) || ClientBrake.clip(p) != null
                 || !EmoteClient.action(p).isEmpty()) return false;

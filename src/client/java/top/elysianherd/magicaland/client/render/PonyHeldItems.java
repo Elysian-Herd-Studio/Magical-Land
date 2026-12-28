@@ -18,6 +18,7 @@ import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientSleep;
 import top.elysianherd.magicaland.client.animation.ClientSwim;
+import top.elysianherd.magicaland.client.animation.ClientWingFlight;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.config.Config;
@@ -171,7 +172,7 @@ public final class PonyHeldItems {
                         use, sameMeal(frame, state) && remainder(old, state));
                 var meal = state.meal(player.age);
                 state.stowTool(player.age, frame.stowedTool(), active || meal.reach() > .35f);
-                boolean dash = frame.wings && item != null && frame.flying() && PonyFlightVisuals.sprinting(player);
+                boolean dash = frame.wings && item != null && frame.flying() && ClientWingFlight.dashing(player);
                 boolean busy = !frame.flying() || meal.hand() != null
                         || Float.isFinite(state.passTime(player.age, item));
                 state.sprint.observe(player.age, frame.wings ? item : null, dash, busy);

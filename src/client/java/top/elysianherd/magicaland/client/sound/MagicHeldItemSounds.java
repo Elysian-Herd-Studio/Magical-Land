@@ -26,6 +26,7 @@ import net.minecraft.sound.SoundEvent;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import top.elysianherd.magicaland.api.client.AppearanceOverrides;
+import top.elysianherd.magicaland.client.animation.ClientAetherFlight;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.api.AppearanceAnatomy;
 import top.elysianherd.magicaland.client.config.Config;
@@ -146,7 +147,8 @@ public final class MagicHeldItemSounds {
             boolean holding = (!local || !client.options.getPerspective().isFirstPerson()
                     || Config.getInstance().firstPersonMagicGlow)
                     && (!player.getMainHandStack().isEmpty() || !player.getOffHandStack().isEmpty());
-            boolean flying = !model.showWings && PonyFlightVisuals.flying(player);
+            var flight = model.showWings ? null : ClientAetherFlight.frame(player, 0);
+            boolean flying = !model.showWings && (flight == null ? PonyFlightVisuals.flying(player) : flight.horn() > .01f);
             boolean casting = !holding && !flying && !player.hasVehicle() && AppearanceOverrides.magicActive(id);
             observations.add(new MagicSoundState.Observation(id, player.getId(), local,
                     holding || casting, flying, distance));

@@ -17,6 +17,8 @@ import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.util.RenderUtil;
+import top.elysianherd.magicaland.client.animation.ClientAetherFlight;
+import top.elysianherd.magicaland.client.animation.ClientWingFlight;
 import top.elysianherd.magicaland.client.render.PonyHeldItems.Grip;
 
 /** 先在 Body 空间求出嘴和蹄的位置，翅膀和物品共用同一帧的结果。 */
@@ -39,8 +41,9 @@ final class PonyCarryPose {
         var item = frame.transferItem();
         float pass = motion == null || meal.hand() != null ? Float.POSITIVE_INFINITY : motion.passTime(tick, item);
         if (frame.flying() || Float.isFinite(pass)) {
+            float rest = ClientWingFlight.active(frame.player()) ? 72 : 90;
             float wave = frame.wings() ? model.getBone("RForeLeg")
-                    .map(b -> Math.max(-7.5f, Math.min(4.4f, 90 - b.getRotX() / DEG))).orElse(0f) : 0;
+                    .map(b -> Math.max(-7.5f, Math.min(4.4f, rest - b.getRotX() / DEG))).orElse(0f) : 0;
             leg = null;
             var stackItem = frame.airItem();
             boolean flat = meal.hand() != null || stackItem.isEmpty() || stackItem.isOf(Items.SPYGLASS)
@@ -48,6 +51,8 @@ final class PonyCarryPose {
             air = new PonyFlightCarry(frame, meal, n, h, flightPitch, wave, nod, tick, pass,
                     motion == null ? 0 : motion.scopeAmount(tick), flat,
                     motion == null || !frame.wings() ? PonySprintCarry.Pose.NONE : motion.sprint.sample(tick, item));
+            if (!frame.wings() && ClientAetherFlight.hoisted(frame.player()))
+                air.hang(root.getRotX(), pass, meal);
             if (stackItem.isEmpty() && meal.hand() != null) {
                 float settle = 1 - meal.flightLift();
                 settleLeg(model, air, "L", settle);

@@ -139,6 +139,18 @@ final class PonyFlightCarry {
                 ? PonyCarryPose.blend(heldItem, sprintItem(stack, flat, sprint, u), weight) : heldItem;
     }
 
+    // 悬吊时让双蹄和物品一起绕肩下垂。
+    void hang(float pitch, float pass, PonyCarryMotion.Meal meal) {
+        if (releasing != null) return;
+        float hold = smooth(pass, .84f, 1.28f) * (1 - scope);
+        if (meal.hand() != null) hold *= 1 - meal.flightLift();
+        float angle = -Math.clamp(pitch * .62f, 0, 38 * DEG) * hold;
+        if (angle == 0) return;
+        var turn = new Matrix4f().translation(0, 13, -4).rotateX(angle).translate(0, -13, 4);
+        legs.rotate(turn);
+        if (item != null) item.mulLocal(turn);
+    }
+
     static float wingProgress(float pass) { return smooth(pass, .34f, .61f); }
     static float hoofProgress(float pass) { return smooth(pass, .764f, .873f); }
 

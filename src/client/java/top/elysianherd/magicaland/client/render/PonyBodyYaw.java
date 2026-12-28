@@ -4,7 +4,9 @@ import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.UseAction;
 import net.minecraft.util.math.MathHelper;
+import top.elysianherd.magicaland.client.animation.ClientAetherFlight;
 import top.elysianherd.magicaland.client.animation.ClientSwim;
+import top.elysianherd.magicaland.client.animation.ClientWingFlight;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.emote.EmoteClient;
 
@@ -91,6 +93,10 @@ public final class PonyBodyYaw {
         if (!hasLivingMount(rider)) {
             if (worldPose() && rider instanceof AbstractClientPlayerEntity player) {
                 if (ClientSwim.active(player)) return ClientSwim.bodyYaw(player, partialTick, own);
+                var flight = ClientWingFlight.frame(player, partialTick);
+                if (flight != null) return flight.yaw();
+                var wingless = ClientAetherFlight.frame(player, partialTick);
+                if (wingless != null) return wingless.yaw();
                 var follow = FOLLOW.get(player);
                 if (follow != null && follow.last == player.age) own += follow.sample(partialTick);
                 float gait = PonyDirectionalGait.bodyYaw(player, partialTick, own);

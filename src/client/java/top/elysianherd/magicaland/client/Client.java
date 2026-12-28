@@ -21,10 +21,12 @@ import top.elysianherd.magicaland.client.model.ManeAssets;
 import top.elysianherd.magicaland.client.network.ClientNetworkHandler;
 import top.elysianherd.magicaland.client.render.*;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
+import top.elysianherd.magicaland.client.animation.ClientAetherFlight;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientReactions;
 import top.elysianherd.magicaland.client.animation.ClientSleep;
 import top.elysianherd.magicaland.client.animation.ClientSwim;
+import top.elysianherd.magicaland.client.animation.ClientWingFlight;
 import top.elysianherd.magicaland.client.animation.ClientBoat;
 import top.elysianherd.magicaland.client.animation.ClientMinecart;
 import top.elysianherd.magicaland.client.animation.ClientSeat;
@@ -66,6 +68,7 @@ public class Client implements ClientModInitializer {
         });
         ModelManager.init();
         ClientSwim.register();
+        ClientAetherFlight.register();
         MagicHeldItemSounds.init();
         ClientReactions.register();
         ClientSleep.register();
@@ -73,6 +76,7 @@ public class Client implements ClientModInitializer {
         ClientMinecart.register();
         ClientSeat.register();
         ClientAirMotion.register();
+        ClientWingFlight.register();
         ClientBrake.register();
         PonyHeldItems.register();
         PonyDirectionalGait.register();

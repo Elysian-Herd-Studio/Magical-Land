@@ -10,26 +10,18 @@ public final class PonyJumpAnimation {
                 boolean sprint, boolean moving, boolean sneaking, boolean held, int hurt, AirAction remote) {}
 
     private int tick = Integer.MIN_VALUE, start, airStart, left, lastHurt;
-    private boolean airborne, jumped, sprint, linked, expectChain, landingHit, pushOff, flew;
+    private boolean airborne, jumped, sprint, linked, expectChain, landingHit, pushOff;
     private double peak, blend, airTime, nextAirTime;
     private double launchY, previousY, heightY, landingScale;
     private int blendStart;
     private AirAction action, approach, impact;
     private int resume = Integer.MIN_VALUE;
 
-    void flying(int age) {
-        tick = age;
-        action = approach = impact = null;
-        airborne = pushOff = landingHit = false;
-        resume = Integer.MIN_VALUE;
-        flew = true;
-    }
-
     void update(Step s) {
         if (tick == s.tick) return;
         if (s.tick != tick + 1 || Math.abs(s.dy) >= 8) {
             action = null;
-            airborne = pushOff = landingHit = flew = false;
+            airborne = pushOff = landingHit = false;
             resume = Integer.MIN_VALUE;
         }
         tick = s.tick;
@@ -93,12 +85,9 @@ public final class PonyJumpAnimation {
                         && age >= 5 && age <= 8 || linked && age == 0 && next == CHAIN;
                 switchTo(next, airStart, samePose ? 0 : next.drop() && action != null ? 2 : 1.45);
             }
-        } else if (airborne || flew) {
-            AirAction hit = airborne ? PonyLandingAnimation.contact(peak - s.y, jumped, sprint) : null;
-            // 创造飞行接地时原版已清除飞行标记，原地收腿仍保留轻落地。
-            if (hit == null && flew && !s.moving && !s.sneaking) hit = LIGHT;
-            flew = false;
+        } else if (airborne) {
             airborne = false;
+            AirAction hit = PonyLandingAnimation.contact(peak - s.y, jumped, sprint);
             if (hit == JUMP_LAND && action != null && action.sneakJump())
                 hit = action == SNEAK_STEP_JUMP ? SNEAK_STEP_LAND : SNEAK_LAND;
             // 接地这刻画面仍从上一位置向地面插值。
@@ -108,7 +97,7 @@ public final class PonyJumpAnimation {
                     || hit != null && hit.sneakLand()
                     || action != null && action.drop() && (hit == LIGHT || hit == FIRM || hit == HEAVY);
             landingHit = hit == HEAVY || hit == FIRM;
-            switchTo(hit, approach == null ? tick : tick + 1, match ? 0 : 1);
+            switchTo(hit, tick + 1, match ? 0 : 1);
         } else if (action != null) {
             if (pushOff) {
                 pushOff = false;

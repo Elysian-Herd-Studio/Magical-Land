@@ -44,25 +44,19 @@ public final class ClientAirMotion {
                 || e.getKey().age - e.getValue().tick >= 3);
         for (var player : client.world.getPlayers()) {
             boolean local = player == client.player;
-            if (!PonyFlightVisuals.eligible(player)
+            boolean flying = PonyFlightVisuals.flying(player);
+            if (flying || ClientAetherFlight.active(player) || !PonyFlightVisuals.eligible(player)
                     || player.isInLava() || player.isSwimming() || player.isClimbing()
                     || !EmoteClient.action(player).isEmpty() || ClientReactions.knockedBack(player)
                     || !local && !ClientNetworkHandler.remoteModels.containsKey(player.getUuid())) {
-                STATES.remove(player);
+                var last = STATES.remove(player);
+                if (last != null && flying) {
+                    double offset = last.jumpOffset(1, ShieldMotion.jumpWeight(player, 1));
+                    if (Math.abs(offset) > .001) TAKEOFFS.put(player, new Takeoff(player.age, offset));
+                }
                 continue;
             }
             boolean ground = player.isOnGround() || ClientSleep.waking(player);
-            if (PonyFlightVisuals.flying(player) || player.getAbilities().flying) {
-                if (ground) {
-                    STATES.remove(player);
-                    continue;
-                }
-                var state = STATES.computeIfAbsent(player, p -> new PonyJumpAnimation());
-                double offset = state.jumpOffset(1, ShieldMotion.jumpWeight(player, 1));
-                if (Math.abs(offset) > .001) TAKEOFFS.put(player, new Takeoff(player.age, offset));
-                state.flying(player.age);
-                continue;
-            }
             if (ground && !STATES.containsKey(player)) continue;
             var state = STATES.computeIfAbsent(player, p -> new PonyJumpAnimation());
             double dy = player.getY() - player.prevY;
@@ -93,19 +87,13 @@ public final class ClientAirMotion {
         return state == null ? null : state.frame(partial);
     }
 
-    public static double visualY(AbstractClientPlayerEntity player, float partial) {
+    static double visualY(AbstractClientPlayerEntity player, float partial, double flightY) {
         var state = STATES.get(player);
+        if (state != null) return state.jumpOffset(partial, ShieldMotion.jumpWeight(player, partial));
         var from = TAKEOFFS.get(player);
-        if (state == null && from == null) return 0;
-        double dy = from == null ? state.jumpOffset(partial, ShieldMotion.jumpWeight(player, partial))
-                : from.height * (1 - PonyDirectionalGait.smooth((player.age - from.tick + partial) / 3));
-        if (dy == 0) return 0;
-        // 蹲跳蓄力时按画面中的脚底位置限制位移。
-        double back = 1 - partial;
-        var box = player.getBoundingBox().contract(1e-5, 0, 1e-5).offset((player.prevX - player.getX()) * back,
-                (player.prevY - player.getY()) * back, (player.prevZ - player.getZ()) * back);
-        var blocks = player.getWorld().getBlockCollisions(player, box.stretch(0, dy, 0));
-        return VoxelShapes.calculateMaxOffset(Direction.Axis.Y, box, blocks, dy);
+        if (from == null) return flightY;
+        float weight = PonyDirectionalGait.smooth((player.age - from.tick + partial) / 3);
+        return from.height + (flightY - from.height) * weight;
     }
 
     public static String face(AbstractClientPlayerEntity player, float partial) {
