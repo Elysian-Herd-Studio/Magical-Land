@@ -20,16 +20,17 @@ public final class EmoteWheelScreen extends Screen {
     private static final long SLIDE_MS = 155;
     private final EmoteMenuRenderer renderer = new EmoteMenuRenderer();
     private final List<Cell> cells = new ArrayList<>();
+    private final long openedAt;
     private EmotePalette palette;
     private EmoteBarLayout bar;
     private EmoteWheelLayout wheel;
     private Mode mode, returnTo;
     private int tab, slide;
-    private KeyMapping heldKey, pressedKey;
-    private long heldAt, pressedAt, slideAt, unavailableUntil;
+    private KeyMapping openingKey, pressedKey;
+    private long pressedAt, slideAt, unavailableUntil;
     private long retractUntil = -1;
     private Cell hover, focused, armed, pressed;
-    private boolean dragging;
+    private boolean selectOnRelease, dragging;
     private double pressX, pressY;
     private long hoverSince;
 
@@ -38,8 +39,9 @@ public final class EmoteWheelScreen extends Screen {
     EmoteWheelScreen(KeyMapping opener, long since) {
         super(Component.translatable("text.magicaland.emote." + (opener == null ? "bar" : "wheel")));
         mode = opener == null ? Mode.BAR : Mode.QUICK;
-        heldKey = opener;
-        heldAt = since;
+        openingKey = opener;
+        openedAt = since;
+        selectOnRelease = opener != null;
         slideAt = Util.getMillis();
         palette = new EmotePalette(Config.getInstance().emoteWheel);
     }
@@ -68,7 +70,7 @@ public final class EmoteWheelScreen extends Screen {
     }
 
     private void edit() {
-        heldKey = null;
+        selectOnRelease = false;
         returnTo = mode;
         if (mode == Mode.QUICK) slideAt = Util.getMillis();
         mode = Mode.EDIT;
@@ -107,7 +109,8 @@ public final class EmoteWheelScreen extends Screen {
         long now = Util.getMillis();
         retractUntil = now + Math.min(SLIDE_MS, now - slideAt);
         hover = focused = pressed = armed = null;
-        heldKey = pressedKey = null;
+        selectOnRelease = false;
+        pressedKey = null;
         dragging = false;
         unavailableUntil = 0;
     }
@@ -137,7 +140,7 @@ public final class EmoteWheelScreen extends Screen {
         }
         if (wheel == null) return null;
         if (wheel.center().contains(x, y)) return cells.getLast();
-        int slot = wheel.entryAt(x, y, heldKey != null);
+        int slot = wheel.entryAt(x, y, selectOnRelease);
         return slot < 0 ? null : cells.get(cells.size() - EmoteWheelLayout.ENTRIES - 1 + slot);
     }
 
@@ -148,18 +151,19 @@ public final class EmoteWheelScreen extends Screen {
             super.onClose();
             return;
         }
+        if (openingKey != null && !EmoteKeys.held(openingKey)) releaseOpeningKey();
         if (retractUntil >= 0) {
             if (Util.getMillis() >= retractUntil) finishRetraction();
             return;
         }
-        if (heldKey != null && !EmoteKeys.held(heldKey)) releaseWheel();
         if (pressedKey == EmoteKeys.bar && mode == Mode.BAR && Util.getMillis() - pressedAt >= EmoteKeys.HOLD_MS) edit();
     }
 
-    private void releaseWheel() {
-        boolean confirm = Util.getMillis() - heldAt >= EmoteKeys.HOLD_MS;
-        heldKey = null;
-        if (!confirm) return;
+    private void releaseOpeningKey() {
+        openingKey = null;
+        if (!selectOnRelease) return;
+        selectOnRelease = false;
+        if (Util.getMillis() - openedAt < EmoteKeys.HOLD_MS) return;
         Cell selection = focused == null ? hover : focused;
         if (selection != null && selection.kind() == Kind.SLOT) use(selection.id());
         else onClose();
@@ -220,7 +224,7 @@ public final class EmoteWheelScreen extends Screen {
         }
         if (retractUntil < 0) updateHover(focused != null ? focused : at(x, y));
         var pointer = new EmoteMenuRenderer.Pointer(x, y, hover, focused, dragging ? pressed : armed, dragging, now - hoverSince);
-        renderer.render(g, width, height, mode, tab, bar, slide, wheel, cells, palette, pointer, heldKey != null, now < unavailableUntil);
+        renderer.render(g, width, height, mode, tab, bar, slide, wheel, cells, palette, pointer, selectOnRelease, now < unavailableUntil);
     }
 
     @Override
@@ -260,7 +264,7 @@ public final class EmoteWheelScreen extends Screen {
             pressY = y;
             dragging = false;
         } else {
-            heldKey = null;
+            selectOnRelease = false;
             activate(cell);
         }
         return true;
@@ -275,9 +279,9 @@ public final class EmoteWheelScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double x, double y, int button) {
-        if (heldKey != null && heldKey.matchesMouse(button)) {
-            mouseMoved(x, y);
-            releaseWheel();
+        if (openingKey != null && openingKey.matchesMouse(button)) {
+            if (selectOnRelease) mouseMoved(x, y);
+            releaseOpeningKey();
             return true;
         }
         if (pressedKey != null && pressedKey.matchesMouse(button)) return releaseShortcut();
@@ -293,7 +297,7 @@ public final class EmoteWheelScreen extends Screen {
     }
 
     private boolean shortcut(KeyMapping mapping) {
-        if (heldKey != null || pressedKey != null) return true;
+        if (selectOnRelease || mapping == openingKey || pressedKey != null) return true;
         pressedKey = mapping;
         pressedAt = Util.getMillis();
         if (mapping == EmoteKeys.wheel) {
@@ -325,7 +329,7 @@ public final class EmoteWheelScreen extends Screen {
             return true;
         }
         if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_SPACE) {
-            heldKey = null;
+            selectOnRelease = false;
             activate(focused == null ? hover : focused);
             return true;
         }
@@ -361,8 +365,8 @@ public final class EmoteWheelScreen extends Screen {
 
     @Override
     public boolean keyReleased(int key, int scan, int modifiers) {
-        if (heldKey != null && heldKey.matches(key, scan)) {
-            releaseWheel();
+        if (openingKey != null && openingKey.matches(key, scan)) {
+            releaseOpeningKey();
             return true;
         }
         return pressedKey != null && pressedKey.matches(key, scan) && releaseShortcut();
