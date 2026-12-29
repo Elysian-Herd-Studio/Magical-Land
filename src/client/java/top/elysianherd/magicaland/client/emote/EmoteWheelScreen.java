@@ -157,7 +157,7 @@ public final class EmoteWheelScreen extends Screen {
     }
 
     private void releaseWheel() {
-        boolean confirm = heldKey == EmoteKeys.bar || Util.getMeasuringTimeMs() - heldAt >= EmoteKeys.HOLD_MS;
+        boolean confirm = Util.getMeasuringTimeMs() - heldAt >= EmoteKeys.HOLD_MS;
         heldKey = null;
         if (!confirm) return;
         Cell selection = focused == null ? hover : focused;

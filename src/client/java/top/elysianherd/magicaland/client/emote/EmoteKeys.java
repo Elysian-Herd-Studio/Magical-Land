@@ -12,7 +12,6 @@ import org.lwjgl.glfw.GLFW;
 final class EmoteKeys {
     static final long HOLD_MS = 240;
     static KeyBinding bar, wheel;
-    private static long pending = -1;
 
     private EmoteKeys() {}
 
@@ -29,25 +28,9 @@ final class EmoteKeys {
 
     private static void tick(MinecraftClient client) {
         boolean openBar = bar.wasPressed(), openWheel = wheel.wasPressed();
-        if (pending < 0 && !openBar && !openWheel) return;
-        if (client.currentScreen != null || client.getOverlay() != null || !client.isWindowFocused() || !EmoteClient.canOpen()) {
-            pending = -1;
-            return;
-        }
-        long now = Util.getMeasuringTimeMs();
-        if (openWheel) {
-            pending = -1;
-            client.setScreen(new EmoteWheelScreen(wheel, now));
-            return;
-        }
-        if (pending < 0) pending = now;
-        if (!bar.isPressed()) {
-            pending = -1;
-            client.setScreen(new EmoteWheelScreen());
-        } else if (now - pending >= HOLD_MS) {
-            client.setScreen(new EmoteWheelScreen(bar, pending));
-            pending = -1;
-        }
+        if (!openBar && !openWheel) return;
+        if (client.currentScreen != null || client.getOverlay() != null || !client.isWindowFocused() || !EmoteClient.canOpen()) return;
+        client.setScreen(openWheel ? new EmoteWheelScreen(wheel, Util.getMeasuringTimeMs()) : new EmoteWheelScreen());
     }
 
     // 进入 Screen 会清空 KeyBinding 的按下状态。
