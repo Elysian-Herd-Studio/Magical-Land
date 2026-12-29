@@ -11,7 +11,6 @@ import top.elysianherd.magicaland.client.ClientEvents;
 final class EmoteKeys {
     static final long HOLD_MS = 240;
     static KeyMapping bar, wheel;
-    private static long pending = -1;
 
     private EmoteKeys() {}
 
@@ -28,25 +27,9 @@ final class EmoteKeys {
 
     private static void tick(Minecraft client) {
         boolean openBar = bar.consumeClick(), openWheel = wheel.consumeClick();
-        if (pending < 0 && !openBar && !openWheel) return;
-        if (client.screen != null || client.getOverlay() != null || !client.isWindowActive() || !EmoteClient.canOpen()) {
-            pending = -1;
-            return;
-        }
-        long now = Util.getMillis();
-        if (openWheel) {
-            pending = -1;
-            client.setScreen(new EmoteWheelScreen(wheel, now));
-            return;
-        }
-        if (pending < 0) pending = now;
-        if (!bar.isDown()) {
-            pending = -1;
-            client.setScreen(new EmoteWheelScreen());
-        } else if (now - pending >= HOLD_MS) {
-            client.setScreen(new EmoteWheelScreen(bar, pending));
-            pending = -1;
-        }
+        if (!openBar && !openWheel) return;
+        if (client.screen != null || client.getOverlay() != null || !client.isWindowActive() || !EmoteClient.canOpen()) return;
+        client.setScreen(openWheel ? new EmoteWheelScreen(wheel, Util.getMillis()) : new EmoteWheelScreen());
     }
 
     // 进入 Screen 会清空 KeyMapping 的按下状态。
