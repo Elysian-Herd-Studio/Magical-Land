@@ -75,7 +75,7 @@ public final class PonyActions {
     public static boolean idleMotion(AbstractClientPlayerEntity player, String action, boolean permitted) {
         if (!PonyIdleEars.allowed(action, player.isAlive() && !player.isSpectator(), permitted)) return false;
         return player.hurtTime == 0
-                && !ClientReactions.active(player) && !player.isSleeping() && !ClientSleep.waking(player)
+                && !ClientReactions.active(player) && !ClientStorm.active(player) && !player.isSleeping() && !ClientSleep.waking(player)
                 && !player.hasVehicle() && player.isOnGround() && !player.isSneaking() && !player.isSprinting()
                 && player.forwardSpeed == 0 && player.sidewaysSpeed == 0 && EmoteClient.action(player).isEmpty()
                 && !ClientAetherFlight.active(player) && !ClientSwim.active(player)

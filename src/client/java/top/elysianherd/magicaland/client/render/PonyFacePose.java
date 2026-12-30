@@ -5,11 +5,13 @@ import software.bernie.geckolib.cache.GeckoLibCache;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.cache.object.GeoCube;
 import top.elysianherd.magicaland.client.animation.ClientReactions;
+import top.elysianherd.magicaland.client.animation.ClientStorm;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
 import top.elysianherd.magicaland.client.animation.BoatPose;
 import top.elysianherd.magicaland.client.animation.MinecartMotion;
 import top.elysianherd.magicaland.client.animation.SleepMotion;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -125,6 +127,57 @@ final class PonyFacePose implements AutoCloseable {
         expression(style, mode);
         lid.updatePosition(0, "scrunched".equals(mode) ? frame.eyelidLift() : 0, 0);
         return true;
+    }
+
+    boolean stormEyes(String styleId, ClientStorm.Frame frame) {
+        if (frame == null) return false;
+        var style = eyeStyle(styleId);
+        double t = frame.seconds();
+        boolean closed = frame.strike()
+                ? t >= 1.375 && t < 1.625 || t >= 2.375 && t < 2.45 || t >= 4.15 && t < 4.6 || t >= 4.775 && t < 4.85
+                : t >= .5 && t < 1.375 || t >= 2.975 && t < 3.25;
+        if (closed) {
+            expression(style, "closed");
+            return true;
+        }
+        boolean half = frame.strike() ? t >= 2.925 && t < 3 : t >= 2.925 && t < 3.375;
+        if (half && jumpEyes(styleId, "half")) return true;
+        expression(style, "normal");
+        if (!frame.strike() && t >= 1.375 && t < 2.175) peek(style, t);
+        return true;
+    }
+
+    // 左眼先睁开，右眼稍后跟上。两个眼白共用一个骨骼。
+    private void peek(PonyExpressions.EyeStyle style, double t) {
+        var normal = bones.get(style.bones().get("normal"));
+        var closed = bones.get(style.bones().get("closed"));
+        var left = bones.get(style.bones().get("left_pupil"));
+        var right = bones.get(style.bones().get("right_pupil"));
+        if (normal == null || closed == null || left == null || right == null) return;
+        boolean blink = t < 2.05;
+        var override = blink ? PonyScopeEye.split(normal, closed, right, true, 0, 1)
+                : new IdentityHashMap<GeoBone, List<GeoCube>>();
+        if (override == null) return;
+        eyeOverrides = override;
+        if (blink) {
+            scale(closed.getName(), 1);
+            closed.updatePosition(0, 0, 0);
+            if (t >= 1.625) return;
+        }
+        var model = GeckoLibCache.getBakedModels().get(JUMP_EYES);
+        var iris = model == null ? null : model.getBone(style.id() + (blink ? "_half_L" : "_half_R")).orElse(null);
+        if (iris == null || iris.getParent() == null) return;
+        var shell = iris.getParent();
+        var parts = new ArrayList<GeoCube>();
+        if (!blink) for (var cube : normal.getCubes()) if (PonyScopeEye.left(cube)) parts.add(cube);
+        for (var cube : shell.getCubes()) if (PonyScopeEye.left(cube) == blink) parts.add(cube);
+        var pupil = blink ? left : right;
+        eyeOverrides.put(normal, parts);
+        eyeOverrides.put(pupil, iris.getCubes());
+        eyeWindows = new IdentityHashMap<>();
+        eyeWindows.put(pupil, EyeApertures.forShell(shell, blink));
+        if (!blink) eyeWindows.put(left, EyeApertures.forPupil(left));
+        movePupil(pupil, 0, 0, 1);
     }
 
     boolean reactionEyes(String styleId, ClientReactions.Frame frame) {
