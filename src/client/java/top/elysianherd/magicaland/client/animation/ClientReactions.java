@@ -106,6 +106,10 @@ public final class ClientReactions {
         if (source.isOf(DamageTypes.MAGIC) && source.getAttacker() == null && source.getSource() == null
                 && previous != null && previous.poison(player.age)) return;
         if (previous != null) previous.interrupt();
+        if (source.isOf(DamageTypes.LIGHTNING_BOLT)) {
+            ClientStorm.strike(player);
+            return;
+        }
         if (drowning) return;
         if (!PonyFlightVisuals.eligible(player) || PonyFlightVisuals.flying(player) || player.isClimbing()
                 || player.isInLava() || source.isIn(DamageTypeTags.NO_IMPACT) || source.isOf(DamageTypes.THORNS)) return;
@@ -113,6 +117,7 @@ public final class ClientReactions {
         var origin = attacker == null ? source.getPosition() : attacker.getPos();
         if (origin == null && !source.isIn(DamageTypeTags.IS_EXPLOSION) && !source.isIn(DamageTypeTags.IS_PROJECTILE))
             return;
+        ClientStorm.interrupt(player);
         double dx = origin == null ? 0 : origin.x - player.getX();
         double dz = origin == null ? 0 : origin.z - player.getZ();
         float yaw = PonyDirectionalGait.bodyYaw(player, 1, player.bodyYaw);
@@ -126,7 +131,8 @@ public final class ClientReactions {
 
     public static boolean handlesDamage(AbstractClientPlayerEntity player) {
         var motion = STATES.get(player);
-        return (motion != null && motion.handlesDamage(player.age)) || ClientSwim.recoiling(player);
+        return (motion != null && motion.handlesDamage(player.age)) || ClientSwim.recoiling(player)
+                || ClientStorm.active(player);
     }
 
     static boolean knockedBack(AbstractClientPlayerEntity player) {

@@ -21,6 +21,7 @@ import top.elysianherd.magicaland.client.render.*;
 import top.elysianherd.magicaland.client.animation.ClientAetherFlight;
 import top.elysianherd.magicaland.client.animation.ClientBoat;
 import top.elysianherd.magicaland.client.animation.ClientMinecart;
+import top.elysianherd.magicaland.client.animation.ClientStorm;
 import top.elysianherd.magicaland.client.animation.ClientSwim;
 import top.elysianherd.magicaland.client.animation.ClientWingFlight;
 import top.elysianherd.magicaland.client.render.MinecartTransform;
@@ -233,7 +234,9 @@ public abstract class PlayerEntityRendererMixin
             ponyAnimatable.setBoatFrame(null);
         }
 
-        if (visibility == PonyVisibility.VISIBLE && view.rendersItems() && !PonyHeldItems.hideForSleep(player))
+        var storm = worldPose && view == PonyRenderView.NORMAL ? ClientStorm.frame(player, g) : null;
+        if (visibility == PonyVisibility.VISIBLE && view.rendersItems() && !PonyHeldItems.hideForSleep(player)
+                && (storm == null || !storm.xray()))
             this.renderMagicHeldItem(player, configToUse, matrixStack, vertexConsumerProvider, i, g, gazeFrame, ponyRenderer);
 
         matrixStack.pop();

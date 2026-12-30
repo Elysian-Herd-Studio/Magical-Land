@@ -16,6 +16,7 @@ import software.bernie.geckolib.util.RenderUtils;
 import top.elysianherd.magicaland.client.animation.PonyFlightVisuals;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientSleep;
+import top.elysianherd.magicaland.client.animation.ClientStorm;
 import top.elysianherd.magicaland.client.animation.ClientSwim;
 import top.elysianherd.magicaland.client.animation.ClientWingFlight;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
@@ -222,7 +223,7 @@ public final class PonyHeldItems {
 
     private static Pose pose(AbstractClientPlayerEntity player) {
         if (player.hasVehicle()) return Pose.BUSY;
-        if (!EmoteClient.action(player).isEmpty()) return Pose.EMOTE;
+        if (ClientStorm.active(player) || !EmoteClient.action(player).isEmpty()) return Pose.EMOTE;
         if (player != MinecraftClient.getInstance().player) {
             String action = ClientNetworkHandler.getRemoteAnimation(player.getUuid(), "controller");
             if ("swim".equals(action) || "swim_hold".equals(action)) return Pose.BUSY;
