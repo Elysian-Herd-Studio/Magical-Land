@@ -19,6 +19,7 @@
 | [weather](weather.animation.json) | 淋雨、擦脸、甩水和被溅到的反应 |
 | [emotes](emotes.animation.json) | 招手、芭蕾、点头、摇头、疑惑、惊讶和 67。67 从 `six_seven` 进入 `six_seven_loop`，退出时按摆动方向选择左蹄先落地的 `six_seven_exit` 或右蹄先落地的 `six_seven_exit_right` |
 | [reactions](reactions.animation.json) | 四向普通和强力击退、河豚或腐肉引起的晃头、河豚中毒掉血时的打嗝，以及食物效果结束时的甩头 |
+| [storm](storm.animation.json) | 近处落雷时跳起、睁眼偷看。雷击命中时抽搐两次，落地后歪头吐烟，再甩头回神 |
 | [common](common.animation.json) | 基础受击、骑乘和基础表情 |
 
 ## 在 Blockbench 里修改

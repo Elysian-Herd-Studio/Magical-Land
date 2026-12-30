@@ -4,6 +4,7 @@ import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.cache.object.GeoCube;
 import top.elysianherd.magicaland.client.animation.ClientReactions;
+import top.elysianherd.magicaland.client.animation.ClientStorm;
 import top.elysianherd.magicaland.client.animation.ClientWeather;
 import top.elysianherd.magicaland.client.animation.PonyExpressions;
 import top.elysianherd.magicaland.client.animation.BoatPose;
@@ -123,6 +124,27 @@ final class PonyFacePose implements AutoCloseable {
         if (lid == null) return false;
         expression(style, mode);
         lid.updatePosition(0, "scrunched".equals(mode) ? frame.eyelidLift() : 0, 0);
+        return true;
+    }
+
+    boolean stormEyes(String styleId, ClientStorm.Frame frame) {
+        if (frame == null) return false;
+        var style = eyeStyle(styleId);
+        double t = frame.seconds();
+        boolean closed = frame.strike()
+                ? t >= 1.375 && t < 1.625 || t >= 2.375 && t < 2.45 || t >= 4.15 && t < 4.6 || t >= 4.775 && t < 4.85
+                : t >= .5 && t < 1.375 || t >= 2.975 && t < 3.25;
+        if (closed) {
+            expression(style, "closed");
+            return true;
+        }
+        boolean half = frame.strike() ? t >= 2.925 && t < 3 : t >= 2.925 && t < 3.375;
+        if (half && weather(styleId, new ClientWeather.Face("half", false, 0), PonyWeatherEyes.model())) return true;
+        if (!frame.strike() && t >= 1.375 && t < 2.175) {
+            var mode = t < 1.625 ? "peek" : t < 2.05 ? "wink" : "opening";
+            if (weather(styleId, new ClientWeather.Face(mode, true, 0), PonyWeatherEyes.model())) return true;
+        }
+        expression(style, "normal");
         return true;
     }
 

@@ -26,6 +26,7 @@ record PonyWeatherEyes(GeoBone shell, List<GeoCube> iris, EyeApertures.Eye apert
         String mode = switch (face.mode()) {
             case "wink" -> primary ? "closed" : "normal";
             case "peek" -> primary ? "closed" : "half";
+            case "opening" -> primary ? "half" : "normal";
             case "doubt" -> primary ? "raised" : "narrow";
             case "pinch" -> "scrunched";
             default -> face.mode();

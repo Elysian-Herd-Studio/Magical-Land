@@ -20,6 +20,7 @@ import top.elysianherd.magicaland.client.animation.ClientWeather;
 import top.elysianherd.magicaland.client.animation.ClientBrake;
 import top.elysianherd.magicaland.client.animation.ClientAirMotion;
 import top.elysianherd.magicaland.client.animation.ClientSleep;
+import top.elysianherd.magicaland.client.animation.ClientStorm;
 import top.elysianherd.magicaland.client.animation.ClientSwim;
 import top.elysianherd.magicaland.client.animation.PonyDirectionalGait;
 import top.elysianherd.magicaland.client.config.Config;
@@ -225,7 +226,7 @@ public final class PonyHeldItems {
 
     private static Pose pose(AbstractClientPlayer player) {
         if (player.isPassenger()) return Pose.BUSY;
-        if (!EmoteClient.action(player).isEmpty()) return Pose.EMOTE;
+        if (ClientStorm.active(player) || !EmoteClient.action(player).isEmpty()) return Pose.EMOTE;
         if (player != Minecraft.getInstance().player) {
             String action = ClientNetworkHandler.getRemoteAnimation(player.getUUID(), "controller");
             if ("swim".equals(action) || "swim_hold".equals(action)) return Pose.BUSY;
